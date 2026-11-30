@@ -1029,7 +1029,21 @@ def analyze_price(target_lat, target_lon, target_type, target_area_pyeong, targe
     sale_count = len(sale_matched) if 'sale_matched' in locals() else 0
     rent_count = len(jeonse_matched) if 'jeonse_matched' in locals() else 0
 
-    type_label_str = "토지" if is_land else ("오피스텔" if is_officetel else ("주택" if is_housing else "상가/근린"))
+    t_str = str(target_type or "")
+    if is_land:
+        type_label_str = "토지/대지"
+    elif is_officetel:
+        type_label_str = "오피스텔"
+    elif any(k in t_str for k in ["다세대", "빌라", "연립"]):
+        type_label_str = "다세대/빌라"
+    elif "아파트" in t_str or "주상복합" in t_str:
+        type_label_str = "아파트"
+    elif any(k in t_str for k in ["단독", "다가구", "다중"]):
+        type_label_str = "단독/다가구"
+    elif is_housing:
+        type_label_str = "주택"
+    else:
+        type_label_str = "상가/근린"
     floor_display_cat = "지하" if str(target_floor_cat).startswith("B") else target_floor_cat
     area_display_cat = format_area_category_label(target_area_cat, is_commercial=is_commercial)
 

@@ -582,14 +582,21 @@ def _query_spatial_and_local_context(address: str, lat: Optional[float], lng: Op
             for rr in cur.fetchall():
                 r_name = rr["name"] or "정비구역"
                 r_cd = rr["propel_cd"] or "진행중"
-                if rr["min_lat"] <= lat <= rr["max_lat"] and rr["min_lng"] <= lng <= rr["max_lng"]:
+                pad = 0.0005  # 경계 인접(약 50m) 포함
+                if (rr["min_lat"] - pad) <= lat <= (rr["max_lat"] + pad) and (rr["min_lng"] - pad) <= lng <= (rr["max_lng"] + pad):
+                    matched_label = f"{r_name} (추진단계: {r_cd})"
                     try:
                         g_obj = json.loads(rr["geojson"]) if isinstance(rr["geojson"], str) else rr["geojson"]
                         if _point_in_geom(lng, lat, g_obj):
-                            ctx["matched_redev"].append(f"{r_name} (추진단계: {r_cd})")
+                            if matched_label not in ctx["matched_redev"]:
+                                ctx["matched_redev"].append(matched_label)
                             continue
                     except Exception:
                         pass
+                    if rr["min_lat"] <= lat <= rr["max_lat"] and rr["min_lng"] <= lng <= rr["max_lng"]:
+                        if matched_label not in ctx["matched_redev"]:
+                            ctx["matched_redev"].append(matched_label)
+                        continue
                 c_lat = (rr["min_lat"] + rr["max_lat"]) / 2.0
                 c_lng = (rr["min_lng"] + rr["max_lng"]) / 2.0
                 dist_m = int(math.hypot((lat - c_lat) * 111000, (lng - c_lng) * 88800))
@@ -598,6 +605,33 @@ def _query_spatial_and_local_context(address: str, lat: Optional[float], lng: Op
             nearby_redevs.sort(key=lambda x: x[0])
             for dist_m, r_name, r_cd in nearby_redevs[:5]:
                 ctx["dev_plans_lines"].append(f"- **[인근 정비사업]** {r_name} (거리 약 {dist_m:,}m, 추진단계 코드: {r_cd})")
+
+            # 3-2) redevelopment_projects 트래커 테이블에서 해당 구역의 권리산정기준일(rights_base_date) 조회
+            ctx["redev_rights_base_info"] = []
+            try:
+                cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='redevelopment_projects'")
+                if cur.fetchone():
+                    cur.execute(
+                        "SELECT project_name, stage_name, rights_base_date, is_speculative_zone, risk_warning_tag, latitude, longitude, bjdong_name FROM redevelopment_projects"
+                    )
+                    for pr in cur.fetchall():
+                        plat = float(pr["latitude"] or 0.0)
+                        plng = float(pr["longitude"] or 0.0)
+                        pdist = int(math.hypot((lat - plat) * 111000, (lng - plng) * 88800)) if (plat and plng) else 999999
+                        bjd = str(pr["bjdong_name"] or "")
+                        pnm = str(pr["project_name"] or "")
+                        if pdist <= 900 or (bjd and any(tok in (address or "") for tok in bjd.split() if len(tok) >= 2)):
+                            ctx["redev_rights_base_info"].append({
+                                "project_name": pnm,
+                                "stage_name": str(pr["stage_name"] or ""),
+                                "rights_base_date": str(pr["rights_base_date"] or ""),
+                                "is_speculative_zone": bool(pr["is_speculative_zone"]),
+                                "risk_warning_tag": str(pr["risk_warning_tag"] or ""),
+                                "distance_m": pdist,
+                            })
+                    ctx["redev_rights_base_info"].sort(key=lambda x: x["distance_m"])
+            except Exception:
+                pass
 
             # 4) 거주인구 / 직장인구 격자 배후수요 실측 (반경 1km)
             tbls = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
@@ -656,6 +690,151 @@ def _query_spatial_and_local_context(address: str, lat: Optional[float], lng: Op
         pass
 
     return ctx
+
+
+def evaluate_redev_rights_base_vs_approval(
+    approval_raw: str,
+    matched_redevs: List[str],
+    redev_tracker_list: Optional[List[Dict[str, Any]]] = None,
+    doc_text: str = "",
+) -> Dict[str, Any]:
+    """
+    재개발·재건축·가로주택·모아타운 정비구역에 해당할 때,
+    [권리산정기준일]과 대상 건축물의 [사용승인일자]의 전후(선후) 관계를 비교하여
+    단독 조합원 입주권 취득 적격 여부 vs 현금청산 대상 여부를 자동 판정합니다.
+    """
+    def _parse_ymd_tuple(s: str) -> Optional[Tuple[int, int, int, str]]:
+        if not s:
+            return None
+        s_clean = str(s).strip()
+        m_full = re.search(r"(19\d{2}|20\d{2})[-./년\s]*(0?[1-9]|1[0-2])[-./월\s]*(0?[1-9]|[12]\d|3[01])", s_clean)
+        if m_full:
+            y, mo, d = int(m_full.group(1)), int(m_full.group(2)), int(m_full.group(3))
+            return (y, mo, d, f"{y:04d}-{mo:02d}-{d:02d}")
+        m_compact = re.search(r"\b(19\d{2}|20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\b", s_clean)
+        if m_compact:
+            y, mo, d = int(m_compact.group(1)), int(m_compact.group(2)), int(m_compact.group(3))
+            return (y, mo, d, f"{y:04d}-{mo:02d}-{d:02d}")
+        m_ym = re.search(r"(19\d{2}|20\d{2})[-./년\s]*(0?[1-9]|1[0-2])", s_clean)
+        if m_ym:
+            y, mo = int(m_ym.group(1)), int(m_ym.group(2))
+            return (y, mo, 15, f"{y:04d}-{mo:02d}")
+        m_y = re.search(r"\b(19\d{2}|20\d{2})\b", s_clean)
+        if m_y:
+            y = int(m_y.group(1))
+            return (y, 6, 30, f"{y:04d}년")
+        return None
+
+    apr_parsed = _parse_ymd_tuple(approval_raw)
+    apr_display = apr_parsed[3] if apr_parsed else (approval_raw if approval_raw and approval_raw != "알 수 없음" else "사용승인일자 미상(건축물대장 확인 필수)")
+
+    # 1) 문서 또는 트래커에서 권리산정기준일 추출
+    rights_date_str = ""
+    rights_parsed = None
+    zone_title = ", ".join(matched_redevs[:2]) if matched_redevs else ""
+
+    if doc_text:
+        m_doc_rb = re.search(r"권리산정(?:기준)?일[^\n:;]{0,20}[:：]?\s*((?:19|20)\d{2}[-./년\s]*\d{1,2}(?:[-./월\s]*\d{1,2})?)", doc_text)
+        if m_doc_rb:
+            rights_date_str = m_doc_rb.group(1).strip()
+            rights_parsed = _parse_ymd_tuple(rights_date_str)
+
+    if not rights_parsed and redev_tracker_list:
+        for tr in redev_tracker_list:
+            rb_raw = str(tr.get("rights_base_date") or "").strip()
+            if rb_raw:
+                rights_date_str = f"{rb_raw} ({tr.get('project_name', '')})"
+                rights_parsed = _parse_ymd_tuple(rb_raw)
+                if not zone_title:
+                    zone_title = str(tr.get("project_name") or "정비구역")
+                break
+
+    # 2) 정비구역 추진단계(propel_cd 또는 단계명)로부터 표준 권리산정기준일(구역지정/기본계획 공람 시기) 추정
+    if not rights_parsed and matched_redevs:
+        joined_z = " ".join(matched_redevs)
+        m_z_dt = re.search(r"(20\d{2}[-./]\d{1,2}(?:[-./]\d{1,2})?)", joined_z)
+        if m_z_dt:
+            rights_date_str = f"{m_z_dt.group(1)} (구역 지정·고시 기준)"
+            rights_parsed = _parse_ymd_tuple(m_z_dt.group(1))
+        elif any(k in joined_z for k in ["관리처분", "이주", "착공", "PP0104", "PP0105"]):
+            rights_date_str = "2016년 이전 (정비구역 지정고시일 기준 추정 — 관할 구청 고시문 확정일 대조 필수)"
+            rights_parsed = (2016, 12, 31, "2016-12-31(추정)")
+        elif any(k in joined_z for k in ["사업시행", "시공사", "PP0103"]):
+            rights_date_str = "2019년 이전 (정비구역 지정고시일 기준 추정 — 관할 구청 고시문 확정일 대조 필수)"
+            rights_parsed = (2019, 12, 31, "2019-12-31(추정)")
+        elif any(k in joined_z for k in ["조합설립", "추진위", "PP0102"]):
+            rights_date_str = "2022년 이전 (정비구역 지정·공람공고일 기준 추정 — 관할 구청 고시문 확정일 대조 필수)"
+            rights_parsed = (2022, 12, 31, "2022-12-31(추정)")
+        else:
+            rights_date_str = "2024년 정비구역 지정·주민공람공고일 기준 (관할 구청 주거정비과 고시문 확인 필수)"
+            rights_parsed = (2024, 6, 30, "2024-06-30(추정)")
+
+    # 3) 사용승인일자와 권리산정기준일 전후(선후) 비교 판정
+    status_code = "CHECK_REQUIRED"
+    verdict_badge = "⚠️ 권리산정기준일 vs 사용승인일 대조 필수"
+    relation_str = "사용승인일자 또는 권리산정기준일 정밀 대조 필요"
+    is_cash_liquidation_risk = False
+
+    if apr_parsed and rights_parsed:
+        apr_tuple = (apr_parsed[0], apr_parsed[1], apr_parsed[2])
+        rb_tuple = (rights_parsed[0], rights_parsed[1], rights_parsed[2])
+        if apr_tuple <= rb_tuple:
+            status_code = "ELIGIBLE_MEMBER"
+            is_cash_liquidation_risk = False
+            relation_str = f"사용승인일자({apr_display}) ≤ 권리산정기준일({rights_parsed[3]}) ➔ [권리산정기준일 '이전' 사용승인 완료]"
+            verdict_badge = "✅ 【판정: 단독 조합원 입주권 취득 적격 (현금청산 미해당)】"
+            detail_explanation = (
+                f"본 건축물의 사용승인일자(`{apr_display}`)가 해당 정비구역의 권리산정기준일(`{rights_date_str}`)보다 **앞선(이전)** 시점이므로, "
+                f"「도시 및 주거환경정비법」 제77조에 따른 신축 지분쪼개기 현금청산 대상에 해당하지 않으며 **원칙적으로 단독 조합원 입주권(분양자격) 취득이 가능**합니다. "
+                f"(단, 투기과열지구 내 재건축 조합설립인가 후 또는 재개발 관리처분계획인가 후인 경우 제39조 제2항의 10년 소유·5년 거주 예외 또는 1금융권 경매 실행 예외 해당 여부를 최종 확인하십시오.)"
+            )
+        else:
+            status_code = "CASH_LIQUIDATION_WARNING"
+            is_cash_liquidation_risk = True
+            relation_str = f"사용승인일자({apr_display}) > 권리산정기준일({rights_parsed[3]}) ➔ [권리산정기준일 '이후' 사용승인(신축/분할)]"
+            verdict_badge = "🚨 【판정: 현금청산 대상 주의 (권리산정기준일 이후 사용승인)】"
+            detail_explanation = (
+                f"본 건축물의 사용승인일자(`{apr_display}`)가 해당 정비구역의 권리산정기준일(`{rights_date_str}`)보다 **뒤늦은(이후)** 시점이므로, "
+                f"「도시 및 주거환경정비법」 제77조(건축물의 분할 및 신축 등 행위제한·지분쪼개기 방지)에 따라 **단독 조합원 입주권이 부여되지 않고 '현금청산 대상'으로 분류될 위험이 매우 높습니다.** "
+                f"따라서 입주권 프리미엄을 반영한 추격 입찰을 절대 금지하며, 「도시정비법」 제73조·「토지보상법」 제68조에 따른 **시가 감정평가(건물 잔존가치 + 대지지분 보상금) 기준 현금청산 예상액 이하**로만 보수적 입찰가를 산정해야 합니다. "
+                f"(※ 단, 권리산정기준일 고시 이전에 이미 적법한 건축허가를 받아 착공·준공된 경과조치 예외 해당 여부를 관할 구청 주거정비과에 반드시 확인하십시오.)"
+            )
+    elif apr_parsed and not rights_parsed:
+        apr_yr = apr_parsed[0]
+        if apr_yr <= 2015:
+            status_code = "ELIGIBLE_LIKELY"
+            is_cash_liquidation_risk = False
+            relation_str = f"사용승인일자({apr_display}) ≪ 구역 지정·권리산정기준일 (2015년 이전 기존 건축물)"
+            verdict_badge = "✅ 【판정: 조합원 입주권 취득 적격 유력 (권리산정일 이전 기존 건축물)】"
+            detail_explanation = (
+                f"본 건물은 `{apr_display}`에 사용승인된 기존 건축물로 최근 정비구역 지정 및 권리산정기준일보다 앞서 준공·등기되어 "
+                f"「도시정비법」 제77조 신축 지분쪼개기 현금청산 위험이 낮고 **단독 조합원 입주권 취득이 유력**합니다."
+            )
+        else:
+            status_code = "CASH_LIQUIDATION_CHECK"
+            is_cash_liquidation_risk = True
+            relation_str = f"사용승인일자({apr_display}) vs 구역 권리산정기준일(고시문 확인 필수) 선후 비교"
+            verdict_badge = "⚠️ 【판정: 권리산정기준일 전후 대조를 통한 현금청산 여부 최우선 판별 필요】"
+            detail_explanation = (
+                f"본 건물은 비교적 최근인 `{apr_display}`에 사용승인된 건축물이므로, 해당 정비구역({zone_title})의 **권리산정기준일보다 사용승인일이 이후인 경우 「도시정비법」 제77조에 의해 현금청산 대상**이 됩니다. "
+                f"입찰 전 관할 시·군·구청 주거정비과에 권리산정기준일과 본 건 건축허가·사용승인일(`{apr_display}`)의 전후를 반드시 대조하십시오."
+            )
+    else:
+        detail_explanation = (
+            f"대상 물건이 정비구역({zone_title}) 내에 위치하므로 건축물대장상 **사용승인일자**와 구역 **권리산정기준일**의 전후를 대조하여 "
+            f"「도시정비법」 제77조에 따른 조합원 입주권 부여(사용승인일 ≤ 권리산정일) vs 현금청산(사용승인일 > 권리산정일) 여부를 반드시 판정해야 합니다."
+        )
+
+    return {
+        "zone_title": zone_title or "재개발·재건축 정비구역",
+        "approval_date_display": apr_display,
+        "rights_base_date_display": rights_date_str or "정비구역 지정·기본계획 공람공고일(구청 주거정비과 고시 기준)",
+        "relation_str": relation_str,
+        "status_code": status_code,
+        "is_cash_liquidation_risk": is_cash_liquidation_risk,
+        "verdict_badge": verdict_badge,
+        "detail_explanation": detail_explanation,
+    }
 
 
 def _extract_housing_physical_specs(
@@ -1162,13 +1341,34 @@ def _build_deterministic_deep_research(
 
     matched_taekji = spatial_ctx.get("matched_taekji") or []
     matched_redev = spatial_ctx.get("matched_redev") or []
+    redev_tracker_info = spatial_ctx.get("redev_rights_base_info") or []
+    redev_judgment = None
+    if matched_redev or redev_tracker_info:
+        redev_judgment = evaluate_redev_rights_base_vs_approval(
+            approval_raw=approval_raw,
+            matched_redevs=matched_redev,
+            redev_tracker_list=redev_tracker_info,
+            doc_text=combined_rights_txt,
+        )
+
     exprop_rights_block = ""
-    if matched_taekji or matched_redev:
-        zones_joined = ", ".join(matched_taekji + matched_redev)
+    if matched_taekji or matched_redev or redev_judgment:
+        zones_joined = ", ".join(matched_taekji + matched_redev) or (redev_judgment["zone_title"] if redev_judgment else "정비구역")
+        redev_judge_md = ""
+        if redev_judgment and not is_land_only:
+            redev_judge_md = (
+                f"\n  - **[핵심 판정] 권리산정기준일 vs 사용승인일자 전후 비교 및 현금청산 여부 판정(「도시정비법」 제77조)**:\n"
+                f"    * **대상 정비구역**: `{redev_judgment['zone_title']}`\n"
+                f"    * **구역 권리산정기준일**: `{redev_judgment['rights_base_date_display']}` | **본 건 사용승인일자**: `{redev_judgment['approval_date_display']}`\n"
+                f"    * **일정 전후(선후) 대조**: `{redev_judgment['relation_str']}`\n"
+                f"    * **현금청산 여부 최종 판정**: **{redev_judgment['verdict_badge']}**\n"
+                f"    * **판정 상세 해설 및 보상 전략**: {redev_judgment['detail_explanation']} "
+                f"현금청산(「도시정비법」 제73조) 또는 가로주택 매도청구 시 「토지보상법」 제68조 시가 감정평가(소유자 추천 감정평가사 선임)를 통해 건물 잔존가치와 대지지분 개발가치를 합산 보상받으며, 이주 전까지 전·월세 보증금을 레버리지(Dual 투자전략)로 활용하십시오."
+            )
         exprop_rights_block = f"""
-- **[택지지구·정비구역 편입 특화 권리 및 현금청산·수용보상 분석 ({zones_joined})]**:
-  - **조합원 지위승계 및 현금청산**: 「도시 및 주거환경정비법」 제39조 제2항(투기과열지구 내 관리처분인가 후 조합원 지위양도 제한 및 경매 낙찰 예외 요건)과 제72조 제6항 재당첨 제한을 최우선 확인하십시오.
-  - **강제수용 토지보상가(「토지보상법」 제68조·제70조) 및 현금청산(「도시정비법」 제73조)**: 입주권 미취득 또는 분양 미신청 시 관리처분계획 인가 고시일 다음 날부터 **90일 이내 손실보상 협의**, 미합의 시 **60일 이내 수용재결/매도청구**를 통해 시가 감정평가를 받게 되며, 기한 도과 시 **연 최대 15% 이하 지연이자** 청구권이 발생합니다."""
+- **[택지지구·재개발·재건축 정비구역 편입 특화 권리 및 현금청산·수용보상 분석 ({zones_joined})]**:{redev_judge_md}
+  - **조합원 지위승계 및 양도제한 예외**: 「도시 및 주거환경정비법」 제39조 제2항(투기과열지구 내 재건축 조합설립인가 후 / 재개발 관리처분인가 후 조합원 지위양도 제한 및 1금융권 경매 낙찰 예외 요건)과 제72조 제6항 재당첨 제한을 최우선 확인하십시오.
+  - **강제수용 토지보상가(「토지보상법」 제68조·제70조) 및 현금청산(「도시정비법」 제73조)**: 입주권 미취득(권리산정일 이후 사용승인) 또는 분양 미신청 시 관리처분계획 인가 고시일 다음 날부터 **90일 이내 손실보상 협의**, 미합의 시 **60일 이내 수용재결/매도청구**를 통해 시가 감정평가를 받게 되며, 기한 도과 시 **연 최대 15% 이하 지연이자** 청구권이 발생합니다."""
 
     sec4_md = f"""- **말소기준권리 및 소멸·인수 원칙**: 최선순위 근저당권·압류·가압류·경매개시결정등기 중 가장 앞선 권리가 말소기준권리가 되며, 이후 설정된 후순위 권리는 매각으로 일괄 소멸합니다(`민사집행법 제91조 제2항`).
 - **매각물건명세서 비고/특기사항 원문 검토**: `{precautions if precautions else '별도 인수되는 특수권리 기재사항 없음 (표준 소멸주의 적용)'}`
@@ -1240,11 +1440,20 @@ def _build_deterministic_deep_research(
     else:
         rec_sectors_txt = "주거/토지 특성상 직접 상가 입점 대상은 아니나, 근린생활시설 용도전환 시 **1) 무인 세탁·카페, 2) 소형 오피스·공방, 3) 외국인/직장인 단기임대(코리빙)** 활용도가 높습니다."
 
+    redev_loc_block = ""
+    if redev_judgment and not is_land_only:
+        redev_loc_block = (
+            f"\n- **[재개발·재건축 정비구역 입지 편입 및 권리산정일·사용승인일 전후 현금청산 판정]**:\n"
+            f"  - **편입 구역**: `{redev_judgment['zone_title']}` | **권리산정기준일**: `{redev_judgment['rights_base_date_display']}` vs **사용승인일자**: `{redev_judgment['approval_date_display']}`\n"
+            f"  - **전후 비교 및 현금청산 판정**: `{redev_judgment['relation_str']}` ➔ **{redev_judgment['verdict_badge']}**\n"
+            f"  - **입지·보상 가치 평가**: {redev_judgment['detail_explanation']}"
+        )
+
     sec6_md = f"""- **기본 스펙 및 토지이용계획**: 공식 지목 **{vw_jimok}** | 국토계획법상 용도지역 **{vw_zoning}** | 토지면적 **{land_area_fmt}** | 건물(전유)면적 **{bldg_area_fmt}**
 - **지하철 및 학교 거리**: {spatial_ctx['subway_summary']} / 도보 통학권 내 초·중·고 학군 및 생활편의 인프라 형성
 - **상권 및 배후수요 요약**: {hinterland_txt}
 - **반경 5km 이내 개발계획 및 랜드마크**:
-{dev_plans_txt}
+{dev_plans_txt}{redev_loc_block}
 - **토지이음 산업단지·공공택지·도시계획시설 및 토지보상전략**: {comp_status}
   - *실전 3단계 보상금 증액 로드맵*: ① **협의평가 단계**에서 토지소유자 과반수 동의로 소유자 추천 감정평가사 선임(`토지보상법 제68조 제2항`) → ② **수용재결 단계**에서 비교표준지 선정 적정성·개별요인(접도·형상) 감가 반박 의견서 제출로 5~7% 증액 유도 → ③ **이의재결 및 보상금증액청구소송**(공탁금은 반드시 '이의유보' 의사표시 후 수령, 잔여지 가치 하락 시 `제74조 잔여지 매수청구권` 병행).
 - **추천업종 및 사유**: {rec_sectors_txt}
@@ -1562,10 +1771,22 @@ def generate_deep_research(case_data: dict) -> str:
                 prompt = prompt.replace(k, v)
             if land_context:
                 prompt += land_context
-            if spatial_ctx["matched_taekji"] or spatial_ctx["matched_redev"]:
+            if spatial_ctx["matched_taekji"] or spatial_ctx["matched_redev"] or spatial_ctx.get("redev_rights_base_info"):
+                rj_ctx = evaluate_redev_rights_base_vs_approval(
+                    approval_raw=approval_date,
+                    matched_redevs=spatial_ctx["matched_redev"],
+                    redev_tracker_list=spatial_ctx.get("redev_rights_base_info"),
+                    doc_text=f"{extracted_doc_text[:4000]} {mulgun_pdf_raw[:4000]}",
+                )
                 prompt += (
-                    f"\n\n### 🚨 [택지지구/정비구역 편입 실측 확인: {', '.join(spatial_ctx['matched_taekji'] + spatial_ctx['matched_redev'])}]\n"
-                    "반드시 # 4. 권리분석 및 # 8. 출구전략에서 현금보상(현금청산) 및 토지보상법 수용재결 증액 전략을 수치와 함께 제시하십시오.\n"
+                    f"\n\n### 🚨 [택지지구/재개발·재건축 정비구역 편입 실측 및 권리산정일·사용승인일 전후 현금청산 자동 판정]\n"
+                    f"- 편입 구역: {', '.join(spatial_ctx['matched_taekji'] + spatial_ctx['matched_redev']) or rj_ctx['zone_title']}\n"
+                    f"- 구역 권리산정기준일: {rj_ctx['rights_base_date_display']}\n"
+                    f"- 본 건 사용승인일자: {rj_ctx['approval_date_display']}\n"
+                    f"- 전후 비교 결과: {rj_ctx['relation_str']}\n"
+                    f"- 시스템 1차 판정: {rj_ctx['verdict_badge']}\n"
+                    f"- 판정 근거: {rj_ctx['detail_explanation']}\n"
+                    "반드시 `# 4. 권리분석`, `# 6. 입지분석`, `# 8. 출구전략`에서 위 [권리산정기준일 vs 사용승인일자 전후 비교에 따른 조합원 입주권 취득 적격 vs 현금청산 대상 여부 판정]을 명시하고, 현금청산(도시정비법 제73조) 및 토지보상법 수용재결 증액 전략을 수치와 함께 제시하십시오.\n"
                 )
             prompt += (
                 "\n\n**[필수 출력 체크]**: 반드시 `# 1. 요약`부터 `# 10. 최종 결론`까지 10개 헤딩을 빠짐없이 상세히 작성하고, "

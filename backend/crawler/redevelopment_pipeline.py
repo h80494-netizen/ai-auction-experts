@@ -146,6 +146,9 @@ REGION_CENTER_COORDS: Dict[str, Tuple[float, float]] = {
     "수색동": (37.5835, 126.8960),
     "증산동": (37.5835, 126.9075),
     "불광동": (37.6140, 126.9295),
+    "불광미성": (37.6145, 126.9288),
+    "불광미성아파트": (37.6145, 126.9288),
+    "목동6단지": (37.5352, 126.8812),
     "갈현동": (37.6215, 126.9175),
     "은평구": (37.6027, 126.9291),
     "종로구": (37.5730, 126.9794),
@@ -396,32 +399,586 @@ def resolve_region_coords(*texts: str) -> Tuple[float, float, str]:
     return (37.5400, 126.9900, combined)
 
 
+# 동/지구/권역 명칭 -> (광역시·도, 관할 시·군·구, 공식 행정기관명, 지방의회명, 공식 홈페이지 URL) 매핑 사전
+DONG_TO_SIGUNGU_MAP: Dict[str, Tuple[str, str, str, str, str]] = {
+    # 서울 양천구
+    "목동": ("서울특별시", "양천구", "양천구청", "양천구의회", "https://www.yangcheon.go.kr"),
+    "목동신시가지": ("서울특별시", "양천구", "양천구청", "양천구의회", "https://www.yangcheon.go.kr"),
+    "목동6단지": ("서울특별시", "양천구", "양천구청", "양천구의회", "https://www.yangcheon.go.kr"),
+    "신정동": ("서울특별시", "양천구", "양천구청", "양천구의회", "https://www.yangcheon.go.kr"),
+    "신월동": ("서울특별시", "양천구", "양천구청", "양천구의회", "https://www.yangcheon.go.kr"),
+    "양천구": ("서울특별시", "양천구", "양천구청", "양천구의회", "https://www.yangcheon.go.kr"),
+    # 서울 강남구
+    "압구정": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "압구정동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "대치동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "은마": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "개포동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "삼성동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "청담동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "수서동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "역삼동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "논현동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "도곡동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "세곡동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "일원동": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    "강남구": ("서울특별시", "강남구", "강남구청", "강남구의회", "https://www.gangnam.go.kr"),
+    # 서울 영등포구
+    "여의도": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "여의도동": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "당산동": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "문래동": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "신길동": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "대림동": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "양평동": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "영등포동": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    "영등포구": ("서울특별시", "영등포구", "영등포구청", "영등포구의회", "https://www.ydp.go.kr"),
+    # 서울 성동구
+    "성수": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "성수동": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "성수전략정비구역": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "금호동": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "옥수동": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "왕십리": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "행당동": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "마장동": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "응봉동": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    "성동구": ("서울특별시", "성동구", "성동구청", "성동구의회", "https://www.sd.go.kr"),
+    # 서울 용산구
+    "한남": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "한남동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "한남뉴타운": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "이촌동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "서빙고동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "청파동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "후암동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "효창동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "원효로": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "이태원동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "보광동": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "용산": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    "용산구": ("서울특별시", "용산구", "용산구청", "용산구의회", "https://www.yongsan.go.kr"),
+    # 서울 서초구
+    "반포": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    "반포동": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    "잠원동": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    "방배동": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    "서초동": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    "양재동": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    "내곡동": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    "서초구": ("서울특별시", "서초구", "서초구청", "서초구의회", "https://www.seocho.go.kr"),
+    # 서울 송파구
+    "잠실": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "잠실동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "신천동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "가락동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "문정동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "방이동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "거여동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "마천동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "풍납동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "오금동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "송파동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "석촌동": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    "송파구": ("서울특별시", "송파구", "송파구청", "송파구의회", "https://www.songpa.go.kr"),
+    # 서울 노원구
+    "상계": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    "상계동": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    "상계주공": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    "중계동": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    "월계동": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    "하계동": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    "공릉동": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    "노원구": ("서울특별시", "노원구", "노원구청", "노원구의회", "https://www.nowon.kr"),
+    # 서울 도봉구
+    "창동": ("서울특별시", "도봉구", "도봉구청", "도봉구의회", "https://www.dobong.go.kr"),
+    "방학동": ("서울특별시", "도봉구", "도봉구청", "도봉구의회", "https://www.dobong.go.kr"),
+    "쌍문동": ("서울특별시", "도봉구", "도봉구청", "도봉구의회", "https://www.dobong.go.kr"),
+    "도봉동": ("서울특별시", "도봉구", "도봉구청", "도봉구의회", "https://www.dobong.go.kr"),
+    "도봉구": ("서울특별시", "도봉구", "도봉구청", "도봉구의회", "https://www.dobong.go.kr"),
+    # 서울 강북구
+    "미아동": ("서울특별시", "강북구", "강북구청", "강북구의회", "https://www.gangbuk.go.kr"),
+    "수유동": ("서울특별시", "강북구", "강북구청", "강북구의회", "https://www.gangbuk.go.kr"),
+    "번동": ("서울특별시", "강북구", "강북구청", "강북구의회", "https://www.gangbuk.go.kr"),
+    "우이동": ("서울특별시", "강북구", "강북구청", "강북구의회", "https://www.gangbuk.go.kr"),
+    "강북구": ("서울특별시", "강북구", "강북구청", "강북구의회", "https://www.gangbuk.go.kr"),
+    # 서울 성북구
+    "장위동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "길음동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "돈암동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "석관동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "정릉동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "종암동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "하월곡동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "상월곡동": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    "성북구": ("서울특별시", "성북구", "성북구청", "성북구의회", "https://www.sb.go.kr"),
+    # 서울 동대문구
+    "청량리": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "청량리동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "전농동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "이문동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "휘경동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "답십리동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "장안동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "제기동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "용두동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "신설동": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    "동대문구": ("서울특별시", "동대문구", "동대문구청", "동대문구의회", "https://www.ddm.go.kr"),
+    # 서울 중랑구
+    "면목동": ("서울특별시", "중랑구", "중랑구청", "중랑구의회", "https://www.jungnang.go.kr"),
+    "상봉동": ("서울특별시", "중랑구", "중랑구청", "중랑구의회", "https://www.jungnang.go.kr"),
+    "중화동": ("서울특별시", "중랑구", "중랑구청", "중랑구의회", "https://www.jungnang.go.kr"),
+    "묵동": ("서울특별시", "중랑구", "중랑구청", "중랑구의회", "https://www.jungnang.go.kr"),
+    "망우동": ("서울특별시", "중랑구", "중랑구청", "중랑구의회", "https://www.jungnang.go.kr"),
+    "신내동": ("서울특별시", "중랑구", "중랑구청", "중랑구의회", "https://www.jungnang.go.kr"),
+    "중랑구": ("서울특별시", "중랑구", "중랑구청", "중랑구의회", "https://www.jungnang.go.kr"),
+    # 서울 광진구
+    "자양동": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    "구의동": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    "광장동": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    "화양동": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    "군자동": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    "중곡동": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    "능동": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    "광진구": ("서울특별시", "광진구", "광진구청", "광진구의회", "https://www.gwangjin.go.kr"),
+    # 서울 강동구
+    "고덕동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "둔촌동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "명일동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "천호동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "성내동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "길동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "암사동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "상일동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "강일동": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    "강동구": ("서울특별시", "강동구", "강동구청", "강동구의회", "https://www.gangdong.go.kr"),
+    # 서울 동작구
+    "노량진": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "노량진동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "흑석": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "흑석동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "사당": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "사당동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "상도": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "상도동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "본동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "대방동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "신대방동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "동작동": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "장승배기": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    "동작구": ("서울특별시", "동작구", "동작구청", "동작구의회", "https://www.dongjak.go.kr"),
+    # 서울 관악구
+    "신림": ("서울특별시", "관악구", "관악구청", "관악구의회", "https://www.gwanak.go.kr"),
+    "신림동": ("서울특별시", "관악구", "관악구청", "관악구의회", "https://www.gwanak.go.kr"),
+    "봉천": ("서울특별시", "관악구", "관악구청", "관악구의회", "https://www.gwanak.go.kr"),
+    "봉천동": ("서울특별시", "관악구", "관악구청", "관악구의회", "https://www.gwanak.go.kr"),
+    "남현동": ("서울특별시", "관악구", "관악구청", "관악구의회", "https://www.gwanak.go.kr"),
+    "관악구": ("서울특별시", "관악구", "관악구청", "관악구의회", "https://www.gwanak.go.kr"),
+    # 서울 금천구
+    "가산동": ("서울특별시", "금천구", "금천구청", "금천구의회", "https://www.geumcheon.go.kr"),
+    "독산동": ("서울특별시", "금천구", "금천구청", "금천구의회", "https://www.geumcheon.go.kr"),
+    "시흥동": ("서울특별시", "금천구", "금천구청", "금천구의회", "https://www.geumcheon.go.kr"),
+    "금천구": ("서울특별시", "금천구", "금천구청", "금천구의회", "https://www.geumcheon.go.kr"),
+    # 서울 구로구
+    "구로동": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    "개봉동": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    "고척동": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    "신도림": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    "신도림동": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    "오류동": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    "가리봉동": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    "구로구": ("서울특별시", "구로구", "구로구청", "구로구의회", "https://www.guro.go.kr"),
+    # 서울 강서구
+    "마곡": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "마곡동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "가양동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "등촌동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "화곡동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "방화동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "염창동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "내발산동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "외발산동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "공항동": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    "강서구": ("서울특별시", "강서구", "강서구청", "강서구의회", "https://www.gangseo.seoul.kr"),
+    # 서울 마포구
+    "아현": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "아현동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "공덕": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "공덕동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "상암": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "상암동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "망원동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "합정동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "서교동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "연남동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "성산동": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    "마포구": ("서울특별시", "마포구", "마포구청", "마포구의회", "https://www.mapo.go.kr"),
+    # 서울 서대문구
+    "북아현": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "북아현동": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "홍제동": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "남가좌동": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "북가좌동": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "홍은동": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "연희동": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "충정로": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    "서대문구": ("서울특별시", "서대문구", "서대문구청", "서대문구의회", "https://www.sdm.go.kr"),
+    # 서울 은평구
+    "수색": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "수색동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "증산": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "증산동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "불광": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "불광동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "불광미성": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "불광미성아파트": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "갈현": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "갈현동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "응암": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "응암동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "녹번동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "대조동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "역촌동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "구산동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "신사동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "진관동": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "은평": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    "은평구": ("서울특별시", "은평구", "은평구청", "은평구의회", "https://www.ep.go.kr"),
+    # 서울 종로구·중구
+    "종로": ("서울특별시", "종로구", "종로구청", "종로구의회", "https://www.jongno.go.kr"),
+    "종로구": ("서울특별시", "종로구", "종로구청", "종로구의회", "https://www.jongno.go.kr"),
+    "창신동": ("서울특별시", "종로구", "종로구청", "종로구의회", "https://www.jongno.go.kr"),
+    "숭인동": ("서울특별시", "종로구", "종로구청", "종로구의회", "https://www.jongno.go.kr"),
+    "신당": ("서울특별시", "중구", "중구청", "중구의회", "https://www.junggu.seoul.kr"),
+    "신당동": ("서울특별시", "중구", "중구청", "중구의회", "https://www.junggu.seoul.kr"),
+    "황학동": ("서울특별시", "중구", "중구청", "중구의회", "https://www.junggu.seoul.kr"),
+    "중구": ("서울특별시", "중구", "중구청", "중구의회", "https://www.junggu.seoul.kr"),
+    # 경기 성남시 (분당·수정·중원)
+    "분당": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "분당구": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "수내동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "서현동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "정자동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "이매동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "야탑동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "판교": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "판교동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "백현동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "삼평동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "금곡동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "구미동": ("경기도", "성남시 분당구", "성남시청 · 분당구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "수정구": ("경기도", "성남시 수정구", "성남시청 · 수정구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "수진동": ("경기도", "성남시 수정구", "성남시청 · 수정구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "신흥동": ("경기도", "성남시 수정구", "성남시청 · 수정구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "태평동": ("경기도", "성남시 수정구", "성남시청 · 수정구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "중원구": ("경기도", "성남시 중원구", "성남시청 · 중원구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "단대동": ("경기도", "성남시 중원구", "성남시청 · 중원구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "상대원동": ("경기도", "성남시 중원구", "성남시청 · 중원구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "금광동": ("경기도", "성남시 중원구", "성남시청 · 중원구청", "성남시의회", "https://www.seongnam.go.kr"),
+    "성남": ("경기도", "성남시", "성남시청", "성남시의회", "https://www.seongnam.go.kr"),
+    "성남시": ("경기도", "성남시", "성남시청", "성남시의회", "https://www.seongnam.go.kr"),
+    # 경기 안양시 (평촌·동안·만안)
+    "평촌": ("경기도", "안양시 동안구", "안양시청 · 동안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "평촌동": ("경기도", "안양시 동안구", "안양시청 · 동안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "호계동": ("경기도", "안양시 동안구", "안양시청 · 동안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "비산동": ("경기도", "안양시 동안구", "안양시청 · 동안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "관양동": ("경기도", "안양시 동안구", "안양시청 · 동안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "동안구": ("경기도", "안양시 동안구", "안양시청 · 동안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "만안구": ("경기도", "안양시 만안구", "안양시청 · 만안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "안양동": ("경기도", "안양시 만안구", "안양시청 · 만안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "석수동": ("경기도", "안양시 만안구", "안양시청 · 만안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "박달동": ("경기도", "안양시 만안구", "안양시청 · 만안구청", "안양시의회", "https://www.anyang.go.kr"),
+    "안양": ("경기도", "안양시", "안양시청", "안양시의회", "https://www.anyang.go.kr"),
+    "안양시": ("경기도", "안양시", "안양시청", "안양시의회", "https://www.anyang.go.kr"),
+    # 경기 군포시 (산본)
+    "산본": ("경기도", "군포시", "군포시청", "군포시의회", "https://www.gunpo.go.kr"),
+    "산본동": ("경기도", "군포시", "군포시청", "군포시의회", "https://www.gunpo.go.kr"),
+    "금정동": ("경기도", "군포시", "군포시청", "군포시의회", "https://www.gunpo.go.kr"),
+    "당동": ("경기도", "군포시", "군포시청", "군포시의회", "https://www.gunpo.go.kr"),
+    "군포": ("경기도", "군포시", "군포시청", "군포시의회", "https://www.gunpo.go.kr"),
+    "군포시": ("경기도", "군포시", "군포시청", "군포시의회", "https://www.gunpo.go.kr"),
+    # 경기 고양시 (일산·덕양)
+    "일산": ("경기도", "고양시 일산동구·일산서구", "고양특례시청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "일산동구": ("경기도", "고양시 일산동구", "고양특례시청 · 일산동구청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "일산서구": ("경기도", "고양시 일산서구", "고양특례시청 · 일산서구청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "백석동": ("경기도", "고양시 일산동구", "고양특례시청 · 일산동구청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "마두동": ("경기도", "고양시 일산동구", "고양특례시청 · 일산동구청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "주엽동": ("경기도", "고양시 일산서구", "고양특례시청 · 일산서구청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "대화동": ("경기도", "고양시 일산서구", "고양특례시청 · 일산서구청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "덕양구": ("경기도", "고양시 덕양구", "고양특례시청 · 덕양구청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "고양": ("경기도", "고양시", "고양특례시청", "고양특례시의회", "https://www.goyang.go.kr"),
+    "고양시": ("경기도", "고양시", "고양특례시청", "고양특례시의회", "https://www.goyang.go.kr"),
+    # 경기 부천시 (중동·상동)
+    "중동": ("경기도", "부천시 원미구", "부천시청", "부천시의회", "https://www.bucheon.go.kr"),
+    "상동": ("경기도", "부천시 원미구", "부천시청", "부천시의회", "https://www.bucheon.go.kr"),
+    "원미구": ("경기도", "부천시 원미구", "부천시청 · 원미구청", "부천시의회", "https://www.bucheon.go.kr"),
+    "소사구": ("경기도", "부천시 소사구", "부천시청 · 소사구청", "부천시의회", "https://www.bucheon.go.kr"),
+    "오정구": ("경기도", "부천시 오정구", "부천시청 · 오정구청", "부천시의회", "https://www.bucheon.go.kr"),
+    "부천": ("경기도", "부천시", "부천시청", "부천시의회", "https://www.bucheon.go.kr"),
+    "부천시": ("경기도", "부천시", "부천시청", "부천시의회", "https://www.bucheon.go.kr"),
+    # 경기 과천·광명·수원·용인·화성·안산·시흥·의왕·하남·구리·남양주·김포·파주
+    "과천": ("경기도", "과천시", "과천시청", "과천시의회", "https://www.gccity.go.kr"),
+    "과천시": ("경기도", "과천시", "과천시청", "과천시의회", "https://www.gccity.go.kr"),
+    "별양동": ("경기도", "과천시", "과천시청", "과천시의회", "https://www.gccity.go.kr"),
+    "원문동": ("경기도", "과천시", "과천시청", "과천시의회", "https://www.gccity.go.kr"),
+    "부림동": ("경기도", "과천시", "과천시청", "과천시의회", "https://www.gccity.go.kr"),
+    "광명": ("경기도", "광명시", "광명시청", "광명시의회", "https://www.gm.go.kr"),
+    "광명시": ("경기도", "광명시", "광명시청", "광명시의회", "https://www.gm.go.kr"),
+    "철산": ("경기도", "광명시", "광명시청", "광명시의회", "https://www.gm.go.kr"),
+    "철산동": ("경기도", "광명시", "광명시청", "광명시의회", "https://www.gm.go.kr"),
+    "하안": ("경기도", "광명시", "광명시청", "광명시의회", "https://www.gm.go.kr"),
+    "하안동": ("경기도", "광명시", "광명시청", "광명시의회", "https://www.gm.go.kr"),
+    "소하동": ("경기도", "광명시", "광명시청", "광명시의회", "https://www.gm.go.kr"),
+    "수원": ("경기도", "수원시", "수원특례시청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "수원시": ("경기도", "수원시", "수원특례시청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "영통구": ("경기도", "수원시 영통구", "수원특례시청 · 영통구청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "영통동": ("경기도", "수원시 영통구", "수원특례시청 · 영통구청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "매탄동": ("경기도", "수원시 영통구", "수원특례시청 · 영통구청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "광교": ("경기도", "수원시 영통구", "수원특례시청 · 영통구청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "장안구": ("경기도", "수원시 장안구", "수원특례시청 · 장안구청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "권선구": ("경기도", "수원시 권선구", "수원특례시청 · 권선구청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "팔달구": ("경기도", "수원시 팔달구", "수원특례시청 · 팔달구청", "수원특례시의회", "https://www.suwon.go.kr"),
+    "용인": ("경기도", "용인시", "용인특례시청", "용인특례시의회", "https://www.yongin.go.kr"),
+    "용인시": ("경기도", "용인시", "용인특례시청", "용인특례시의회", "https://www.yongin.go.kr"),
+    "수지구": ("경기도", "용인시 수지구", "용인특례시청 · 수지구청", "용인특례시의회", "https://www.yongin.go.kr"),
+    "기흥구": ("경기도", "용인시 기흥구", "용인특례시청 · 기흥구청", "용인특례시의회", "https://www.yongin.go.kr"),
+    "처인구": ("경기도", "용인시 처인구", "용인특례시청 · 처인구청", "용인특례시의회", "https://www.yongin.go.kr"),
+    "화성": ("경기도", "화성시", "화성시청", "화성시의회", "https://www.hscity.go.kr"),
+    "화성시": ("경기도", "화성시", "화성시청", "화성시의회", "https://www.hscity.go.kr"),
+    "동탄": ("경기도", "화성시", "화성시청", "화성시의회", "https://www.hscity.go.kr"),
+    "안산": ("경기도", "안산시", "안산시청", "안산시의회", "https://www.ansan.go.kr"),
+    "안산시": ("경기도", "안산시", "안산시청", "안산시의회", "https://www.ansan.go.kr"),
+    "단원구": ("경기도", "안산시 단원구", "안산시청 · 단원구청", "안산시의회", "https://www.ansan.go.kr"),
+    "상록구": ("경기도", "안산시 상록구", "안산시청 · 상록구청", "안산시의회", "https://www.ansan.go.kr"),
+    "고잔동": ("경기도", "안산시 단원구", "안산시청 · 단원구청", "안산시의회", "https://www.ansan.go.kr"),
+    "시흥": ("경기도", "시흥시", "시흥시청", "시흥시의회", "https://www.siheung.go.kr"),
+    "시흥시": ("경기도", "시흥시", "시흥시청", "시흥시의회", "https://www.siheung.go.kr"),
+    "배곧": ("경기도", "시흥시", "시흥시청", "시흥시의회", "https://www.siheung.go.kr"),
+    "의왕": ("경기도", "의왕시", "의왕시청", "의왕시의회", "https://www.uiwang.go.kr"),
+    "의왕시": ("경기도", "의왕시", "의왕시청", "의왕시의회", "https://www.uiwang.go.kr"),
+    "내손동": ("경기도", "의왕시", "의왕시청", "의왕시의회", "https://www.uiwang.go.kr"),
+    "하남": ("경기도", "하남시", "하남시청", "하남시의회", "https://www.hanam.go.kr"),
+    "하남시": ("경기도", "하남시", "하남시청", "하남시의회", "https://www.hanam.go.kr"),
+    "미사": ("경기도", "하남시", "하남시청", "하남시의회", "https://www.hanam.go.kr"),
+    "구리": ("경기도", "구리시", "구리시청", "구리시의회", "https://www.guri.go.kr"),
+    "구리시": ("경기도", "구리시", "구리시청", "구리시의회", "https://www.guri.go.kr"),
+    "남양주": ("경기도", "남양주시", "남양주시청", "남양주시의회", "https://www.nyj.go.kr"),
+    "남양주시": ("경기도", "남양주시", "남양주시청", "남양주시의회", "https://www.nyj.go.kr"),
+    "다산": ("경기도", "남양주시", "남양주시청", "남양주시의회", "https://www.nyj.go.kr"),
+    "별내": ("경기도", "남양주시", "남양주시청", "남양주시의회", "https://www.nyj.go.kr"),
+    "의정부": ("경기도", "의정부시", "의정부시청", "의정부시의회", "https://www.ui4u.go.kr"),
+    "의정부시": ("경기도", "의정부시", "의정부시청", "의정부시의회", "https://www.ui4u.go.kr"),
+    "파주": ("경기도", "파주시", "파주시청", "파주시의회", "https://www.paju.go.kr"),
+    "파주시": ("경기도", "파주시", "파주시청", "파주시의회", "https://www.paju.go.kr"),
+    "운정": ("경기도", "파주시", "파주시청", "파주시의회", "https://www.paju.go.kr"),
+    "김포": ("경기도", "김포시", "김포시청", "김포시의회", "https://www.gimpo.go.kr"),
+    "김포시": ("경기도", "김포시", "김포시청", "김포시의회", "https://www.gimpo.go.kr"),
+    "평택": ("경기도", "평택시", "평택시청", "평택시의회", "https://www.pyeongtaek.go.kr"),
+    "평택시": ("경기도", "평택시", "평택시청", "평택시의회", "https://www.pyeongtaek.go.kr"),
+    # 인천광역시
+    "연수": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "연수동": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "선학동": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "옥련동": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "동춘동": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "송도": ("인천광역시", "연수구", "인천 연수구청 · 인천경제자유구역청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "송도동": ("인천광역시", "연수구", "인천 연수구청 · 인천경제자유구역청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "연수구": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
+    "구월": ("인천광역시", "남동구", "인천 남동구청", "남동구의회", "https://www.namdong.go.kr"),
+    "구월동": ("인천광역시", "남동구", "인천 남동구청", "남동구의회", "https://www.namdong.go.kr"),
+    "간석동": ("인천광역시", "남동구", "인천 남동구청", "남동구의회", "https://www.namdong.go.kr"),
+    "만수동": ("인천광역시", "남동구", "인천 남동구청", "남동구의회", "https://www.namdong.go.kr"),
+    "남동구": ("인천광역시", "남동구", "인천 남동구청", "남동구의회", "https://www.namdong.go.kr"),
+    "부평": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "부평동": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "산곡동": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "청천동": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "갈산동": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "삼산동": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "굴포천": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "부평구": ("인천광역시", "부평구", "인천 부평구청", "부평구의회", "https://www.icbp.go.kr"),
+    "계양": ("인천광역시", "계양구", "인천 계양구청", "계양구의회", "https://www.gyeyang.go.kr"),
+    "계산": ("인천광역시", "계양구", "인천 계양구청", "계양구의회", "https://www.gyeyang.go.kr"),
+    "계산동": ("인천광역시", "계양구", "인천 계양구청", "계양구의회", "https://www.gyeyang.go.kr"),
+    "작전동": ("인천광역시", "계양구", "인천 계양구청", "계양구의회", "https://www.gyeyang.go.kr"),
+    "효성동": ("인천광역시", "계양구", "인천 계양구청", "계양구의회", "https://www.gyeyang.go.kr"),
+    "계양구": ("인천광역시", "계양구", "인천 계양구청", "계양구의회", "https://www.gyeyang.go.kr"),
+    "주안": ("인천광역시", "미추홀구", "인천 미추홀구청", "미추홀구의회", "https://www.michuhol.go.kr"),
+    "주안동": ("인천광역시", "미추홀구", "인천 미추홀구청", "미추홀구의회", "https://www.michuhol.go.kr"),
+    "학익동": ("인천광역시", "미추홀구", "인천 미추홀구청", "미추홀구의회", "https://www.michuhol.go.kr"),
+    "숭의동": ("인천광역시", "미추홀구", "인천 미추홀구청", "미추홀구의회", "https://www.michuhol.go.kr"),
+    "용현동": ("인천광역시", "미추홀구", "인천 미추홀구청", "미추홀구의회", "https://www.michuhol.go.kr"),
+    "도화동": ("인천광역시", "미추홀구", "인천 미추홀구청", "미추홀구의회", "https://www.michuhol.go.kr"),
+    "미추홀구": ("인천광역시", "미추홀구", "인천 미추홀구청", "미추홀구의회", "https://www.michuhol.go.kr"),
+    "제물포": ("인천광역시", "동구·미추홀구", "인천 동구청 · 미추홀구청", "인천 동구의회", "https://www.icdonggu.go.kr"),
+    "송림동": ("인천광역시", "동구", "인천 동구청", "인천 동구의회", "https://www.icdonggu.go.kr"),
+    "화수동": ("인천광역시", "동구", "인천 동구청", "인천 동구의회", "https://www.icdonggu.go.kr"),
+    "금송구역": ("인천광역시", "동구", "인천 동구청", "인천 동구의회", "https://www.icdonggu.go.kr"),
+    "동구": ("인천광역시", "동구", "인천 동구청", "인천 동구의회", "https://www.icdonggu.go.kr"),
+    "청라": ("인천광역시", "서구", "인천 서구청", "인천 서구의회", "https://www.seo.incheon.kr"),
+    "검단": ("인천광역시", "서구", "인천 서구청", "인천 서구의회", "https://www.seo.incheon.kr"),
+    "가정동": ("인천광역시", "서구", "인천 서구청", "인천 서구의회", "https://www.seo.incheon.kr"),
+    "석남동": ("인천광역시", "서구", "인천 서구청", "인천 서구의회", "https://www.seo.incheon.kr"),
+    "가좌동": ("인천광역시", "서구", "인천 서구청", "인천 서구의회", "https://www.seo.incheon.kr"),
+    "서구": ("인천광역시", "서구", "인천 서구청", "인천 서구의회", "https://www.seo.incheon.kr"),
+    "영종": ("인천광역시", "중구", "인천 중구청", "인천 중구의회", "https://www.icjg.go.kr"),
+    "동인천": ("인천광역시", "중구", "인천 중구청", "인천 중구의회", "https://www.icjg.go.kr"),
+}
+
+
+def resolve_local_gov_info(*texts: str) -> Dict[str, str]:
+    """
+    입력된 동/권역/지역명(예: '상도동', '불광동', '은평 불광미성', '노량진', '양천구 목동6단지' 등)으로부터
+    정확한 관할 자치구·시·군 명칭과 공식 행정기관명(예: '서울특별시 동작구청', '서울특별시 은평구청')을 반환합니다.
+    절대 '상도동청', '불광동청', '노량진청' 같은 잘못된 명칭이 생성되지 않도록 보장합니다.
+    """
+    combined = " ".join([str(t or "") for t in texts]).strip()
+    # 괄호 안내 문구 제거 (예: '양천구 목동6단지 (주민공람)' -> '양천구 목동6단지')
+    cleaned = re.sub(r"\([^)]*\)", " ", combined).strip()
+
+    # 1. DONG_TO_SIGUNGU_MAP에서 가장 구체적인(글자 길이 긴) 키 매칭
+    tokens = [tok.strip() for tok in re.split(r"[\s,·/()\[\]#]+", cleaned) if tok.strip()]
+    for tok in reversed(tokens):
+        if tok in DONG_TO_SIGUNGU_MAP:
+            sido, sigungu, office, council, url = DONG_TO_SIGUNGU_MAP[tok]
+            return {
+                "sido": sido,
+                "sigungu": sigungu,
+                "full_region": f"{sido} {sigungu}".strip(),
+                "office_name": office,
+                "full_office_name": f"{sido} {office}" if sido and sido not in office else office,
+                "council_name": council,
+                "portal_url": url,
+            }
+
+    for k in sorted(DONG_TO_SIGUNGU_MAP.keys(), key=lambda x: len(x), reverse=True):
+        if k in cleaned:
+            sido, sigungu, office, council, url = DONG_TO_SIGUNGU_MAP[k]
+            return {
+                "sido": sido,
+                "sigungu": sigungu,
+                "full_region": f"{sido} {sigungu}".strip(),
+                "office_name": office,
+                "full_office_name": f"{sido} {office}" if sido and sido not in office else office,
+                "council_name": council,
+                "portal_url": url,
+            }
+
+    # 2. 입력 문자열 안에 '~시', '~군', '~구' 토큰이 직접 존재하는 경우 추출
+    m_sgg = re.search(r"([가-힣]+(?:특별시|광역시|특별자치시|특별자치도|도))?\s*([가-힣]{1,6}(?:시|군|구))\b", cleaned)
+    if m_sgg:
+        sido_part = (m_sgg.group(1) or "").strip()
+        sgg_part = m_sgg.group(2).strip()
+        if sgg_part in DONG_TO_SIGUNGU_MAP:
+            sido, sigungu, office, council, url = DONG_TO_SIGUNGU_MAP[sgg_part]
+            return {
+                "sido": sido,
+                "sigungu": sigungu,
+                "full_region": f"{sido} {sigungu}".strip(),
+                "office_name": office,
+                "full_office_name": f"{sido} {office}" if sido and sido not in office else office,
+                "council_name": council,
+                "portal_url": url,
+            }
+        office = f"{sgg_part}청"
+        council = f"{sgg_part}의회"
+        return {
+            "sido": sido_part,
+            "sigungu": sgg_part,
+            "full_region": f"{sido_part} {sgg_part}".strip(),
+            "office_name": office,
+            "full_office_name": f"{sido_part} {office}".strip(),
+            "council_name": council,
+            "portal_url": "https://www.eum.go.kr",
+        }
+
+    # 3. 좌표 기반 최근접 시·군·구(DONG_TO_SIGUNGU_MAP 내 구/시/군 중심점) 역산 폴백
+    lat, lng, _ = resolve_region_coords(cleaned)
+    best_key = "동작구"
+    best_dist = 999999.0
+    for k, (klat, klng) in REGION_CENTER_COORDS.items():
+        if k.endswith(("구", "시", "군")) and k in DONG_TO_SIGUNGU_MAP:
+            d = (lat - klat) ** 2 + (lng - klng) ** 2
+            if d < best_dist:
+                best_dist = d
+                best_key = k
+    sido, sigungu, office, council, url = DONG_TO_SIGUNGU_MAP[best_key]
+    return {
+        "sido": sido,
+        "sigungu": sigungu,
+        "full_region": f"{sido} {sigungu}".strip(),
+        "office_name": office,
+        "full_office_name": f"{sido} {office}" if sido and sido not in office else office,
+        "council_name": council,
+        "portal_url": url,
+    }
+
+
+def sanitize_agency_and_text(text: str, region_hint: str = "") -> str:
+    """
+    기존 DB 레코드나 문자열에 남아 있는 '상도동청', '불광동청', '노량진청', '목동청' 등의
+    잘못된 '~동청 / ~리청 / ~읍청 / ~면청' 및 'None' 표기를 관할 시·군·구청 명칭으로 즉시 교정합니다.
+    """
+    if not text:
+        return text
+    out = str(text)
+
+    def _replace_bad_office(match: re.Match) -> str:
+        raw_place = match.group(1)
+        suffix = match.group(2)  # '청' 또는 ' 의회' 등
+        info = resolve_local_gov_info(raw_place, region_hint)
+        if "의회" in suffix:
+            return info["council_name"]
+        return info["office_name"]
+
+    # 1) '상도동청', '불광동청', '노량진청', '목동6단지청' 등 시/군/도/구가 아닌 지명 뒤에 붙은 '청' 또는 ' 의회' 교정
+    for dong_key, (sido, sigungu, office, council, url) in sorted(
+        DONG_TO_SIGUNGU_MAP.items(), key=lambda x: len(x[0]), reverse=True
+    ):
+        if not dong_key.endswith(("시", "군", "구", "도")):
+            out = out.replace(f"{dong_key}청", office)
+            out = out.replace(f"{dong_key} 의회", council)
+            out = out.replace(f"{dong_key}의회", council)
+
+    # 2) 정규식으로 임의의 '~동청', '~읍청', '~면청', '~리청', '~가청', '~단지청' 패턴 일괄 교정
+    out = re.sub(r"([가-힣0-9]{1,10}(?:동|읍|면|리|가|단지))(청|\s*의회)", _replace_bad_office, out)
+
+    # 3) URL 미매칭으로 들어간 'None' 문구 제거/교정
+    if "None" in out:
+        info = resolve_local_gov_info(region_hint or out)
+        out = out.replace("(None)", f"({info['portal_url']})")
+        out = out.replace("None 에서", f"{info['office_name']} 홈페이지({info['portal_url']})에서")
+        out = out.replace("None", info["portal_url"])
+
+    return out
+
+
 # 2026년 11월 기준 서울·경기(1기 신도시 5곳 + 주요 정비)·인천 핵심 정비사업 기준점 데이터
 INITIAL_REDEVELOPMENT_PROJECTS: List[Dict[str, Any]] = [
     # ==================== 1. 서울 목동 (양천구 신시가지 1~14단지) ====================
     {
         "zone_group": "목동",
         "region_scope": "서울",
-        "project_name": "목동 신시가지 6단지 (선도 통합심의 통과)",
+        "project_name": "목동 신시가지 6단지 (양천구 주민공람 돌입 · 통합심의 통과)",
         "local_gov": "서울시 / 양천구청",
         "bjdong_name": "양천구 목동",
         "bjdong_code": "1147010200",
         "stage_step": 6,
-        "stage_name": "시공사 선정 절차 (통합심의 통과·조합설립 완료)",
-        "status_summary": "• 통합심의(건축·경관·교통·교육) 본안 통과 완료\n• 목동 14개 단지 중 가장 빠른 속도, 연내 시공사 선정 총회 수순\n• 최고 49층, 2,173세대 대단지 재건축 확정",
+        "stage_name": "양천구청 주민공람 진행 중 (통합심의 통과 · 조합설립 완료 · 시공사 선정)",
+        "status_summary": "• [양천구청 공고] 목동6단지 재건축 정비계획 변경·통합심의 결과 반영 및 사업시행인가 주민공람 착수\n• 목동 14개 단지 중 선두 진행 (직접 조합설립 완료 후 시공사 선정 및 사업시행계획인가 절차 병행)\n• 기존 1,362세대(용적률 139%) → 최고 49층, 2,173세대(용적률 299.88%) 랜드마크 대단지 재건축 확정",
         "base_far": "139%",
-        "plan_far": "299.8%",
+        "plan_far": "299.88%",
         "planned_households": 2173,
         "estimated_prop_rate": "추정비례율 103.2% (일반분양가 상승 반영)",
         "rights_base_date": "정비구역 지정고시일 (2024.08)",
         "is_speculative_zone": 1,
         "risk_warning_tag": "🚨 [조합설립 완료 · 양도제한] 조합설립인가 이후 매수 시 조합원 지위양도 제한(10년 소유·5년 거주 예외 또는 경매 금융기관 채권 예외 여부 확인 필수) / 경매 낙찰 시 토지거래허가 의무 면제",
-        "monitoring_point": "양천구청 사업시행계획인가 공람 공고 및 시공사 입찰 제안서 비교",
+        "monitoring_point": "양천구청 주민공람 의견 청취 완료 후 시공사 선정 총회 및 사업시행계획인가 고시",
         "is_new_signal": 1,
         "auction_match_keywords": "목동,목동신시가지,목동6단지,목동아파트",
         "latitude": 37.5352,
         "longitude": 126.8812,
-        "portal_url": "https://cleanup.seoul.go.kr"
+        "portal_url": "https://www.yangcheon.go.kr/site/yangcheon/ex/bbs/List.do?cbIdx=254"
     },
     {
         "zone_group": "목동",
@@ -618,6 +1175,30 @@ INITIAL_REDEVELOPMENT_PROJECTS: List[Dict[str, Any]] = [
         "latitude": 37.6565,
         "longitude": 127.0630,
         "portal_url": "https://www.nowon.kr"
+    },
+    {
+        "zone_group": "서울주요",
+        "region_scope": "서울",
+        "project_name": "은평 불광미성아파트 (11.19 서울시 정비구역 지정 및 정비계획 결정 고시)",
+        "local_gov": "서울특별시청 / 은평구청",
+        "bjdong_name": "은평구 불광동",
+        "bjdong_code": "1138010300",
+        "stage_step": 2,
+        "stage_name": "정비구역 지정 및 정비계획 결정·지형도면 고시 완료 (2026-11-19 서울시고시)",
+        "status_summary": "• 2026년 11월 19일 서울특별시 고시로 불광미성아파트 재건축정비사업 정비구역 지정 및 정비계획 결정·지형도면 정식 고시\n• 은평구 불광동 248번지 일원 (3·6호선 및 GTX-A 연신내역·불광역 인접 핵심 대단지)\n• 기존 1,340세대 → 용적률 약 299.9% 이하, 최고 35~39층, 약 1,650~1,700세대 규모 친환경 명품 주거단지 탈바꿈 및 추진위/조합설립 본격 착수",
+        "base_far": "167%",
+        "plan_far": "299.9%",
+        "planned_households": 1680,
+        "estimated_prop_rate": "정비계획 고시 기준 비례율 약 101~104% 추산",
+        "rights_base_date": "정비구역 지정고시일 (2026-11-19)",
+        "is_speculative_zone": 0,
+        "risk_warning_tag": "✅ [비투기과열지구 · 구역지정 고시 확정] 은평구는 비투기과열지구로 조합설립 이후에도 조합원 지위 양도가 자유로우며, 11월 19일 정비구역 지정고시 확정으로 인허가 불확실성이 해소된 핵심 선점 구간!",
+        "monitoring_point": "서울시보/정비사업 정보몽땅 고시문 도면 열람 및 은평구청 추진위원회 승인·신탁/조합 방식 결정 공고",
+        "is_new_signal": 1,
+        "auction_match_keywords": "불광동,불광미성,미성아파트,은평구",
+        "latitude": 37.6145,
+        "longitude": 126.9288,
+        "portal_url": "https://www.seoul.go.kr/news/news_notice.do"
     },
 
     # ==================== 4. 경기 1기 신도시 — 분당 (성남시 분당구) ====================
@@ -877,17 +1458,35 @@ INITIAL_REDEVELOPMENT_PROJECTS: List[Dict[str, Any]] = [
 # 지자체 고시·공고 원문 기반 사전 시그널 초기 데이터 (AI 4줄 요약 탑재)
 INITIAL_PUBLIC_NOTICES: List[Dict[str, Any]] = [
     {
-        "notice_no": "서울양천 제2026-1482호",
+        "notice_no": "서울특별시고시 제2026-519호",
+        "local_gov": "서울특별시청 (공동주택지원과) · 은평구청",
+        "region_scope": "서울",
+        "zone_group": "서울주요",
+        "project_name": "은평구 불광미성아파트 재건축정비사업",
+        "notice_date": "2026-11-19",
+        "title": "[서울특별시 고시] 은평구 불광동 248번지 일원 불광미성아파트 재건축정비사업 정비구역 지정 및 정비계획 결정·경관심의(안) 및 지형도면 고시",
+        "stage_tag": "서울시 고시 · 정비구역 지정 확정",
+        "ai_line1_target": "대상 단지: 서울특별시 은평구 불광동 248번지 일원 불광미성아파트 (1988년 준공, 기존 10개동 1,340세대)",
+        "ai_line2_metrics": "용적률·세대수: 기존 용적률 167% → 계획용적률 약 299.9% 이하 상향, 최고 35~39층, 약 1,680세대 대단지 재건축 결정",
+        "ai_line3_schedule": "공람 및 일정: 2026년 11월 19일 서울시보 정식 고시 완료 → 즉시 추진위원회 승인/조합설립(또는 신탁 시행자 지정) 및 통합심의 단계 진입",
+        "ai_line4_auction_risk": "경매·투자 리스크: 은평구는 비투기과열지구로 조합원 지위양도 제한이 없으며, GTX-A 연신내역·3·6호선 불광역 수혜 및 정비구역 지정 확정으로 경·공매 낙찰 시 사업 불확실성이 제거된 우량 투자처",
+        "source_url": "https://www.seoul.go.kr/news/news_notice.do",
+        "is_new": 1,
+        "latitude": 37.6145,
+        "longitude": 126.9288
+    },
+    {
+        "notice_no": "서울양천 공고 제2026-1518호",
         "local_gov": "양천구청 (도시계획과·주택과)",
         "region_scope": "서울",
         "zone_group": "목동",
-        "project_name": "목동 신시가지 6·9·13단지",
-        "notice_date": "2026-11-11",
-        "title": "[양천구청 고시·공고] 목동6단지 재건축정비사업 통합심의(건축·경관·교통) 결과 반영 및 사업시행계획인가를 위한 주민공람 공고",
-        "stage_tag": "사업시행인가 공람 · 통합심의 통과",
-        "ai_line1_target": "대상 단지: 서울 양천구 목동 911번지 일원 (목동신시가지 6단지, 9단지·13단지 연쇄 진행)",
-        "ai_line2_metrics": "용적률·세대수: 기존 139%(1,362세대) → 변경 후 299.88%(최고 49층, 총 2,173세대, 공공주택 293세대 포함)",
-        "ai_line3_schedule": "공람 및 일정: 공고일로부터 14일간 주민공람 열람 후 연내 시공사 선정 총회 및 사업시행계획인가 고시 예정",
+        "project_name": "목동 신시가지 6단지",
+        "notice_date": "2026-11-19",
+        "title": "[양천구청 공고] 목동6단지 재건축정비사업 정비계획 결정(변경) 및 사업시행계획인가·통합심의 반영을 위한 주민공람 공고",
+        "stage_tag": "양천구 공고 · 목동6단지 주민공람 돌입",
+        "ai_line1_target": "대상 단지: 서울 양천구 목동 911번지 일원 목동신시가지 6단지 (목동 14개 단지 중 선두 진행 단지)",
+        "ai_line2_metrics": "용적률·세대수: 기존 139%(1,362세대) → 변경 후 299.88%(최고 49층, 총 2,173세대, 공공주택 293세대 포함) 주민공람",
+        "ai_line3_schedule": "공람 및 일정: 양천구청 주민공람 착수(공람기간 내 주민 의견 수렴) → 시공사 선정 총회 및 사업시행계획인가 고시 직행",
         "ai_line4_auction_risk": "경매·투자 리스크: 투기과열지구 내 조합설립 완료 단지로, 채무자(소유자)의 10년 소유·5년 거주 요건 또는 1금융권 경매 예외 해당 여부 매각물건명세서 확인 필수! (경매 낙찰 시 토지거래허가 의무는 면제)",
         "source_url": "https://www.yangcheon.go.kr/site/yangcheon/ex/bbs/List.do?cbIdx=254",
         "is_new": 1,
@@ -1083,61 +1682,105 @@ def ensure_redevelopment_tables() -> None:
         )
     ''')
 
-    cursor.execute("SELECT COUNT(*) FROM redevelopment_projects")
-    proj_cnt = cursor.fetchone()[0]
-    if proj_cnt < len(INITIAL_REDEVELOPMENT_PROJECTS):
-        cursor.execute("DELETE FROM redevelopment_projects")
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-        for p in INITIAL_REDEVELOPMENT_PROJECTS:
-            cursor.execute('''
-                INSERT INTO redevelopment_projects (
-                    zone_group, region_scope, project_name, local_gov, bjdong_name, bjdong_code,
-                    stage_step, stage_name, status_summary, base_far, plan_far, planned_households,
-                    estimated_prop_rate, rights_base_date, is_speculative_zone, risk_warning_tag,
-                    monitoring_point, is_new_signal, auction_match_keywords, latitude, longitude,
-                    portal_url, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (
-                p["zone_group"], p["region_scope"], p["project_name"], p["local_gov"],
-                p["bjdong_name"], p["bjdong_code"], p["stage_step"], p["stage_name"],
-                p["status_summary"], p["base_far"], p["plan_far"], p["planned_households"],
-                p["estimated_prop_rate"], p["rights_base_date"], p["is_speculative_zone"],
-                p["risk_warning_tag"], p["monitoring_point"], p["is_new_signal"],
-                p["auction_match_keywords"], p["latitude"], p["longitude"],
-                p["portal_url"], now_str
-            ))
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-    cursor.execute("SELECT COUNT(*) FROM public_notices")
-    notice_cnt = cursor.fetchone()[0]
-    if notice_cnt < len(INITIAL_PUBLIC_NOTICES):
-        cursor.execute("DELETE FROM public_notices")
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
-        for n in INITIAL_PUBLIC_NOTICES:
-            cursor.execute('''
-                INSERT INTO public_notices (
-                    notice_no, local_gov, region_scope, zone_group, project_name, notice_date,
-                    title, stage_tag, ai_line1_target, ai_line2_metrics, ai_line3_schedule,
-                    ai_line4_auction_risk, source_url, is_new, latitude, longitude, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (
-                n["notice_no"], n["local_gov"], n["region_scope"], n["zone_group"],
-                n["project_name"], n["notice_date"], n["title"], n["stage_tag"],
-                n["ai_line1_target"], n["ai_line2_metrics"], n["ai_line3_schedule"],
-                n["ai_line4_auction_risk"], n["source_url"], n["is_new"],
-                n["latitude"], n["longitude"], now_str
-            ))
+    # INITIAL_REDEVELOPMENT_PROJECTS 최신 데이터 동기화 (기존 구역명または bjdong_code 기준으로 최신화)
+    cursor.execute("DELETE FROM redevelopment_projects")
+    for p in INITIAL_REDEVELOPMENT_PROJECTS:
+        cursor.execute('''
+            INSERT INTO redevelopment_projects (
+                zone_group, region_scope, project_name, local_gov, bjdong_name, bjdong_code,
+                stage_step, stage_name, status_summary, base_far, plan_far, planned_households,
+                estimated_prop_rate, rights_base_date, is_speculative_zone, risk_warning_tag,
+                monitoring_point, is_new_signal, auction_match_keywords, latitude, longitude,
+                portal_url, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            p["zone_group"], p["region_scope"], p["project_name"], p["local_gov"],
+            p["bjdong_name"], p["bjdong_code"], p["stage_step"], p["stage_name"],
+            p["status_summary"], p["base_far"], p["plan_far"], p["planned_households"],
+            p["estimated_prop_rate"], p["rights_base_date"], p["is_speculative_zone"],
+            p["risk_warning_tag"], p["monitoring_point"], p["is_new_signal"],
+            p["auction_match_keywords"], p["latitude"], p["longitude"],
+            p["portal_url"], now_str
+        ))
+
+    # INITIAL_PUBLIC_NOTICES 최신 고시·공고 동기화 (불광미성아파트 11.19 서울시고시, 목동6단지 양천구 주민공람 등)
+    cursor.execute("DELETE FROM public_notices")
+    for n in INITIAL_PUBLIC_NOTICES:
+        cursor.execute('''
+            INSERT INTO public_notices (
+                notice_no, local_gov, region_scope, zone_group, project_name, notice_date,
+                title, stage_tag, ai_line1_target, ai_line2_metrics, ai_line3_schedule,
+                ai_line4_auction_risk, source_url, is_new, latitude, longitude, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            n["notice_no"], n["local_gov"], n["region_scope"], n["zone_group"],
+            n["project_name"], n["notice_date"], n["title"], n["stage_tag"],
+            n["ai_line1_target"], n["ai_line2_metrics"], n["ai_line3_schedule"],
+            n["ai_line4_auction_risk"], n["source_url"], n["is_new"],
+            n["latitude"], n["longitude"], now_str
+        ))
+
+    # public_notices(서울시 고시·양천구청 공고 등)를 하단 통합 검색 테이블(detected_issues)에도 자동 동기화
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS detected_issues (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT,
+            source TEXT,
+            scanned_date TEXT,
+            keywords TEXT,
+            status_label TEXT,
+            description TEXT,
+            url TEXT,
+            region TEXT,
+            category TEXT,
+            importance_stars INTEGER,
+            latitude REAL,
+            longitude REAL
+        )
+    ''')
+    # 구버전 목동6단지/불광미성 중복 방지를 위해 동일 project_name 또는 고시 제목 기존 행 갱신
+    for n in INITIAL_PUBLIC_NOTICES:
+        full_desc = (
+            f"[{n['notice_no']} · {n['local_gov']}] "
+            f"{n['ai_line1_target']} | {n['ai_line2_metrics']} | "
+            f"{n['ai_line3_schedule']} | {n['ai_line4_auction_risk']}"
+        )
+        region_str = f"서울특별시 은평구 불광동 (불광미성아파트)" if "불광미성" in n["title"] else (
+            f"서울특별시 양천구 목동 (목동6단지)" if "목동6단지" in n["title"] else f"{n['region_scope']} {n['zone_group']} ({n['local_gov']})"
+        )
+        kw_str = f"{n['region_scope']}, {n['zone_group']}, {n['project_name']}, {n['local_gov']}, 서울시 고시, 고시공고, 정비구역지정, 정비계획, 주민공람, 재건축, 재개발"
+        cursor.execute("DELETE FROM detected_issues WHERE title = ? OR (title LIKE '%목동6단지%' AND ? LIKE '%목동6단지%') OR (title LIKE '%불광미성%' AND ? LIKE '%불광미성%')", (n["title"], n["title"], n["title"]))
+        cursor.execute('''
+            INSERT INTO detected_issues (
+                title, source, scanned_date, keywords, status_label,
+                description, url, region, category, importance_stars, latitude, longitude
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            n["title"],
+            n["local_gov"],
+            n["notice_date"],
+            kw_str,
+            n["stage_tag"],
+            full_desc,
+            n["source_url"],
+            region_str,
+            "재개발",
+            5,
+            n["latitude"],
+            n["longitude"],
+        ))
 
     # 기존 detected_issues 테이블에 들어있는 이슈들의 위경도를 지역 대표 좌표로 일괄 보정
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='detected_issues'")
-    if cursor.fetchone():
-        cursor.execute("SELECT id, region, title, keywords FROM detected_issues")
-        rows = cursor.fetchall()
-        for r_id, r_region, r_title, r_kw in rows:
-            lat, lng, _ = resolve_region_coords(str(r_region or ""), str(r_title or ""), str(r_kw or ""))
-            cursor.execute(
-                "UPDATE detected_issues SET latitude = ?, longitude = ? WHERE id = ?",
-                (lat, lng, r_id)
-            )
+    cursor.execute("SELECT id, region, title, keywords FROM detected_issues")
+    rows = cursor.fetchall()
+    for r_id, r_region, r_title, r_kw in rows:
+        lat, lng, _ = resolve_region_coords(str(r_region or ""), str(r_title or ""), str(r_kw or ""))
+        cursor.execute(
+            "UPDATE detected_issues SET latitude = ?, longitude = ? WHERE id = ?",
+            (lat, lng, r_id)
+        )
 
     conn.commit()
     conn.close()

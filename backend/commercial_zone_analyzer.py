@@ -142,70 +142,121 @@ def compute_geometry_bounds_and_area(geom: Dict[str, Any]) -> Tuple[float, float
     return (min_lat, max_lat, min_lng, max_lng, center_lat, center_lng, total_area_sqm)
 
 
-def fetch_vworld_commercial_polygons_in_bbox(min_lat: float, min_lng: float, max_lat: float, max_lng: float) -> List[Dict[str, Any]]:
-    """로컬 zoning_polygons가 없는 지방 도시 등을 위해 V-World LT_C_UQ111 상업지역 폴리곤 조회"""
-    cache_key = f"{min_lat:.3f},{min_lng:.3f},{max_lat:.3f},{max_lng:.3f}"
+def _normalize_zone_category(zone_category: Optional[str]) -> str:
+    s = str(zone_category or "").strip()
+    if "준주거" in s:
+        return "준주거지역"
+    if "준공업" in s or "중공업" in s:
+        return "준공업지역"
+    if "상업" in s:
+        return "상업지역"
+    return "auto"
+
+
+def _detect_zone_category_from_name(name: str) -> str:
+    s = str(name or "").strip()
+    if "준주거" in s:
+        return "준주거지역"
+    if "준공업" in s or "중공업" in s:
+        return "준공업지역"
+    return "상업지역"
+
+
+def _sql_name_condition_for_category(cat: str) -> str:
+    norm = _normalize_zone_category(cat)
+    if norm == "준주거지역":
+        return "name LIKE '%준주거%'"
+    if norm == "준공업지역":
+        return "(name LIKE '%준공업%' OR name LIKE '%중공업%')"
+    if norm == "상업지역":
+        return "name LIKE '%상업%'"
+    return "(name LIKE '%상업%' OR name LIKE '%준주거%' OR name LIKE '%준공업%' OR name LIKE '%중공업%')"
+
+
+def fetch_vworld_commercial_polygons_in_bbox(
+    min_lat: float,
+    min_lng: float,
+    max_lat: float,
+    max_lng: float,
+    zone_category: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """로컬 zoning_polygons가 없는 지역 등을 위해 V-World LT_C_UQ111(도시지역: 상업·준주거·준공업지역) 폴리곤 조회"""
+    norm_cat = _normalize_zone_category(zone_category)
+    cache_key = f"{min_lat:.3f},{min_lng:.3f},{max_lat:.3f},{max_lng:.3f},{norm_cat}"
     if cache_key in _VWORLD_BBOX_POLY_CACHE:
         return _VWORLD_BBOX_POLY_CACHE[cache_key]
 
+    if norm_cat == "준주거지역":
+        like_keywords = ["준주거"]
+    elif norm_cat == "준공업지역":
+        like_keywords = ["준공업"]
+    elif norm_cat == "상업지역":
+        like_keywords = ["상업"]
+    else:
+        like_keywords = ["상업", "준주거", "준공업"]
+
     results: List[Dict[str, Any]] = []
-    try:
-        resp = requests.get(
-            "https://api.vworld.kr/req/data",
-            params={
-                "service": "data",
-                "request": "GetFeature",
-                "data": "LT_C_UQ111",
-                "key": VWORLD_API_KEY,
-                "domain": VWORLD_DOMAIN,
-                "geomFilter": f"BOX({min_lng},{min_lat},{max_lng},{max_lat})",
-                "attrFilter": "uname:like:상업",
-                "size": "150",
-                "crs": "EPSG:4326",
-            },
-            headers={
-                "User-Agent": "Mozilla/5.0",
-                "Referer": f"https://{VWORLD_DOMAIN}",
-                "Origin": f"https://{VWORLD_DOMAIN}",
-            },
-            timeout=3.5,
-        )
-        if resp.status_code == 200:
-            data = resp.json()
-            feats = (
-                data.get("response", {})
-                .get("result", {})
-                .get("featureCollection", {})
-                .get("features", [])
+    for kw in like_keywords:
+        try:
+            resp = requests.get(
+                "https://api.vworld.kr/req/data",
+                params={
+                    "service": "data",
+                    "request": "GetFeature",
+                    "data": "LT_C_UQ111",
+                    "key": VWORLD_API_KEY,
+                    "domain": VWORLD_DOMAIN,
+                    "geomFilter": f"BOX({min_lng},{min_lat},{max_lng},{max_lat})",
+                    "attrFilter": f"uname:like:{kw}",
+                    "size": "150",
+                    "crs": "EPSG:4326",
+                },
+                headers={
+                    "User-Agent": "Mozilla/5.0",
+                    "Referer": f"https://{VWORLD_DOMAIN}",
+                    "Origin": f"https://{VWORLD_DOMAIN}",
+                },
+                timeout=3.5,
             )
-            for idx, f in enumerate(feats):
-                geom = f.get("geometry")
-                props = f.get("properties") or {}
-                uname = props.get("uname") or "상업지역"
-                sido = props.get("sido_name") or ""
-                sigg = props.get("sigg_name") or ""
-                if geom:
-                    b = compute_geometry_bounds_and_area(geom)
-                    results.append({
-                        "id": -(idx + 1),
-                        "name": uname,
-                        "region_label": f"{sido} {sigg}".strip(),
-                        "min_lat": b[0],
-                        "max_lat": b[1],
-                        "min_lng": b[2],
-                        "max_lng": b[3],
-                        "geojson": geom,
-                    })
-    except Exception:
-        pass
+            if resp.status_code == 200:
+                data = resp.json()
+                feats = (
+                    data.get("response", {})
+                    .get("result", {})
+                    .get("featureCollection", {})
+                    .get("features", [])
+                )
+                for f in feats:
+                    geom = f.get("geometry")
+                    props = f.get("properties") or {}
+                    uname = props.get("uname") or f"{kw}지역"
+                    sido = props.get("sido_name") or ""
+                    sigg = props.get("sigg_name") or ""
+                    if geom:
+                        b = compute_geometry_bounds_and_area(geom)
+                        results.append({
+                            "id": -(len(results) + 1),
+                            "name": uname,
+                            "zone_category": _detect_zone_category_from_name(uname),
+                            "region_label": f"{sido} {sigg}".strip(),
+                            "min_lat": b[0],
+                            "max_lat": b[1],
+                            "min_lng": b[2],
+                            "max_lng": b[3],
+                            "center_lat": b[4],
+                            "center_lng": b[5],
+                            "geojson": geom,
+                        })
+        except Exception:
+            pass
 
     _VWORLD_BBOX_POLY_CACHE[cache_key] = results
     return results
 
 
 def _resolve_detailed_zoning_name(center_lat: float, center_lng: float, fallback_name: str) -> str:
-    """'상업지역' 일반 명칭일 경우 V-World LT_C_UQ111로 중심/일반/근린/유통상업지역 세부명 보강"""
-    if fallback_name and any(k in fallback_name for k in ["중심상업", "일반상업", "근린상업", "유통상업"]):
+    """'상업지역' 일반 명칭일 경우 V-World LT_C_UQ111로 중심/일반/근린/유통상업·준주거·준공업지역 세부명 보강"""
+    if fallback_name and any(k in fallback_name for k in ["중심상업", "일반상업", "근린상업", "유통상업", "준주거", "준공업"]):
         return fallback_name
     key = f"{center_lat:.5f},{center_lng:.5f}"
     if key in _VWORLD_ZONING_NAME_CACHE:
@@ -240,7 +291,7 @@ def _resolve_detailed_zoning_name(center_lat: float, center_lng: float, fallback
             )
             for f in feats:
                 uname = (f.get("properties") or {}).get("uname") or ""
-                if "상업" in uname:
+                if any(k in uname for k in ["상업", "준주거", "준공업"]):
                     _VWORLD_ZONING_NAME_CACHE[key] = uname
                     return uname
     except Exception:
@@ -249,22 +300,30 @@ def _resolve_detailed_zoning_name(center_lat: float, center_lng: float, fallback
     return _VWORLD_ZONING_NAME_CACHE[key]
 
 
-def find_commercial_zone_at_point(lat: float, lng: float) -> Optional[Dict[str, Any]]:
-    """특정 좌표(주소지)가 속한 단일 도시지역 상업지역 폴리곤 1개를 반환"""
+def find_commercial_zone_at_point(lat: float, lng: float, zone_category: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """
+    특정 좌표(주소지)가 속하거나 선택한 용도지역(상업지역 / 준주거지역 / 준공업지역)에 해당하는 단일 폴리곤 1개를 반환.
+    1) 해당 좌표가 요청된 용도지역 폴리곤 내부에 있으면 해당 폴리곤을 즉시 반환 (is_nearest_fallback=False)
+    2) 사용자가 특정 용도지역(상업지역 / 준주거지역 / 준공업지역)을 선택했으나 현재 좌표가 그 용도지역 외부인 경우,
+       반경 약 2.5km 이내에서 선택한 용도지역의 가장 가까운 폴리곤을 찾아 반환 (is_nearest_fallback=True)
+    """
     lon_arr = np.array([float(lng)], dtype=float)
     lat_arr = np.array([float(lat)], dtype=float)
+    norm_cat = _normalize_zone_category(zone_category)
+    sql_cond = _sql_name_condition_for_category(norm_cat)
 
+    # 1차: 현재 좌표가 폴리곤 내부에 포함되는지 검사 (로컬 DB)
     if os.path.exists(DB_PATH):
         try:
             conn = sqlite3.connect(DB_PATH)
             cur = conn.cursor()
             rows = cur.execute(
-                """
+                f"""
                 SELECT id, name, geojson
                 FROM zoning_polygons
                 WHERE min_lat <= ? AND max_lat >= ?
                   AND min_lng <= ? AND max_lng >= ?
-                  AND name LIKE '%상업%'
+                  AND {sql_cond}
                 """,
                 (lat, lat, lng, lng),
             ).fetchall()
@@ -272,33 +331,117 @@ def find_commercial_zone_at_point(lat: float, lng: float) -> Optional[Dict[str, 
             for pid, pname, pgeo in rows:
                 geom = _extract_geometry(pgeo)
                 if geom and bool(points_in_geometry(lon_arr, lat_arr, geom)[0]):
-                    detailed_name = _resolve_detailed_zoning_name(lat, lng, pname or "상업지역")
+                    detailed_name = _resolve_detailed_zoning_name(lat, lng, pname or (norm_cat if norm_cat != "auto" else "상업지역"))
                     return {
                         "polygon_id": int(pid),
                         "zone_name": detailed_name,
+                        "zone_category": _detect_zone_category_from_name(detailed_name),
                         "geojson": geom,
+                        "is_nearest_fallback": False,
+                        "distance_m": 0,
                     }
         except Exception:
             pass
 
-    # Fallback: V-World LT_C_UQ111
-    vw_polys = fetch_vworld_commercial_polygons_in_bbox(lat - 0.005, lng - 0.005, lat + 0.005, lng + 0.005)
+    # 2차: V-World LT_C_UQ111 Point-in-Polygon 검사
+    vw_polys = fetch_vworld_commercial_polygons_in_bbox(
+        lat - 0.005, lng - 0.005, lat + 0.005, lng + 0.005, zone_category=norm_cat
+    )
     for vp in vw_polys:
         geom = _extract_geometry(vp.get("geojson"))
         if geom and bool(points_in_geometry(lon_arr, lat_arr, geom)[0]):
+            zname = vp.get("name") or (norm_cat if norm_cat != "auto" else "상업지역")
             return {
                 "polygon_id": vp.get("id"),
-                "zone_name": vp.get("name") or "상업지역",
+                "zone_name": zname,
+                "zone_category": _detect_zone_category_from_name(zname),
                 "geojson": geom,
+                "is_nearest_fallback": False,
+                "distance_m": 0,
             }
-    return None
+
+    # 3차: 특정 용도지역(상업지역/준주거지역/준공업지역)을 요청했거나 주변 최인접 폴리곤 탐색 (1차 2.5km -> 2차 8km 확장)
+    best_candidate: Optional[Dict[str, Any]] = None
+    min_dist_m = float("inf")
+    m_per_lat = 111132.0
+    m_per_lng = 111320.0 * math.cos(math.radians(lat))
+
+    if os.path.exists(DB_PATH):
+        for pad_deg in (0.025, 0.085):
+            try:
+                conn = sqlite3.connect(DB_PATH)
+                cur = conn.cursor()
+                near_rows = cur.execute(
+                    f"""
+                    SELECT id, name, min_lat, max_lat, min_lng, max_lng, geojson
+                    FROM zoning_polygons
+                    WHERE max_lat >= ? AND min_lat <= ?
+                      AND max_lng >= ? AND min_lng <= ?
+                      AND {sql_cond}
+                    """,
+                    (lat - pad_deg, lat + pad_deg, lng - pad_deg, lng + pad_deg),
+                ).fetchall()
+                conn.close()
+                for pid, pname, mn_lat, mx_lat, mn_lng, mx_lng, pgeo in near_rows:
+                    d_lat_box = 0.0 if (mn_lat <= lat <= mx_lat) else min(abs(lat - mn_lat), abs(lat - mx_lat))
+                    d_lng_box = 0.0 if (mn_lng <= lng <= mx_lng) else min(abs(lng - mn_lng), abs(lng - mx_lng))
+                    box_dist_m = math.hypot(d_lat_box * m_per_lat, d_lng_box * m_per_lng)
+                    if box_dist_m > min_dist_m:
+                        continue
+                    geom = _extract_geometry(pgeo)
+                    if not geom:
+                        continue
+                    c_lat = 0.5 * (mn_lat + mx_lat)
+                    c_lng = 0.5 * (mn_lng + mx_lng)
+                    center_dist_m = math.hypot((lat - c_lat) * m_per_lat, (lng - c_lng) * m_per_lng)
+                    eff_dist_m = 0.65 * box_dist_m + 0.35 * center_dist_m
+                    if eff_dist_m < min_dist_m:
+                        min_dist_m = eff_dist_m
+                        detailed_name = _resolve_detailed_zoning_name(c_lat, c_lng, pname or (norm_cat if norm_cat != "auto" else "상업지역"))
+                        best_candidate = {
+                            "polygon_id": int(pid),
+                            "zone_name": detailed_name,
+                            "zone_category": _detect_zone_category_from_name(detailed_name),
+                            "geojson": geom,
+                            "is_nearest_fallback": True,
+                            "distance_m": int(round(box_dist_m if box_dist_m > 0 else center_dist_m)),
+                        }
+                if best_candidate is not None:
+                    break
+            except Exception:
+                pass
+
+    if not best_candidate:
+        vw_near = fetch_vworld_commercial_polygons_in_bbox(
+            lat - 0.018, lng - 0.018, lat + 0.018, lng + 0.018, zone_category=norm_cat
+        )
+        for vp in vw_near:
+            geom = _extract_geometry(vp.get("geojson"))
+            if not geom:
+                continue
+            c_lat = float(vp.get("center_lat") or lat)
+            c_lng = float(vp.get("center_lng") or lng)
+            dist_m = math.hypot((lat - c_lat) * m_per_lat, (lng - c_lng) * m_per_lng)
+            if dist_m < min_dist_m:
+                min_dist_m = dist_m
+                zname = vp.get("name") or (norm_cat if norm_cat != "auto" else "상업지역")
+                best_candidate = {
+                    "polygon_id": vp.get("id"),
+                    "zone_name": zname,
+                    "zone_category": _detect_zone_category_from_name(zname),
+                    "geojson": geom,
+                    "is_nearest_fallback": True,
+                    "distance_m": int(round(dist_m)),
+                }
+
+    return best_candidate
 
 
 def filter_df_by_commercial_zones(df: pd.DataFrame, min_lat: float, max_lat: float, min_lng: float, max_lng: float, single_geom: Optional[Dict[str, Any]] = None) -> Tuple[pd.DataFrame, str]:
     """
-    DataFrame(위도, 경도 포함)에서 상업지역 폴리곤 내부 매물만 필터링하여 반환.
-    - single_geom이 주어지면 오직 해당 단일 상업지역 폴리곤 내부 매물만 추출.
-    - single_geom이 없으면 BBox 내 도시지역 상업지역 폴리곤들 내부 매물만 추출.
+    DataFrame(위도, 경도 포함)에서 상업·준주거·준공업지역 폴리곤 내부 매물만 필터링하여 반환.
+    - single_geom이 주어지면 오직 해당 단일 용도지역 폴리곤 내부 매물만 추출.
+    - single_geom이 없으면 BBox 내 도시지역 상업·준주거·준공업지역 폴리곤들 내부 매물만 추출.
     """
     if df is None or len(df) == 0:
         return df, ""
@@ -309,10 +452,10 @@ def filter_df_by_commercial_zones(df: pd.DataFrame, min_lat: float, max_lat: flo
     if single_geom:
         geom = _extract_geometry(single_geom)
         if not geom:
-            return df.iloc[0:0].copy(), "유효하지 않은 상업지역 폴리곤"
+            return df.iloc[0:0].copy(), "유효하지 않은 용도지역 폴리곤"
         mask = points_in_geometry(lons, lats, geom)
         filtered = df[mask].copy()
-        return filtered, "선택 단일 상업지역 폴리곤 내 매물 전용"
+        return filtered, "선택 단일 용도지역 폴리곤 내 매물 전용"
 
     polys: List[Tuple[str, Dict[str, Any]]] = []
     if os.path.exists(DB_PATH):
@@ -325,7 +468,7 @@ def filter_df_by_commercial_zones(df: pd.DataFrame, min_lat: float, max_lat: flo
                 FROM zoning_polygons
                 WHERE max_lat >= ? AND min_lat <= ?
                   AND max_lng >= ? AND min_lng <= ?
-                  AND name LIKE '%상업%'
+                  AND (name LIKE '%상업%' OR name LIKE '%준주거%' OR name LIKE '%준공업%' OR name LIKE '%중공업%')
                 """,
                 (min_lat, max_lat, min_lng, max_lng),
             ).fetchall()
@@ -344,7 +487,7 @@ def filter_df_by_commercial_zones(df: pd.DataFrame, min_lat: float, max_lat: flo
                 polys.append((vp.get("name") or "상업지역", g))
 
     if not polys:
-        return df.iloc[0:0].copy(), "반경 내 도시지역 상업지역 폴리곤 없음"
+        return df.iloc[0:0].copy(), "반경 내 도시지역 상업·준주거·준공업지역 폴리곤 없음"
 
     combined_mask = np.zeros(len(df), dtype=bool)
     zone_labels = np.array([""] * len(df), dtype=object)
@@ -356,7 +499,7 @@ def filter_df_by_commercial_zones(df: pd.DataFrame, min_lat: float, max_lat: flo
 
     filtered = df[combined_mask].copy()
     filtered["zoning_label"] = zone_labels[combined_mask]
-    return filtered, f"도시지역 상업지역 폴리곤({len(polys)}개 구역) 내 매물 전용"
+    return filtered, f"도시지역 상업·준주거·준공업지역 폴리곤({len(polys)}개 구역) 내 매물 전용"
 
 
 def _load_polygon_from_request(polygon_id: Optional[int], geojson_input: Any, zone_name: Optional[str]) -> Tuple[Optional[Dict[str, Any]], str, Optional[int]]:
@@ -965,6 +1108,7 @@ def analyze_commercial_zone(
         "zone_info": {
             "polygon_id": resolved_id,
             "zone_name": detailed_zone_name,
+            "zone_category": _detect_zone_category_from_name(detailed_zone_name),
             "raw_zone_name": raw_zone_name,
             "representative_address": representative_address,
             "center_lat": round(center_lat, 6),

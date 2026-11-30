@@ -87,6 +87,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 pwdInput.value = '';
                 document.documentElement.classList.add('session-authenticated');
                 overlay.classList.add('hidden');
+                if (typeof window.sendAgyHeartbeat === 'function') {
+                    window.sendAgyHeartbeat(true);
+                }
                 if (data.message && (data.user_type === 'member' || data.user_type === 'admin')) {
                     alert(data.message);
                 }
@@ -1421,10 +1424,23 @@ function updateAdminUI() {
     const adminBadge = document.getElementById('adminBadgeIndicator');
     const deleteBtn = document.getElementById('deleteInqBtn');
     const approveBtn = document.getElementById('approveInqBtn');
+    const headerNoticeBtn = document.getElementById('openNoticeBtnHeader');
+    const headerCtrlBtn = document.getElementById('adminAccessControlBtnHeader');
+    const headerCenterBtn = document.getElementById('adminCenterBtnHeader');
+    const headerLockBtn = document.getElementById('lockSessionBtnHeader');
+    const unlockAsAdminBtn = document.getElementById('unlockAsAdminBtn');
 
     if (isAdminSessionActive()) {
-        if (adminBtn) adminBtn.innerHTML = '<i class="fa-solid fa-crown"></i> 관리자(ON)';
+        if (adminBtn) {
+            adminBtn.style.display = 'inline-flex';
+            adminBtn.innerHTML = '<i class="fa-solid fa-crown"></i> 관리자(ON)';
+        }
         if (dbCenterBtn) dbCenterBtn.style.display = 'inline-flex';
+        if (headerNoticeBtn) headerNoticeBtn.style.display = 'inline-flex';
+        if (headerCtrlBtn) headerCtrlBtn.style.display = 'inline-flex';
+        if (headerCenterBtn) headerCenterBtn.style.display = 'inline-flex';
+        if (headerLockBtn) headerLockBtn.style.display = 'inline-flex';
+        if (unlockAsAdminBtn) unlockAsAdminBtn.style.display = 'inline-flex';
         if (adminBadge) adminBadge.style.display = 'inline-block';
         if (deleteBtn) deleteBtn.style.display = 'inline-block';
         if (approveBtn && currentViewingInquiryData) {
@@ -1440,8 +1456,14 @@ function updateAdminUI() {
             }
         }
     } else {
-        if (adminBtn) adminBtn.innerHTML = '<i class="fa-solid fa-user-shield"></i> 관리자 로그인';
+        // 일반 회원 접속 시에는 [소통 게시판], [이슈보기], [지도보기] 3개만 노출하고 관리자 전용 버튼은 완전 비노출
+        if (adminBtn) adminBtn.style.display = 'none';
         if (dbCenterBtn) dbCenterBtn.style.display = 'none';
+        if (headerNoticeBtn) headerNoticeBtn.style.display = 'none';
+        if (headerCtrlBtn) headerCtrlBtn.style.display = 'none';
+        if (headerCenterBtn) headerCenterBtn.style.display = 'none';
+        if (headerLockBtn) headerLockBtn.style.display = 'none';
+        if (unlockAsAdminBtn) unlockAsAdminBtn.style.display = 'none';
         if (adminBadge) adminBadge.style.display = 'none';
         if (deleteBtn) deleteBtn.style.display = 'none';
         if (approveBtn) approveBtn.style.display = 'none';
@@ -1892,7 +1914,14 @@ async function handleAdminLogin() {
             showError("");
             updateAdminUI();
             applyAnalysisAccessState();
-            alert("관리자 인증이 완료되었습니다. 권리분석 제한 설정 제어 및 관리자 전용 권리분석 이용이 가능합니다.");
+            if (window.pendingOpenAdminCenter) {
+                const hashTarget = window.pendingOpenAdminCenterHash || '';
+                window.pendingOpenAdminCenter = false;
+                window.pendingOpenAdminCenterHash = '';
+                window.location.href = '/admin.html' + hashTarget;
+                return;
+            }
+            alert("관리자 인증이 완료되었습니다. 상단 [관리자 센터]에서 회원 DB, 실시간 접속자 모니터, 관리자 ID 변경을 이용하실 수 있습니다.");
             if (window.pendingAutoCaseParam && caseNumberInput && searchCaseBtn && !searchCaseBtn.disabled) {
                 caseNumberInput.value = window.pendingAutoCaseParam;
                 window.pendingAutoCaseParam = null;
@@ -2200,15 +2229,81 @@ function initNoticeSystem() {
     fetchActiveNotice();
 }
 
-// 🛡️ 장시간 유휴/방치 시 Cloudflare 터널 및 서버 세션 단절 방지 하트비트
+// 🛡️ 장시간 유휴/방치 시 Cloudflare 터널 및 서버 세션 단절 방지 하트비트 & 실시간 승인회원·접속시간 트래킹
 (function() {
-    async function sendHeartbeat() {
+    let sid = sessionStorage.getItem('agy_visitor_sid');
+    let isFirstPing = false;
+    if (!sid) {
+        sid = 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        sessionStorage.setItem('agy_visitor_sid', sid);
+        isFirstPing = true;
+    }
+
+    async function sendHeartbeat(forceNewVisit) {
         try {
-            await fetch('/api/ping', { method: 'GET', cache: 'no-store' });
+            const isAdmin = typeof isAdminSessionActive === 'function' && isAdminSessionActive();
+            const isMemberSession = sessionStorage.getItem('agy_session_v2') === 'active';
+            if (!isAdmin && !isMemberSession) return;
+            const uType = isAdmin ? 'admin' : 'member';
+            const uName = isAdmin ? '👑 관리자' : (sessionStorage.getItem('member_user_name') || '');
+            const uPin = isAdmin
+                ? (sessionStorage.getItem('admin_board_key') || '')
+                : (sessionStorage.getItem('member_auth_pin') || '');
+            const isVisible = document.visibilityState === 'visible' ? 1 : 0;
+            const nv = (forceNewVisit || isFirstPing) ? 1 : 0;
+            isFirstPing = false;
+            const qs = `?sid=${encodeURIComponent(sid)}&user_name=${encodeURIComponent(uName)}&user_type=${encodeURIComponent(uType)}&user_pin=${encodeURIComponent(uPin)}&page=${encodeURIComponent('메인 대시보드(권리분석)')}&new_visit=${nv}&active=${isVisible}`;
+            await fetch('/api/ping' + qs, { method: 'GET', cache: 'no-store' });
         } catch (e) {}
     }
-    setInterval(sendHeartbeat, 30000);
-    setTimeout(sendHeartbeat, 2000);
+    window.sendAgyHeartbeat = sendHeartbeat;
+    setInterval(() => {
+        if (document.visibilityState === 'visible') sendHeartbeat(false);
+    }, 25000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') sendHeartbeat(false);
+    });
+    setTimeout(() => sendHeartbeat(false), 1200);
+})();
+
+/* ----------------- 🕵️ 관리자 전용 관리자 센터 진입 게이트 & 비밀장치 ----------------- */
+(function() {
+    let secretClickCount = 0;
+    let secretClickTimer = null;
+
+    window.openAdminCenterExclusive = function(targetHash) {
+        const hash = targetHash || '';
+        if (typeof isAdminSessionActive === 'function' && isAdminSessionActive()) {
+            window.location.href = '/admin.html' + hash;
+        } else {
+            window.pendingOpenAdminCenter = true;
+            window.pendingOpenAdminCenterHash = hash;
+            if (typeof promptAdminLoginModal === 'function') {
+                promptAdminLoginModal();
+            }
+        }
+    };
+
+    window.handleSecretVisitorDeviceClick = function() {
+        secretClickCount += 1;
+        if (secretClickTimer) clearTimeout(secretClickTimer);
+        if (secretClickCount >= 5) {
+            secretClickCount = 0;
+            window.openAdminCenterExclusive('#visitorMonitorTab');
+        } else {
+            secretClickTimer = setTimeout(() => {
+                secretClickCount = 0;
+            }, 1800);
+        }
+    };
+
+    window.addEventListener('keydown', function(e) {
+        if ((e.ctrlKey && e.shiftKey && (e.key === 'L' || e.key === 'l')) ||
+            (e.ctrlKey && e.altKey && (e.key === 'A' || e.key === 'a'))) {
+            e.preventDefault();
+            window.openAdminCenterExclusive('#visitorMonitorTab');
+        }
+    });
 })();
 
 
@@ -2253,7 +2348,19 @@ function applyAnalysisAccessState() {
     const adminBanner = document.getElementById('adminModeActiveBanner');
     const adminStatusLbl = document.getElementById('adminModeStatusLabel');
     const adminSubText = document.getElementById('adminModeSubText');
+    const headerNoticeBtn = document.getElementById('openNoticeBtnHeader');
     const headerCtrlBtn = document.getElementById('adminAccessControlBtnHeader');
+    const headerCenterBtn = document.getElementById('adminCenterBtnHeader');
+    const headerLockBtn = document.getElementById('lockSessionBtnHeader');
+    const headerChangeIdBtn = document.getElementById('changeAdminIdBtnHeader');
+    const unlockAsAdminBtn = document.getElementById('unlockAsAdminBtn');
+
+    if (headerNoticeBtn) headerNoticeBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (headerCtrlBtn) headerCtrlBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (headerCenterBtn) headerCenterBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (headerLockBtn) headerLockBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (headerChangeIdBtn) headerChangeIdBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (unlockAsAdminBtn) unlockAsAdminBtn.style.display = isAdmin ? 'inline-flex' : 'none';
 
     if (restrictText && state.message) {
         restrictText.innerText = state.message;
@@ -2266,16 +2373,10 @@ function applyAnalysisAccessState() {
             caseNumberInput.disabled = true;
             caseNumberInput.placeholder = mode === 'selected'
                 ? '🎯 지정 허용 회원 전용 모드로 제한 중 (관리자 지정 회원만 권리분석 가능)'
-                : '🔒 관리자 전용 모드로 이용 제한 중 (관리자 로그인 필요)';
+                : '🔒 관리자 전용 모드로 이용 제한 중';
         }
         if (searchCaseBtn) searchCaseBtn.disabled = true;
         if (secondaryInputScreen) secondaryInputScreen.style.display = 'none';
-        if (headerCtrlBtn) {
-            headerCtrlBtn.innerHTML = '<i class="fa-solid fa-lock"></i> 관리자 로그인 (제한중)';
-            headerCtrlBtn.style.background = 'rgba(239, 68, 68, 0.25)';
-            headerCtrlBtn.style.borderColor = '#ef4444';
-            headerCtrlBtn.style.color = '#fca5a5';
-        }
     } else {
         if (restrictBanner) restrictBanner.style.display = 'none';
         if (caseNumberInput) {
@@ -2320,12 +2421,6 @@ function applyAnalysisAccessState() {
             }
         } else {
             if (adminBanner) adminBanner.style.display = 'none';
-            if (headerCtrlBtn) {
-                headerCtrlBtn.innerHTML = '<i class="fa-solid fa-user-shield"></i> 관리자 모드';
-                headerCtrlBtn.style.background = 'rgba(187, 0, 255, 0.16)';
-                headerCtrlBtn.style.borderColor = 'var(--neon-purple)';
-                headerCtrlBtn.style.color = '#e9d5ff';
-            }
         }
     }
 }

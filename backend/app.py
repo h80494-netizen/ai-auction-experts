@@ -305,11 +305,54 @@ def get_5km_development_plans(lat: float, lng: float, db_path: str = None) -> di
     except Exception as e:
         print(f"Error querying planning_roads in 5km plans: {e}")
 
+    # 4. 고속도로·광역도로 IC (기존 IC & 최근 예정도로 IC) 검색 (5km)
+    highway_ic_projects = []
+    planned_ic_count = 0
+    try:
+        from highway_ic_manager import ensure_highway_ic_table
+        ensure_highway_ic_table()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='highway_ic_locations'")
+        if cursor.fetchone():
+            cursor.execute('''
+                SELECT id, ic_name, tentative_name, road_name, ic_type, stage_detail,
+                       dong_name, sta_info, completion_year, lat, lng, notes
+                FROM highway_ic_locations
+                WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+            ''', (lat - lat_delta, lat + lat_delta, lng - lng_delta, lng + lng_delta))
+            for r in cursor.fetchall():
+                d = haversine(lat, lng, r['lat'], r['lng'])
+                if d <= 5000:
+                    is_planned_ic = (r['ic_type'] == '예정')
+                    if is_planned_ic:
+                        planned_ic_count += 1
+                    highway_ic_projects.append({
+                        'id': r['id'],
+                        'ic_name': r['ic_name'],
+                        'tentative_name': r['tentative_name'] or '',
+                        'road_name': r['road_name'],
+                        'ic_type': r['ic_type'],
+                        'stage_detail': r['stage_detail'] or '',
+                        'dong_name': r['dong_name'] or '',
+                        'sta_info': r['sta_info'] or '',
+                        'completion_year': r['completion_year'] or '',
+                        'notes': r['notes'] or '',
+                        'is_planned': is_planned_ic,
+                        'in_1km_zone': d <= 1000,
+                        'distance_m': round(d),
+                        'distance_km': round(d / 1000.0, 2)
+                    })
+            highway_ic_projects.sort(key=lambda x: (not x['is_planned'], x['distance_m']))
+    except Exception as e:
+        print(f"Error querying highway_ic_locations in 5km plans: {e}")
+
     conn.close()
 
     # 요약 문구 생성
     dev_rail_count = len([x for x in railway_projects if x['is_developing']])
     summary_parts = []
+    if planned_ic_count > 0:
+        ic_names = ", ".join([f"{x['road_name']} {x['ic_name']}" for x in highway_ic_projects if x['is_planned']][:2])
+        summary_parts.append(f"반경 5km 내 예정도로 신설 IC({ic_names}) {planned_ic_count}개소")
     if dev_rail_count > 0:
         dev_names = ", ".join([x['name'].split('(')[0].strip() for x in railway_projects if x['is_developing']][:3])
         summary_parts.append(f"반경 5km 내 {dev_names} 등 핵심 철도 신설/연장 호재 {dev_rail_count}개 노선")
@@ -330,7 +373,10 @@ def get_5km_development_plans(lat: float, lng: float, db_path: str = None) -> di
         "redevelopment_projects": redev_projects[:10],
         "total_redevelopment_count": total_redev_count,
         "road_projects": road_projects[:8],
-        "total_road_count": total_road_count
+        "total_road_count": total_road_count,
+        "highway_ic_projects": highway_ic_projects[:10],
+        "total_highway_ic_count": len(highway_ic_projects),
+        "planned_highway_ic_count": planned_ic_count
     }
 
 def get_usage_change_guide_data(property_type: str, area_size: float = None, bldg_prof: dict = None) -> dict:
@@ -756,7 +802,7 @@ def get_building_profile_data(address: str, lat: float, lng: float, property_typ
     }
 
 import os
-from fastapi import FastAPI, BackgroundTasks, HTTPException
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -894,13 +940,27 @@ class PasswordRequest(BaseModel):
     password: str
 
 @app.post("/api/verify")
-async def verify_password(request: PasswordRequest):
+async def verify_password(request: PasswordRequest, req_obj: Request):
     pw = request.password.strip()
     if not pw:
         return {"status": "error", "message": "비밀번호를 입력해주세요."}
 
+    client_ip = _extract_client_ip(req_obj)
+
     # 1. 관리자 마스터 인증번호 확인 (월일 4자리 임시 비밀번호 접속은 전면 차단됨)
     if verify_admin_key(pw):
+        try:
+            record_visitor_heartbeat(
+                client_ip=client_ip,
+                session_id="",
+                user_name="👑 관리자",
+                user_type="admin",
+                current_page="메인 대시보드(권리분석)",
+                is_new_visit=True,
+                is_active_tab=True,
+            )
+        except Exception:
+            pass
         return {"status": "success", "user_type": "admin", "message": "관리자로 로그인되었습니다."}
 
     # 2. 관리자 정식 승인을 받은 회원(approved_users, status='active') 비밀번호 대조
@@ -935,7 +995,22 @@ async def verify_password(request: PasswordRequest):
                 user_keys = user.keys()
                 can_analyze = bool(user["can_use_rights_analysis"]) if "can_use_rights_analysis" in user_keys else False
                 user_id_val = user["id"]
+                user_contact_val = user["contact"] if "contact" in user_keys else ""
                 conn.close()
+                try:
+                    record_visitor_heartbeat(
+                        client_ip=client_ip,
+                        session_id="",
+                        user_name=author_name,
+                        user_type="member",
+                        current_page="메인 대시보드(권리분석)",
+                        is_new_visit=True,
+                        user_pin=pw,
+                        user_contact=user_contact_val or "",
+                        is_active_tab=True,
+                    )
+                except Exception:
+                    pass
                 access_state = get_rights_analysis_access_state(user_pin=pw)
                 return {
                     "status": "success",
@@ -1464,6 +1539,20 @@ def api_resolve_region_coords(q: Optional[str] = None, title: Optional[str] = No
     except Exception as e:
         return {"status": "error", "latitude": 37.5665, "longitude": 126.9780, "label": "서울특별시", "message": str(e)}
 
+
+@app.get("/api/issues/region_dev_report")
+def api_get_region_dev_report(region: Optional[str] = "노량진"):
+    """
+    지정 지역(예: 노량진 등)의 모든 개발계획을 주제별·일자별로 정리한 마스터 리포트 데이터를 반환합니다.
+    """
+    try:
+        from crawler.region_dev_report import build_region_development_report
+        return build_region_development_report(region or "노량진")
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_get_region_dev_report: {str(e)}\n{traceback.format_exc()}")
+        return {"status": "error", "message": str(e)}
+
 @app.get("/api/redevelopment/tracker")
 def api_get_redevelopment_tracker(zone_group: Optional[str] = "all", region_scope: Optional[str] = "all"):
     try:
@@ -1903,11 +1992,11 @@ def get_map_industrial_polygons(
     c_lng = (min_lng + max_lng) / 2.0
     
     query = f'''
-        SELECT id, name, polygon_geojson, buffer_geojson FROM industrial_polygons
+        SELECT id, name, polygon_geojson, min_lat, max_lat, min_lng, max_lng FROM industrial_polygons
         WHERE max_lat >= ? AND min_lat <= ? 
           AND max_lng >= ? AND min_lng <= ?
         ORDER BY (max_lat - {c_lat})*(max_lat - {c_lat}) + (max_lng - {c_lng})*(max_lng - {c_lng}) ASC
-        LIMIT 500
+        LIMIT 350
     '''
     cursor.execute(query, (min_lat, max_lat, min_lng, max_lng))
     polygons = [dict(row) for row in cursor.fetchall()]
@@ -1945,11 +2034,11 @@ def get_map_redevelopment_zones(
     c_lng = (min_lng + max_lng) / 2.0
     
     query = f'''
-        SELECT id, name, propel_cd, geojson FROM redevelopment_zones
+        SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson FROM redevelopment_zones
         WHERE max_lat >= ? AND min_lat <= ? 
           AND max_lng >= ? AND min_lng <= ?
         ORDER BY (max_lat - {c_lat})*(max_lat - {c_lat}) + (max_lng - {c_lng})*(max_lng - {c_lng}) ASC
-        LIMIT 1000
+        LIMIT 600
     '''
     cursor.execute(query, (min_lat, max_lat, min_lng, max_lng))
     data = [dict(row) for row in cursor.fetchall()]
@@ -1982,7 +2071,7 @@ def get_map_zoning(
         return {"status": "success", "data": []}
         
     query = '''
-        SELECT id, name, propel_cd, geojson FROM zoning_polygons
+        SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson FROM zoning_polygons
         WHERE max_lat >= ? AND min_lat <= ? 
           AND max_lng >= ? AND min_lng <= ?
     '''
@@ -1991,11 +2080,40 @@ def get_map_zoning(
     if zoom is not None and zoom < 13:
         query += " AND name != '계획관리지역'"
         
-    query += " LIMIT 2000"
+    query += " ORDER BY CASE WHEN propel_cd IN ('산업단지_예정', '공공주택지구_예정') THEN 0 ELSE 1 END LIMIT 1500"
     
     cursor.execute(query, params)
     data = [dict(row) for row in cursor.fetchall()]
-    
+
+    # 산업단지 및 산업단지 예정지역(industrial_polygons)도 용도지역(일반공업지역/산업단지) 레이어에 통합 제공
+    try:
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='industrial_polygons'")
+        if cursor.fetchone():
+            cursor.execute(
+                '''
+                SELECT id, name, polygon_geojson, min_lat, max_lat, min_lng, max_lng FROM industrial_polygons
+                WHERE max_lat >= ? AND min_lat <= ?
+                  AND max_lng >= ? AND min_lng <= ?
+                LIMIT 200
+                ''',
+                (min_lat, max_lat, min_lng, max_lng),
+            )
+            for ind_row in cursor.fetchall():
+                ind_nm = str(ind_row["name"] or "일반산업단지").strip()
+                is_planned = ("예정" in ind_nm) or ("조성" in ind_nm)
+                data.append({
+                    "id": f"ind_{ind_row['id']}",
+                    "name": f"일반공업지역·산업단지 ({ind_nm})",
+                    "propel_cd": "산업단지_예정" if is_planned else "산업단지",
+                    "min_lat": ind_row["min_lat"],
+                    "max_lat": ind_row["max_lat"],
+                    "min_lng": ind_row["min_lng"],
+                    "max_lng": ind_row["max_lng"],
+                    "geojson": ind_row["polygon_geojson"],
+                })
+    except Exception as ind_e:
+        logging.warning(f"Failed to merge industrial_polygons into zoning: {ind_e}")
+
     conn.close()
 
     # 로컬 DB에 해당 지역 상업지역 폴리곤이 없는 경우(지방 도시 등) V-World LT_C_UQ111 실시간 보완
@@ -2074,6 +2192,92 @@ def get_map_road_widths(
         return {"status": "error", "message": str(e), "data": []}
 
 
+@app.get("/api/map/highway_ics")
+def get_map_highway_ics(
+    min_lat: Optional[float] = None,
+    max_lat: Optional[float] = None,
+    min_lng: Optional[float] = None,
+    max_lng: Optional[float] = None,
+    ic_types: Optional[str] = None,
+    q: Optional[str] = None,
+    limit: int = 1000
+):
+    """기존도로 및 최근 예정도로 IC/JCT 위치 목록 조회 API (EPSG:4326 위경도 + EPSG:5186 평면직각좌표 포함)"""
+    try:
+        from highway_ic_manager import query_highway_ics
+        rows = query_highway_ics(
+            min_lat=min_lat,
+            max_lat=max_lat,
+            min_lng=min_lng,
+            max_lng=max_lng,
+            ic_types=ic_types,
+            search_query=q,
+            limit=limit,
+        )
+        return {"status": "success", "data": rows, "count": len(rows)}
+    except Exception as e:
+        return {"status": "error", "message": str(e), "data": []}
+
+
+class HighwayIcUpsertRequest(BaseModel):
+    id: Optional[int] = None
+    ic_name: str
+    tentative_name: Optional[str] = ""
+    road_name: str = "예정 고속도로·광역도로"
+    ic_type: str = "예정"
+    stage_detail: Optional[str] = "공사/설계·고시"
+    dong_name: Optional[str] = ""
+    sta_info: Optional[str] = ""
+    completion_year: Optional[str] = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    x_5186: Optional[float] = None
+    y_5186: Optional[float] = None
+    ramp_geojson: Optional[str] = ""
+    notes: Optional[str] = ""
+
+
+@app.post("/api/map/highway_ics")
+def api_upsert_highway_ic(req: HighwayIcUpsertRequest):
+    """새로운 예정도로/기존도로 IC를 등록하거나 기존 IC 좌표·상태를 업데이트합니다 (WGS84 및 EPSG:5186 자동 양방향 변환)."""
+    try:
+        from highway_ic_manager import add_or_update_highway_ic
+        return add_or_update_highway_ic(req.dict())
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.delete("/api/map/highway_ics/{ic_id}")
+def api_delete_highway_ic(ic_id: int):
+    """등록된 예정/커스텀 IC 항목 삭제 API"""
+    try:
+        from highway_ic_manager import delete_highway_ic
+        return delete_highway_ic(ic_id)
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/map/highway_ics/convert_crs")
+def api_convert_highway_ic_crs(
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    x_5186: Optional[float] = None,
+    y_5186: Optional[float] = None,
+):
+    """QGIS EPSG:5186 (X_5186, Y_5186) <-> WGS84 (위도, 경도) 실시간 변환 API"""
+    try:
+        from highway_ic_manager import wgs84_to_epsg5186, epsg5186_to_wgs84
+        if lat is not None and lng is not None:
+            x, y = wgs84_to_epsg5186(lat, lng)
+            return {"status": "success", "lat": round(float(lat), 6), "lng": round(float(lng), 6), "x_5186": x, "y_5186": y}
+        if x_5186 is not None and y_5186 is not None:
+            la, lo = epsg5186_to_wgs84(x_5186, y_5186)
+            return {"status": "success", "lat": la, "lng": lo, "x_5186": round(float(x_5186), 2), "y_5186": round(float(y_5186), 2)}
+        return {"status": "error", "message": "lat/lng 또는 x_5186/y_5186 파라미터가 필요합니다."}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
 @app.get("/api/map/layers/status")
 def get_map_layers_sync_status():
     """지도 레이어별 V-World API 동기화 및 SHP 업로드 현황 조회 API"""
@@ -2082,6 +2286,45 @@ def get_map_layers_sync_status():
         return get_all_layers_sync_status()
     except Exception as e:
         return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/map/aging_grids")
+def api_get_aging_building_grids(
+    min_total: int = 500,
+    min_old_30yr: int = 0,
+    min_ratio_pct: float = 60.0,
+    high_old_override: int = 1000,
+    use_override: bool = True,
+    min_lat: Optional[float] = None,
+    max_lat: Optional[float] = None,
+    min_lng: Optional[float] = None,
+    max_lng: Optional[float] = None,
+    limit: int = 3000,
+):
+    """
+    국토정보플랫폼(NGII B100) + V-World 건물통합정보 기반 1km 격자 노후화 집중 구역 동적 필터링 API:
+    - min_total: 격자 내 전체 건축물 수 최소 기준 (디폴트 500동)
+    - min_old_30yr: 격자 내 30년 이상 노후 건축물 수 최소 기준 (디폴트 0동)
+    - min_ratio_pct: 격자 내 30년 이상 노후 건축물 비율(%) 최소 기준 (디폴트 60.0%)
+    - high_old_override: 비율과 무관하게 30년 이상 노후 건축물이 일정 개수 이상 밀집한 격자 포함 기준 (디폴트 1000동)
+    - use_override: 고밀 노후 격자 OR 조건 사용 여부
+    """
+    try:
+        from aging_grid_manager import query_aging_grids
+        return query_aging_grids(
+            min_total_buildings=max(0, int(min_total)),
+            min_old_30yr_buildings=max(0, int(min_old_30yr)),
+            min_aging_ratio_pct=max(0.0, min(100.0, float(min_ratio_pct))),
+            high_old_override_count=max(0, int(high_old_override)),
+            use_high_old_override=bool(use_override),
+            min_lat=min_lat,
+            max_lat=max_lat,
+            min_lng=min_lng,
+            max_lng=max_lng,
+            limit=max(50, min(7500, int(limit))),
+        )
+    except Exception as e:
+        return {"type": "FeatureCollection", "features": [], "error": str(e)}
 
 
 class VWorldLayerSyncRequest(BaseModel):
@@ -2472,6 +2715,65 @@ def get_map_subway_lines():
     
     return {"status": "success", "data": lines}
 
+_AUCTION_SIDO_BOUNDS = {
+    "서울": (37.40, 37.72, 126.75, 127.20),
+    "경기": (36.85, 38.35, 126.35, 127.90),
+    "인천": (37.00, 37.85, 124.50, 126.85),
+    "강원": (37.00, 38.65, 127.05, 129.40),
+    "충북": (36.00, 37.30, 127.25, 128.70),
+    "충남": (35.95, 37.05, 125.50, 127.65),
+    "대전": (36.15, 36.52, 127.23, 127.58),
+    "세종": (36.40, 36.75, 127.10, 127.45),
+    "전북": (35.25, 36.18, 125.95, 127.95),
+    "전남": (33.85, 35.55, 125.05, 127.95),
+    "광주": (35.03, 35.30, 126.63, 127.03),
+    "경북": (35.53, 37.56, 127.78, 129.65),
+    "대구": (35.60, 36.35, 128.33, 128.88),
+    "경남": (34.48, 35.92, 127.55, 129.25),
+    "부산": (34.95, 35.42, 128.75, 129.35),
+    "울산": (35.33, 35.75, 128.95, 129.50),
+    "제주": (33.08, 34.02, 126.10, 127.00),
+}
+_AUCTION_SIDO_PREFIX_MAP = {
+    "서울특별시": "서울", "서울시": "서울", "서울": "서울",
+    "경기도": "경기", "경기": "경기",
+    "인천광역시": "인천", "인천시": "인천", "인천": "인천",
+    "강원특별자치도": "강원", "강원도": "강원", "강원": "강원",
+    "충청북도": "충북", "충북": "충북",
+    "충청남도": "충남", "충남": "충남",
+    "대전광역시": "대전", "대전시": "대전", "대전": "대전",
+    "세종특별자치시": "세종", "세종시": "세종", "세종": "세종",
+    "전북특별자치도": "전북", "전라북도": "전북", "전북": "전북",
+    "전라남도": "전남", "전남": "전남",
+    "광주광역시": "광주", "광주시": "광주", "광주": "광주",
+    "경상북도": "경북", "경북": "경북",
+    "대구광역시": "대구", "대구시": "대구", "대구": "대구",
+    "경상남도": "경남", "경남": "경남",
+    "부산광역시": "부산", "부산시": "부산", "부산": "부산",
+    "울산광역시": "울산", "울산시": "울산", "울산": "울산",
+    "제주특별자치도": "제주", "제주도": "제주", "제주": "제주",
+}
+
+
+def _is_auction_coord_valid_for_sido(addr: str, lat_val, lng_val) -> bool:
+    try:
+        lat = float(lat_val or 0.0)
+        lng = float(lng_val or 0.0)
+    except Exception:
+        return False
+    if lat <= 30 or lng <= 120:
+        return False
+    a = str(addr or "").strip()
+    if not a:
+        return True
+    first_tok = a.split()[0]
+    sido = _AUCTION_SIDO_PREFIX_MAP.get(first_tok, first_tok[:2])
+    bounds = _AUCTION_SIDO_BOUNDS.get(sido)
+    if not bounds:
+        return True
+    return (bounds[0] <= lat <= bounds[1]) and (bounds[2] <= lng <= bounds[3])
+
+
 @app.get("/api/map/auctions")
 def get_map_auctions(
     property_types: Optional[str] = None, # comma separated
@@ -2524,11 +2826,20 @@ def get_map_auctions(
         params.extend([f"{r}%" for r in region_list])
         
     if sale_type and sale_type != '전체':
-        if sale_type == '공매':
-            query += " AND sale_type IN ('공매', '수의계약')"
-        else:
-            query += " AND sale_type = ?"
-            params.append(sale_type)
+        st_tokens = [s.strip() for s in sale_type.split(',') if s.strip()]
+        st_clauses = []
+        for st in st_tokens:
+            if st == '경매':
+                st_clauses.append("sale_type = '경매'")
+            elif st == '공매':
+                st_clauses.append("sale_type IN ('공매', '수의계약')")
+            elif st.upper() == 'NPL':
+                st_clauses.append("(sale_type = 'NPL' OR sale_type LIKE '%NPL%' OR sale_type LIKE '%예정%' OR special_notes LIKE '%NPL%' OR special_notes LIKE '%경매예정%' OR special_notes LIKE '%예정물건%')")
+            else:
+                st_clauses.append("sale_type = ?")
+                params.append(st)
+        if st_clauses:
+            query += f" AND ({' OR '.join(st_clauses)})"
         
     if min_rate:
         query += " AND min_bid_rate <= ?"
@@ -2627,9 +2938,12 @@ def get_map_auctions(
         if lp_clauses:
             query += f" AND ({' OR '.join(lp_clauses)})"
 
-    query += " LIMIT 1500"
+    query += " LIMIT 2500"
     cursor.execute(query, params)
-    auctions = [dict(row) for row in cursor.fetchall()]
+    auctions = [
+        dict(row) for row in cursor.fetchall()
+        if _is_auction_coord_valid_for_sido(row["address"], row["lat"], row["lng"])
+    ]
     conn.close()
     
     return {"status": "success", "data": auctions}
@@ -2688,11 +3002,20 @@ def export_map_auctions(
         params.extend([f"{r}%" for r in region_list])
         
     if sale_type and sale_type != '전체':
-        if sale_type == '공매':
-            query += " AND sale_type IN ('공매', '수의계약')"
-        else:
-            query += " AND sale_type = ?"
-            params.append(sale_type)
+        st_tokens = [s.strip() for s in sale_type.split(',') if s.strip()]
+        st_clauses = []
+        for st in st_tokens:
+            if st == '경매':
+                st_clauses.append("sale_type = '경매'")
+            elif st == '공매':
+                st_clauses.append("sale_type IN ('공매', '수의계약')")
+            elif st.upper() == 'NPL':
+                st_clauses.append("(sale_type = 'NPL' OR sale_type LIKE '%NPL%' OR sale_type LIKE '%예정%' OR special_notes LIKE '%NPL%' OR special_notes LIKE '%경매예정%' OR special_notes LIKE '%예정물건%')")
+            else:
+                st_clauses.append("sale_type = ?")
+                params.append(st)
+        if st_clauses:
+            query += f" AND ({' OR '.join(st_clauses)})"
         
     if min_rate:
         query += " AND min_bid_rate <= ?"
@@ -3370,6 +3693,56 @@ def generate_specs_comparison_comments(
             comments.append("└ 주거 지상층으로서 세부 층비율을 파악하기 어렵습니다.")
 
     # 3. Age (노후도/건축년도) & 건축물대장 실측 스펙 종합 분석
+    eum_ctx_early = eum_context or {}
+    db_redev_early = list(eum_ctx_early.get("db_redevelopment_zones") or [])
+    early_all_zones = list((eum_ctx_early.get("use_info") or {}).get("all_zones") or [])
+    redev_zone_labels = [
+        f"{rz.get('name', '정비구역')}({rz.get('stage', '추진중')})"
+        for rz in db_redev_early if rz.get("name")
+    ]
+    for z_txt in early_all_zones:
+        if any(k in z_txt for k in ["정비구역", "재개발", "재건축", "가로주택", "모아타운", "재정비촉진"]):
+            if z_txt not in redev_zone_labels:
+                redev_zone_labels.append(z_txt)
+    if not redev_zone_labels and dev_plans_5km and isinstance(dev_plans_5km, dict):
+        redev_list_cand = (
+            dev_plans_5km.get("redevelopment_projects")
+            or (dev_plans_5km.get("data") or {}).get("redevelopments")
+            or []
+        )
+        for rp in redev_list_cand:
+            if rp.get("distance_m", 9999) <= 350:
+                lbl = f"{rp.get('name', '정비구역')}({rp.get('stage', '추진중')})"
+                if lbl not in redev_zone_labels:
+                    redev_zone_labels.append(lbl)
+
+    is_multi_villa_or_res = any(
+        k in (property_type or "")
+        for k in ["다세대", "연립", "빌라", "단독", "다가구", "주택", "아파트", "도시형", "주거", "오피스텔", "근린"]
+    ) or not is_comm
+
+    redev_tracker_cands = list(eum_ctx_early.get("db_redevelopment_tracker") or [])
+    redev_rights_judgment = None
+    if redev_zone_labels or redev_tracker_cands:
+        try:
+            try:
+                from ai_analyzer import evaluate_redev_rights_base_vs_approval
+            except ImportError:
+                from backend.ai_analyzer import evaluate_redev_rights_base_vs_approval
+            raw_apr_for_judge = str(
+                specs.get("approval_date")
+                or (bldg_prof.get("use_apr_day") if bldg_prof else "")
+                or (f"{specs.get('build_year')}년" if specs.get("build_year") else "")
+            ).strip()
+            redev_rights_judgment = evaluate_redev_rights_base_vs_approval(
+                approval_raw=raw_apr_for_judge,
+                matched_redevs=redev_zone_labels,
+                redev_tracker_list=redev_tracker_cands,
+            )
+            eum_ctx_early["redevelopment_rights_judgment"] = redev_rights_judgment
+        except Exception as rj_err:
+            print(f"[RedevRightsJudgment warning] {rj_err}")
+
     comments.append(f"■ 물건 노후도: <strong>{age_class}</strong>")
     if age is not None:
         if age <= 10:
@@ -3378,6 +3751,12 @@ def generate_specs_comparison_comments(
             comments.append("└ 건축물대장 기준 준공 11~25년차의 중견 연식 물건으로, 골조(내구성)는 양호하나 인테리어·창호·욕실 등 전용 공간 리모델링을 통해 주변 신축 대비 높은 가성비와 임대수익률을 확보할 수 있습니다.")
         else:
             comments.append("└ 건축물대장 기준 준공 25년을 초과한 노후 건물로 누수·배관·단열 등 현장 점검이 필수적입니다. 반면 재건축 연한(30년) 도래 및 정비사업·신축 밸류업 추진에 따른 토지 지분 가치 상승 여력이 큽니다.")
+        if redev_rights_judgment:
+            comments.append(
+                f"└ 🔍 <strong>[재개발·재건축 구역 권리산정기준일 vs 사용승인일자 전후 현금청산 판정 ({redev_rights_judgment['zone_title']})]</strong>: "
+                f"본 건 사용승인일자(<strong>{redev_rights_judgment['approval_date_display']}</strong>)와 구역 권리산정기준일(<strong>{redev_rights_judgment['rights_base_date_display']}</strong>)을 전후 대조한 결과 "
+                f"<code>{redev_rights_judgment['relation_str']}</code> ➔ <strong>{redev_rights_judgment['verdict_badge']}</strong>"
+            )
     else:
         comments.append("└ 토지 물건이거나 건축물대장상 사용승인일자가 별도 등재되지 않은 물건입니다. 상단 대장 스펙 및 현장 건축물 현황을 함께 확인하시기 바랍니다.")
 
@@ -3453,6 +3832,38 @@ def generate_specs_comparison_comments(
         # 기본 주택 (아파트, 빌라, 원룸, 오피스텔, 다세대 등)
         comments.append("■ <strong>[주택] 임대수요 및 거주 주 수요층 집중 분석</strong>")
         comments.append("└ 본 주택 물건은 임차인 연령별 분포(2030 청년층 직주근접, 4050 가족층 학군/주거안정), 주 수요층 특성, 대중교통(역세권) 거리 및 인근 개발계획이 핵심 지표입니다. 배후 연령층 분포와 유동인구 연계 분석 결과, 전·월세 임차 수요가 꾸준하고 공실 위험이 적은 안정적인 주거 입지입니다.")
+
+    if (redev_zone_labels or redev_rights_judgment):
+        rz_title = ", ".join(redev_zone_labels[:3]) or (redev_rights_judgment["zone_title"] if redev_rights_judgment else "정비구역")
+        age_tag = f"신축급({specs.get('build_year')}년식, {age}년차)" if (age is not None and age <= 10) else (f"{specs.get('build_year', '')}년식({age}년차)" if age is not None else (property_type or "건축물"))
+        comments.append(f"■ 🏗️ <strong>[재개발·재건축·가로주택정비구역 편입 물건({age_tag}) — 권리산정기준일 vs 사용승인일자 현금청산 판정 & 입지 전략]</strong>")
+        comments.append(
+            f"└ <strong>[구역 편입 확인]</strong> 본 물건은 <strong>{rz_title}</strong> 정비구역 영역 내(또는 직접 영향권)에 위치하고 있습니다. "
+            f"정비사업은 개별 건물이 신축(준공 10년 이하)이더라도 구역 전체의 노후·불량건축물 비율 요건만 충족하면 함께 편입·철거 대상이 됩니다."
+        )
+        if redev_rights_judgment:
+            comments.append(
+                f"└ <strong>[1. 권리산정기준일 vs 사용승인일자 전후 비교 및 현금청산 여부 판정 (「도시정비법」 제77조)]</strong><br>"
+                f"&nbsp;&nbsp;• <strong>구역 권리산정기준일</strong>: <code>{redev_rights_judgment['rights_base_date_display']}</code> | <strong>본 건 사용승인일자</strong>: <code>{redev_rights_judgment['approval_date_display']}</code><br>"
+                f"&nbsp;&nbsp;• <strong>전후(선후) 대조</strong>: <code>{redev_rights_judgment['relation_str']}</code><br>"
+                f"&nbsp;&nbsp;• <strong>현금청산 여부 판정</strong>: <strong style='color:{'#dc2626' if redev_rights_judgment['is_cash_liquidation_risk'] else '#059669'};'>{redev_rights_judgment['verdict_badge']}</strong><br>"
+                f"&nbsp;&nbsp;• <strong>판정 해설</strong>: {redev_rights_judgment['detail_explanation']}"
+            )
+        else:
+            comments.append(
+                "└ <strong>[1. 권리산정기준일 vs 사용승인일자 전후 현금청산 판정]</strong> 해당 구역의 <strong>'권리산정기준일'과 본 건의 '사용승인일자' 전후</strong>를 대조하여, "
+                "사용승인일자가 권리산정기준일 이전이면 <strong>단독 조합원 입주권 취득 적격</strong>, 권리산정기준일 이후 신축·분할이면 <strong>현금청산 대상(「도시정비법」 제77조)</strong>으로 판정합니다."
+            )
+        comments.append(
+            "└ <strong>[2. 종전자산 감정평가 & 현금청산/매도청구 시가보상 전략]</strong> "
+            "① <strong>입주권 취득 적격(사용승인일 ≤ 권리산정일) 시</strong> 종전자산 감정평가액(권리가액 = 평가액 × 비례율) 산정에서 건물 잔존가치와 대지지분이 반영되어 분담금을 낮추는 효과가 있으며, "
+            "② <strong>현금청산 판정(사용승인일 > 권리산정일) 또는 가로주택 미동의 매도청구 선택 시</strong> 「토지보상법」 제68조·「도시정비법」 제73조에 따른 시가 감정평가(소유자 추천 감정평가사 선임 및 수용재결·법원 감정)를 통해 "
+            "<strong>건물 잔존가치 + 대지지분 개발가치</strong>를 합산한 보상금을 극대화할 수 있습니다."
+        )
+        comments.append(
+            "└ <strong>[3. 배후수요 임대 캐시플로우 + 정비사업 프리미엄 Dual 투자전략]</strong> "
+            "이주 개시 전까지 탄탄한 배후 주거·직장인구 전·월세 보증금을 레버리지하여 실투자금(Gap)을 최소화한 상태로 정비사업 단계 상승(조합설립→사업시행→관리처분)에 따른 시세 차익 또는 현금청산 보상차익을 향유할 수 있습니다."
+        )
 
     # 6. 토지이음(eum.go.kr) 규제·고시 기반 개발계획 및 토지보상 전략
     eum_ctx = eum_context or {}
@@ -4151,7 +4562,8 @@ def get_map_demographics(
     eum_context = {
         "use_info": {},
         "db_deregulation_zones": [],
-        "db_unexecuted_facilities": []
+        "db_unexecuted_facilities": [],
+        "db_redevelopment_zones": []
     }
 
     if is_land:
@@ -4248,6 +4660,42 @@ def get_map_demographics(
                 )
                 for f_nm, f_tp, f_st in sp_cur.fetchall():
                     eum_context["db_unexecuted_facilities"].append({"name": f_nm or "", "type": f_tp or "도시계획시설", "status": f_st or ""})
+            sp_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='redevelopment_zones'")
+            if sp_cur.fetchone():
+                r_deg = 0.0008  # 구역 내부 및 경계 직접(약 80m) 감지
+                sp_cur.execute(
+                    "SELECT name, propel_cd, min_lat, max_lat, min_lng, max_lng FROM redevelopment_zones WHERE min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ? LIMIT 6",
+                    (lat + r_deg, lat - r_deg, lng + r_deg, lng - r_deg)
+                )
+                for rz_nm, rz_cd, m_lat1, m_lat2, m_lng1, m_lng2 in sp_cur.fetchall():
+                    st_name, comp_t = map_redevelopment_stage_and_completion(rz_cd)
+                    eum_context["db_redevelopment_zones"].append({
+                        "name": rz_nm or "재개발·재건축 구역",
+                        "stage": st_name,
+                        "completion": comp_t,
+                        "propel_cd": rz_cd or ""
+                    })
+            sp_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='redevelopment_projects'")
+            if sp_cur.fetchone():
+                eum_context["db_redevelopment_tracker"] = []
+                sp_cur.execute(
+                    "SELECT project_name, stage_name, rights_base_date, is_speculative_zone, risk_warning_tag, latitude, longitude, bjdong_name FROM redevelopment_projects"
+                )
+                for pr_nm, pr_st, pr_rb, pr_spec, pr_risk, pr_lat, pr_lng, pr_bjd in sp_cur.fetchall():
+                    try:
+                        p_d = haversine_distance(lat, lng, float(pr_lat or 0), float(pr_lng or 0)) if (pr_lat and pr_lng) else 999999
+                    except Exception:
+                        p_d = 999999
+                    if p_d <= 850 or (pr_bjd and address and any(tok in address for tok in str(pr_bjd).split() if len(tok) >= 2)):
+                        eum_context["db_redevelopment_tracker"].append({
+                            "project_name": pr_nm or "",
+                            "stage_name": pr_st or "",
+                            "rights_base_date": pr_rb or "",
+                            "is_speculative_zone": bool(pr_spec),
+                            "risk_warning_tag": pr_risk or "",
+                            "distance_m": int(round(p_d)),
+                        })
+                eum_context["db_redevelopment_tracker"].sort(key=lambda x: x["distance_m"])
             sp_conn.close()
         except Exception as spe:
             logging.warning(f"Spatial deregulation/facility lookup error: {spe}")
@@ -4303,6 +4751,7 @@ def get_map_demographics(
         "normalized_floor": normalized_floor,
         "development_plans_5km": dev_plans_5km,
         "usage_change_guide": usage_change_guide,
+        "redevelopment_rights_judgment": eum_context.get("redevelopment_rights_judgment"),
         "assessment": {
             "class": demand_assessment,
             "detail": assessment_detail,
@@ -5244,10 +5693,10 @@ def get_realprice_indicators(
         sales_over_30 = get_sum("sales_count_over_30")
         
         valid_sale_rates = [c["sale_price_change_rate"] for c in sub_cells if c["sale_price_change_rate"] is not None]
-        avg_sale_rate = sum(valid_sale_rates) / len(valid_sale_rates) if valid_sale_rates else 0.0
+        avg_sale_rate = sum(valid_sale_rates) / len(valid_sale_rates) if valid_sale_rates else None
 
         valid_rent_rates = [c["rent_price_change_rate"] for c in sub_cells if c["rent_price_change_rate"] is not None]
-        avg_rent_rate = sum(valid_rent_rates) / len(valid_rent_rates) if valid_rent_rates else 0.0
+        avg_rent_rate = sum(valid_rent_rates) / len(valid_rent_rates) if valid_rent_rates else None
 
         
         # Calculate main pyeong type and percentage
@@ -5287,6 +5736,10 @@ def get_realprice_indicators(
             val = age_premium
         elif indicator_type == "floor_sensitivity":
             val = floor_sensitivity
+        elif indicator_type == "sale_price_change_rate":
+            val = round(avg_sale_rate, 2) if avg_sale_rate is not None else None
+        elif indicator_type == "rent_price_change_rate":
+            val = round(avg_rent_rate, 2) if avg_rent_rate is not None else None
             
         grids.append({
             "lat_idx": lat_idx,
@@ -5403,9 +5856,9 @@ async def api_commercial_zone_analysis(req: CommercialZoneAnalysisRequest):
         return {"status": "error", "message": str(e)}
 
 @app.get("/api/commercial_zone_at_point")
-async def api_commercial_zone_at_point(lat: float, lng: float):
+async def api_commercial_zone_at_point(lat: float, lng: float, zone_category: Optional[str] = None):
     try:
-        found = find_commercial_zone_at_point(lat, lng)
+        found = find_commercial_zone_at_point(lat, lng, zone_category=zone_category)
         return {"status": "success", "data": found}
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -5894,6 +6347,18 @@ def hash_pin(pin: str) -> str:
     return hashlib.sha256(pin.strip().encode('utf-8')).hexdigest()
 
 def _get_admin_master_key() -> str:
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    if os.path.exists(db_path):
+        try:
+            conn = sqlite3.connect(db_path)
+            cur = conn.cursor()
+            cur.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'admin_master_key'")
+            row = cur.fetchone()
+            conn.close()
+            if row and row[0] and str(row[0]).strip():
+                return str(row[0]).strip()
+        except Exception:
+            pass
     try:
         from dotenv import load_dotenv
         load_dotenv(os.path.join(os.path.dirname(__file__), ".env"), override=False)
@@ -5906,6 +6371,69 @@ def verify_admin_key(key: str) -> bool:
     if not key or not master:
         return False
     return key.strip() == master
+
+
+class AdminChangeIdRequest(BaseModel):
+    current_admin_key: str
+    new_admin_id: str
+
+
+@app.post("/api/admin/change_admin_id")
+async def api_admin_change_admin_id(req: AdminChangeIdRequest):
+    cur_key = (req.current_admin_key or "").strip()
+    new_id = (req.new_admin_id or "").strip()
+    if not verify_admin_key(cur_key):
+        return {"status": "error", "message": "현재 관리자 ID(인증키)가 일치하지 않습니다."}
+    if not new_id or len(new_id) < 4:
+        return {"status": "error", "message": "새 관리자 ID는 최소 4자리 이상으로 입력해주세요."}
+
+    kst = timezone(timedelta(hours=9))
+    now_str = datetime.now(kst).strftime("%Y-%m-%d %H:%M:%S")
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS system_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT NOT NULL,
+            updated_at TEXT
+        )
+    """)
+    cursor.execute(
+        "INSERT OR REPLACE INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)",
+        ("admin_master_key", new_id, now_str),
+    )
+    conn.commit()
+    conn.close()
+
+    os.environ["ADMIN_MASTER_KEY"] = new_id
+    backend_dir_path = os.path.dirname(os.path.abspath(__file__))
+    root_dir_path = os.path.dirname(backend_dir_path)
+    for env_path in [os.path.join(backend_dir_path, ".env"), os.path.join(root_dir_path, ".env")]:
+        if os.path.exists(env_path):
+            try:
+                with open(env_path, "r", encoding="utf-8") as ef:
+                    lines = ef.read().splitlines()
+                new_lines = []
+                found = False
+                for ln in lines:
+                    if ln.strip().startswith("ADMIN_MASTER_KEY="):
+                        new_lines.append(f"ADMIN_MASTER_KEY={new_id}")
+                        found = True
+                    else:
+                        new_lines.append(ln)
+                if not found:
+                    new_lines.append(f"ADMIN_MASTER_KEY={new_id}")
+                with open(env_path, "w", encoding="utf-8") as ef:
+                    ef.write("\n".join(new_lines) + "\n")
+            except Exception as e:
+                print(f"[AdminID] .env sync warning: {e}")
+
+    return {
+        "status": "success",
+        "new_admin_id": new_id,
+        "message": "관리자 로그인 ID가 성공적으로 변경되었습니다. 다음 로그인부터 새 관리자 ID가 적용됩니다.",
+    }
 
 
 class AdminGeminiKeysUpdateRequest(BaseModel):
@@ -7464,14 +7992,707 @@ async def api_address_summary_get(address: str, lat: Optional[float] = None, lng
     req = AddressSummaryRequest(address=address, lat=lat, lng=lng)
     return await api_address_summary(req)
 
-@app.get("/api/ping")
-async def api_ping():
+
+@app.post("/api/npl/analyze_documents")
+async def api_npl_analyze_documents(
+    address: str = Form(""),
+    categories: List[str] = Form(default=[]),
+    files: List[UploadFile] = File(default=[]),
+):
     """
-    초경량 Keep-Alive 하트비트 엔드포인트:
-    장시간 방치 시 Cloudflare 터널 및 브라우저 세션 타임아웃/프리징 방지
+    NPL 사전 자료(PDF, PNG, JPG 등 다중 파일) 업로드 시:
+    1) PDF 텍스트 추출 및 이미지/PDF 멀티모달 AI(Gemini 2.5 Flash / OpenAI Vision) 분석
+    2) 신탁대출/일반대출 여부, 1·2·3금융권 및 채권최고액 비율(120/130/140%), 채권최고액·원금,
+       감정가, 유치권 신고액, 미납관리비, 수리비 등 자동 추출 및 문서별 요약 생성
+    """
+    import base64
+    import io
+
+    if not files:
+        return {"status": "error", "message": "업로드된 파일이 없습니다."}
+
+    doc_summaries = []
+    combined_texts = []
+    gemini_parts = []
+
+    for idx, uf in enumerate(files):
+        fname = uf.filename or f"document_{idx+1}"
+        cat = categories[idx] if idx < len(categories) else "사전첨부자료"
+        raw_bytes = await uf.read()
+        ext = (fname.rsplit(".", 1)[-1] if "." in fname else "").lower()
+        mime_type = uf.content_type or ("application/pdf" if ext == "pdf" else f"image/{ext or 'jpeg'}")
+
+        extracted_txt = ""
+        if ext == "pdf":
+            # 1) PyMuPDF(fitz) 또는 pypdf/PyPDF2 텍스트 추출 시도
+            try:
+                import fitz  # PyMuPDF
+                pdf_doc = fitz.open(stream=raw_bytes, filetype="pdf")
+                pages_txt = []
+                for pno in range(min(15, len(pdf_doc))):
+                    pages_txt.append(pdf_doc[pno].get_text("text"))
+                extracted_txt = "\n".join(pages_txt).strip()
+            except Exception:
+                try:
+                    import pypdf
+                    reader = pypdf.PdfReader(io.BytesIO(raw_bytes))
+                    extracted_txt = "\n".join([p.extract_text() or "" for p in reader.pages[:15]]).strip()
+                except Exception:
+                    try:
+                        import PyPDF2
+                        reader = PyPDF2.PdfReader(io.BytesIO(raw_bytes))
+                        extracted_txt = "\n".join([p.extract_text() or "" for p in reader.pages[:15]]).strip()
+                    except Exception:
+                        extracted_txt = ""
+
+        if extracted_txt:
+            combined_texts.append(f"[{fname} ({cat})]\n{extracted_txt[:6000]}")
+
+        # Gemini inline_data (PDF 또는 이미지 최대 15MB 이하)
+        if len(raw_bytes) <= 15 * 1024 * 1024 and ext in ("pdf", "png", "jpg", "jpeg", "webp"):
+            b64_data = base64.b64encode(raw_bytes).decode("utf-8")
+            g_mime = "application/pdf" if ext == "pdf" else ("image/png" if ext == "png" else "image/jpeg")
+            gemini_parts.append({
+                "text": f"첨부파일 #{idx+1}: 파일명='{fname}', 분류='{cat}'"
+            })
+            gemini_parts.append({
+                "inline_data": {
+                    "mime_type": g_mime,
+                    "data": b64_data
+                }
+            })
+
+        doc_summaries.append({
+            "filename": fname,
+            "file_type": ext.upper(),
+            "doc_category": cat,
+            "key_findings": (
+                f"{cat} ({fname}) 판독 완료: "
+                + (extracted_txt[:180].replace("\n", " ") + "..." if extracted_txt else "시각/문서 레이아웃 데이터 추출 및 권리·가치 분석 반영")
+            )
+        })
+
+    # 기본 규칙 기반 추출 (텍스트 및 파일명 기반 폴백)
+    full_blob = f"주소: {address}\n" + "\n".join(combined_texts) + "\n" + " ".join([d["filename"] + " " + d["doc_category"] for d in doc_summaries])
+    extracted_fields: Dict[str, Any] = {}
+
+    if any(k in full_blob for k in ["신탁", "우선수익자", "수탁자", "담보신탁", "신탁원부"]):
+        extracted_fields["loan_structure"] = "신탁대출"
+    elif any(k in full_blob for k in ["근저당", "저당권", "임의경매"]):
+        extracted_fields["loan_structure"] = "일반대출"
+
+    if any(k in full_blob for k in ["대부", "유동화", "SPC", "AMC", "자산관리", "에프앤아이", "우리금융에프앤아이", "연합자산", "유암코"]):
+        extracted_fields["financial_tier"] = 3
+        extracted_fields["max_claim_ratio"] = 140
+    elif any(k in full_blob for k in ["저축은행", "새마을금고", "신협", "농협", "수협", "축협", "캐피탈", "생명", "화재", "보험"]):
+        extracted_fields["financial_tier"] = 2
+        extracted_fields["max_claim_ratio"] = 130
+    elif any(k in full_blob for k in ["국민은행", "신한은행", "우리은행", "하나은행", "기업은행", "산업은행", "농협은행"]):
+        extracted_fields["financial_tier"] = 1
+        extracted_fields["max_claim_ratio"] = 120
+
+    # 채권최고액 정규식 추출
+    m_claim = re.search(r"채권최고액[^\d]{0,15}([\d,]{5,15})\s*원", full_blob)
+    if m_claim:
+        try:
+            val_won = int(m_claim.group(1).replace(",", ""))
+            if val_won >= 1000000:
+                extracted_fields["max_claim_man"] = round(val_won / 10000)
+        except Exception:
+            pass
+
+    # Gemini 멀티모달 AI 정밀 추출 시도
+    ai_synthesis = ""
+    try:
+        from ai_analyzer import _load_gemini_keys
+        g_keys = [k for k in _load_gemini_keys() if k.startswith("AIza")]
+        if g_keys and gemini_parts:
+            prompt_instruction = f"""
+당신은 대한민국 최고 수준의 NPL(부실채권) 및 부동산 경·공매 권리분석·채권협상 전문 AI입니다.
+대상 물건 주소: {address or '첨부 문서 참조'}
+
+업로드된 사전 자료(PDF 문서, 등기부등본, 신탁원부, 대출채권명세서, 감정평가서, 유치권신고서, 현장사진 PNG/JPG 등)를 종합 분석하여 반드시 아래 JSON 형식으로만 응답하세요.
+금액 단위는 모두 '만원'(예: 8억 4,000만원 -> 84000, 숫자만)입니다. 문서에 명시되지 않은 숫자 필드는 null로 두세요.
+
+{{
+  "extracted_fields": {{
+    "loan_structure": "일반대출 또는 신탁대출",
+    "financial_tier": 1 또는 2 또는 3,
+    "max_claim_ratio": 120 또는 130 또는 140,
+    "max_claim_man": 채권최고액(만원 단위 숫자 또는 null),
+    "principal_man": 대출원금(만원 단위 숫자 또는 null),
+    "senior_claim_man": 선순위채권/선순위임차보증금(만원 단위 숫자 또는 null),
+    "appraisal_man": 감정평가액(만원 단위 숫자 또는 null),
+    "market_val_man": 추정시세(만원 단위 숫자 또는 null),
+    "min_bid_man": 최저입찰가(만원 단위 숫자 또는 null),
+    "area_pyeong": 전용면적(평 단위 숫자 또는 null),
+    "land_pyeong": 대지면적(평 단위 숫자 또는 null),
+    "lien_claim_man": 유치권신고금액(만원 단위 숫자 또는 null),
+    "unpaid_mgmt_man": 미납관리비(만원 단위 숫자 또는 null),
+    "repair_cost_man": 현장사진/노후도 기반 추정 수리비(만원 단위 숫자 또는 null),
+    "priority_tax_man": 당해세/선순위조세(만원 단위 숫자 또는 null),
+    "memo_summary": "첨부문서에서 발견된 핵심 권리관계(근저당권자/우선수익자, 유치권, 임차인, 건물상태 등) 한줄 요약"
+  }},
+  "document_summaries": [
+    {{
+      "filename": "파일명",
+      "doc_category": "문서종류(등기부등본/신탁원부/채권명세서/감정평가서/현장사진 등)",
+      "key_findings": "해당 파일에서 판독된 핵심 수치와 권리·물건 상태 요약 (2~3문장)"
+    }}
+  ],
+  "comprehensive_synthesis": "첨부된 모든 PDF·이미지 자료를 종합한 NPL 권리구조(신탁/일반, 금융권 채권최고액·원금·이자), 유치권·부대비용 리스크 및 원금 수준 협상 포인트 종합 분석 의견 (3~5문장)"
+}}
+"""
+            req_parts = [{"text": prompt_instruction}] + gemini_parts
+            if combined_texts:
+                req_parts.append({"text": "추출된 텍스트 참고:\n" + "\n\n".join(combined_texts)[:12000]})
+
+            for gk in g_keys[:2]:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gk}"
+                payload = {
+                    "contents": [{"parts": req_parts}],
+                    "generationConfig": {
+                        "temperature": 0.15,
+                        "responseMimeType": "application/json"
+                    }
+                }
+                resp = requests.post(url, json=payload, timeout=35)
+                if resp.status_code == 200:
+                    rjson = resp.json()
+                    cand_text = (
+                        rjson.get("candidates", [{}])[0]
+                        .get("content", {})
+                        .get("parts", [{}])[0]
+                        .get("text", "")
+                    )
+                    if cand_text:
+                        parsed = json.loads(cand_text)
+                        if isinstance(parsed.get("extracted_fields"), dict):
+                            for k, v in parsed["extracted_fields"].items():
+                                if v is not None and v != "":
+                                    extracted_fields[k] = v
+                        if isinstance(parsed.get("document_summaries"), list) and len(parsed["document_summaries"]) > 0:
+                            for idx_s, s_item in enumerate(parsed["document_summaries"]):
+                                if idx_s < len(doc_summaries) and isinstance(s_item, dict):
+                                    if s_item.get("key_findings"):
+                                        doc_summaries[idx_s]["key_findings"] = s_item["key_findings"]
+                                    if s_item.get("doc_category"):
+                                        doc_summaries[idx_s]["doc_category"] = s_item["doc_category"]
+                        if parsed.get("comprehensive_synthesis"):
+                            ai_synthesis = str(parsed["comprehensive_synthesis"])
+                        break
+    except Exception as ai_err:
+        logging.warning(f"NPL document AI multimodal fallback: {ai_err}")
+
+    if not ai_synthesis:
+        file_list_str = ", ".join([f"{d['filename']}({d['doc_category']})" for d in doc_summaries])
+        ai_synthesis = (
+            f"사전 첨부자료 총 {len(doc_summaries)}건[{file_list_str}]을 종합 판독하여 "
+            f"대출구조({extracted_fields.get('loan_structure', '일반/신탁 담보대출')}), 금융권 설정비율 및 권리리스크(유치권·수리비·미납관리비)를 "
+            f"NPL 원금 수준 협상제시가 및 3대 출구전략(유입·배당·재매각) 시뮬레이션에 통합 반영하였습니다."
+        )
+
+    return {
+        "status": "success",
+        "data": {
+            "extracted_fields": extracted_fields,
+            "document_summaries": doc_summaries,
+            "comprehensive_synthesis": ai_synthesis
+        }
+    }
+
+def _extract_client_ip(request: Request) -> str:
+    ip = request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For")
+    if not ip:
+        ip = request.client.host if request.client else "unknown"
+    if "," in ip:
+        ip = ip.split(",")[0].strip()
+    return ip or "unknown"
+
+
+def _init_visitor_analytics_table(conn: sqlite3.Connection):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS visitor_access_sessions (
+            session_id TEXT PRIMARY KEY,
+            date_kst TEXT NOT NULL,
+            user_name TEXT NOT NULL,
+            user_type TEXT DEFAULT 'guest',
+            client_ip TEXT DEFAULT '',
+            current_page TEXT DEFAULT '메인 대시보드',
+            first_access_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            last_seen_epoch INTEGER NOT NULL,
+            duration_seconds INTEGER DEFAULT 0,
+            visit_count INTEGER DEFAULT 1,
+            current_visit_start_at TEXT DEFAULT '',
+            current_visit_duration_seconds INTEGER DEFAULT 0,
+            user_contact TEXT DEFAULT ''
+        )
+    """)
+    for col_def in [
+        ("current_visit_start_at", "TEXT DEFAULT ''"),
+        ("current_visit_duration_seconds", "INTEGER DEFAULT 0"),
+        ("user_contact", "TEXT DEFAULT ''"),
+    ]:
+        try:
+            conn.execute(f"ALTER TABLE visitor_access_sessions ADD COLUMN {col_def[0]} {col_def[1]}")
+        except Exception:
+            pass
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_vas_date_kst ON visitor_access_sessions(date_kst)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_vas_last_epoch ON visitor_access_sessions(last_seen_epoch)")
+
+
+def _format_duration_ko(sec: int) -> str:
+    s = max(0, int(sec or 0))
+    if s < 60:
+        return f"{s}초"
+    mins = s // 60
+    rem_s = s % 60
+    if mins < 60:
+        return f"{mins}분 {rem_s}초" if rem_s > 0 else f"{mins}분"
+    hrs = mins // 60
+    rem_m = mins % 60
+    return f"{hrs}시간 {rem_m}분"
+
+
+def record_visitor_heartbeat(
+    client_ip: str,
+    session_id: str = "",
+    user_name: str = "",
+    user_type: str = "",
+    current_page: str = "",
+    is_new_visit: bool = False,
+    user_pin: str = "",
+    user_contact: str = "",
+    is_active_tab: bool = True,
+):
+    import time
+    kst = timezone(timedelta(hours=9))
+    now_dt = datetime.now(kst)
+    today_str = now_dt.strftime("%Y-%m-%d")
+    now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    now_epoch = int(time.time())
+
+    u_type = (user_type or "").strip().lower()
+    u_name = (user_name or "").strip()
+    u_contact = (user_contact or "").strip()
+
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    try:
+        conn = sqlite3.connect(db_path, timeout=10.0)
+        conn.row_factory = sqlite3.Row
+        _init_visitor_analytics_table(conn)
+        cur = conn.cursor()
+
+        # 1. user_pin 이 전달된 경우 approved_users 또는 관리자 키에서 정확한 실명/연락처 조회
+        pin_clean = (user_pin or "").strip()
+        if pin_clean:
+            if verify_admin_key(pin_clean):
+                u_type = "admin"
+                u_name = "👑 관리자"
+            else:
+                pw_h = hash_pin(pin_clean)
+                cur.execute(
+                    "SELECT id, username, contact FROM approved_users WHERE pin_hash = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+                    (pw_h,),
+                )
+                m_row = cur.fetchone()
+                if m_row:
+                    u_type = "member"
+                    u_name = m_row["username"]
+                    u_contact = m_row["contact"] or ""
+                    # 당일 최초 활동 시 approved_users.last_login_at 도 최신화
+                    cur.execute(
+                        "UPDATE approved_users SET last_login_at = ? WHERE id = ? AND (last_login_at IS NULL OR last_login_at < ?)",
+                        (now_str, m_row["id"], f"{today_str} 00:00:00"),
+                    )
+
+        # 2. 만약 user_name 없이 구버전 탭에서 ping 이 왔더라도, 동일 IP로 오늘 인증된 회원 세션이 있으면 해당 회원으로 매핑
+        if u_type not in ("admin", "member") or not u_name:
+            cur.execute(
+                """
+                SELECT user_name, user_type, user_contact
+                FROM visitor_access_sessions
+                WHERE date_kst = ? AND client_ip = ? AND user_type IN ('admin', 'member')
+                ORDER BY last_seen_epoch DESC LIMIT 1
+                """,
+                (today_str, client_ip),
+            )
+            ip_auth_row = cur.fetchone()
+            if ip_auth_row:
+                u_name = ip_auth_row["user_name"]
+                u_type = ip_auth_row["user_type"]
+                u_contact = ip_auth_row["user_contact"] or u_contact
+
+        # 3. 미인증 외부 봇/스캐너 또는 로그인 전 잠금화면 요청은 회원 접속기록에 저장하지 않음
+        if u_type not in ("admin", "member") or not u_name or u_name == "AdminVerify":
+            conn.close()
+            return
+
+        if u_type == "admin":
+            u_name = "👑 관리자"
+
+        # 회원별 단일 일일 세션 키(date + user_name + client_ip)로 통합 관리하여 탭 여러 개로 인한 시간 왜곡 방지
+        unified_sid = f"usr_{today_str}_{u_type}_{u_name}_{client_ip}"
+        page_label = (current_page or "메인 대시보드(권리분석)").strip()
+
+        # 기존 분리된 레거시 세션(s_... 또는 ip_...)이 있으면 하나로 병합 정리
+        cur.execute(
+            "SELECT * FROM visitor_access_sessions WHERE date_kst = ? AND user_name = ? AND client_ip = ? AND session_id != ?",
+            (today_str, u_name, client_ip, unified_sid),
+        )
+        legacy_rows = cur.fetchall()
+        merged_dur = 0
+        merged_visits = 0
+        earliest_first = now_str
+        for lr in legacy_rows:
+            merged_dur += int(lr["duration_seconds"] or 0)
+            merged_visits += int(lr["visit_count"] or 1)
+            if lr["first_access_at"] and lr["first_access_at"] < earliest_first:
+                earliest_first = lr["first_access_at"]
+        if legacy_rows:
+            cur.execute(
+                "DELETE FROM visitor_access_sessions WHERE date_kst = ? AND user_name = ? AND client_ip = ? AND session_id != ?",
+                (today_str, u_name, client_ip, unified_sid),
+            )
+            cur.execute(
+                "DELETE FROM visitor_access_sessions WHERE date_kst = ? AND user_type = 'guest' AND client_ip = ?",
+                (today_str, client_ip),
+            )
+
+        cur.execute("SELECT * FROM visitor_access_sessions WHERE session_id = ?", (unified_sid,))
+        row = cur.fetchone()
+        if not row:
+            init_dur = merged_dur if merged_dur > 0 else 15
+            init_visits = max(1, merged_visits)
+            cur.execute(
+                """
+                INSERT INTO visitor_access_sessions (
+                    session_id, date_kst, user_name, user_type, client_ip, current_page,
+                    first_access_at, last_seen_at, last_seen_epoch, duration_seconds, visit_count,
+                    current_visit_start_at, current_visit_duration_seconds, user_contact
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    unified_sid,
+                    today_str,
+                    u_name,
+                    u_type,
+                    client_ip,
+                    page_label,
+                    earliest_first,
+                    now_str,
+                    now_epoch,
+                    init_dur,
+                    init_visits,
+                    now_str,
+                    15,
+                    u_contact,
+                ),
+            )
+        else:
+            prev_epoch = int(row["last_seen_epoch"] or now_epoch)
+            gap = max(0, now_epoch - prev_epoch)
+            # 3분(180초) 이상 단절 후 재접속이거나 명시적 신규 로그인(is_new_visit)이면 접속횟수 +1 및 현재 세션 시작시각 리셋
+            is_revisit_after_break = gap > 180
+            add_visit = 1 if (is_new_visit and gap > 15) or is_revisit_after_break else 0
+
+            # 백그라운드 비활성 탭에서 3초 이내 중복 하트비트가 오면 시간 중복 가산 방지
+            add_dur = gap if (0 < gap <= 120) else (15 if add_visit else 0)
+            new_total_dur = int(row["duration_seconds"] or 0) + add_dur + merged_dur
+            new_visits = int(row["visit_count"] or 1) + add_visit + merged_visits
+
+            if is_revisit_after_break:
+                cur_visit_start = now_str
+                cur_visit_dur = 15
+            else:
+                cur_visit_start = row["current_visit_start_at"] or row["first_access_at"] or now_str
+                prev_cur_dur = int(row["current_visit_duration_seconds"] or 0)
+                if prev_cur_dur <= 0:
+                    try:
+                        st_dt = datetime.strptime(cur_visit_start, "%Y-%m-%d %H:%M:%S").replace(tzinfo=kst)
+                        span_s = max(15, int((now_dt - st_dt).total_seconds()))
+                        cur_visit_dur = min(span_s, new_total_dur)
+                    except Exception:
+                        cur_visit_dur = add_dur + 15
+                else:
+                    cur_visit_dur = prev_cur_dur + add_dur
+
+            # 활성 탭(is_active_tab=True)일 때만 현재 보고 있는 화면명을 덮어씀
+            updated_page = page_label if is_active_tab else (row["current_page"] or page_label)
+            updated_first = min(earliest_first, row["first_access_at"] or earliest_first)
+            updated_contact = u_contact or row["user_contact"] or ""
+
+            cur.execute(
+                """
+                UPDATE visitor_access_sessions
+                SET user_name = ?, user_type = ?, client_ip = ?, current_page = ?,
+                    first_access_at = ?, last_seen_at = ?, last_seen_epoch = ?,
+                    duration_seconds = ?, visit_count = ?,
+                    current_visit_start_at = ?, current_visit_duration_seconds = ?, user_contact = ?
+                WHERE session_id = ?
+                """,
+                (
+                    u_name,
+                    u_type,
+                    client_ip,
+                    updated_page,
+                    updated_first,
+                    now_str,
+                    now_epoch,
+                    new_total_dur,
+                    new_visits,
+                    cur_visit_start,
+                    cur_visit_dur,
+                    updated_contact,
+                    unified_sid,
+                ),
+            )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logging.warning(f"Visitor heartbeat record warning: {e}")
+
+
+@app.get("/api/ping")
+async def api_ping(
+    request: Request,
+    sid: Optional[str] = "",
+    user_name: Optional[str] = "",
+    user_type: Optional[str] = "",
+    user_pin: Optional[str] = "",
+    page: Optional[str] = "",
+    new_visit: Optional[int] = 0,
+    active: Optional[int] = 1,
+):
+    """
+    초경량 Keep-Alive 하트비트 & 실시간 승인회원 접속자·당일 접속횟수·체류시간 트래킹 엔드포인트
     """
     import time
+    client_ip = _extract_client_ip(request)
+    record_visitor_heartbeat(
+        client_ip=client_ip,
+        session_id=sid or "",
+        user_name=user_name or "",
+        user_type=user_type or "",
+        current_page=page or "메인 대시보드(권리분석)",
+        is_new_visit=bool(new_visit),
+        user_pin=user_pin or "",
+        is_active_tab=bool(active),
+    )
     return {"status": "ok", "timestamp": int(time.time() * 1000)}
+
+
+class AdminVisitorAnalyticsRequest(BaseModel):
+    admin_key: str
+
+
+@app.post("/api/admin/visitor_analytics")
+async def api_admin_visitor_analytics(req: AdminVisitorAnalyticsRequest, request: Request):
+    """
+    [관리자 전용 비밀 모니터]
+    현재 실시간 이용 중인 회원(Online), 당일 접속 회원별 접속횟수·체류시간, 전체 승인 정회원 최근 로그인 이력을 반환합니다.
+    """
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 전용 비밀 기능입니다. 관리자 로그인 ID가 올바르지 않습니다."}
+
+    # 관리자가 관리자 센터를 조회할 때 현재 이용 화면을 '관리자 센터(통합관제)'로 즉시 반영
+    client_ip = _extract_client_ip(request)
+    record_visitor_heartbeat(
+        client_ip=client_ip,
+        session_id="admin_center",
+        user_name="👑 관리자",
+        user_type="admin",
+        current_page="관리자 센터(접속자 관제)",
+        is_new_visit=False,
+        is_active_tab=True,
+    )
+
+    import time
+    kst = timezone(timedelta(hours=9))
+    now_dt = datetime.now(kst)
+    today_str = now_dt.strftime("%Y-%m-%d")
+    now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    now_epoch = int(time.time())
+    online_cutoff = now_epoch - 95  # 최근 95초 이내 하트비트 활성 세션을 현재 실시간 접속 회원으로 판정
+
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    conn = sqlite3.connect(db_path, timeout=10.0)
+    conn.row_factory = sqlite3.Row
+    _init_visitor_analytics_table(conn)
+    cur = conn.cursor()
+
+    # 미인증 외부 봇/게스트 및 테스트 더미 레코드 자동 정리
+    cur.execute("DELETE FROM visitor_access_sessions WHERE user_type = 'guest' OR user_name = 'AdminVerify'")
+    conn.commit()
+
+    # 1. 승인된 전체 정회원 명부 로드 (실명 -> 연락처/최종로그인/로그인횟수 매핑)
+    cur.execute(
+        """
+        SELECT id, username, contact, email, phone, status, can_use_rights_analysis,
+               approved_at, last_login_at, COALESCE(login_count, 0) as login_count
+        FROM approved_users
+        ORDER BY CASE WHEN last_login_at IS NOT NULL AND last_login_at != '' THEN 0 ELSE 1 END,
+                 last_login_at DESC, id DESC
+        """
+    )
+    approved_members = [dict(r) for r in cur.fetchall()]
+    member_meta_by_name = {m["username"]: m for m in approved_members if m.get("username")}
+
+    # 만약 오늘(today_str) 로그인(last_login_at) 기록이 approved_users 에 있는데 visitor_access_sessions 에 아직 없는 회원이 있다면 자동 복원
+    cur.execute(
+        "SELECT * FROM visitor_access_sessions WHERE date_kst = ? AND user_type IN ('admin', 'member') ORDER BY last_seen_epoch DESC",
+        (today_str,),
+    )
+    today_rows = [dict(r) for r in cur.fetchall()]
+    existing_today_names = {r["user_name"] for r in today_rows}
+
+    for m in approved_members:
+        ll = str(m.get("last_login_at") or "").strip()
+        uname = str(m.get("username") or "").strip()
+        if ll.startswith(today_str) and uname and uname not in existing_today_names:
+            today_rows.append({
+                "session_id": f"login_{today_str}_{m['id']}",
+                "date_kst": today_str,
+                "user_name": uname,
+                "user_type": "member",
+                "client_ip": "로그인 인증완료",
+                "current_page": "메인 대시보드(권리분석)",
+                "first_access_at": ll,
+                "last_seen_at": ll,
+                "last_seen_epoch": 0,
+                "duration_seconds": 60,
+                "visit_count": 1,
+                "current_visit_start_at": ll,
+                "current_visit_duration_seconds": 60,
+                "user_contact": m.get("contact") or "",
+            })
+
+    # 2. 회원명 기준 당일 세션 통합 집계 (탭 여러 개를 열었더라도 1명의 회원으로 정확히 합산)
+    grouped_users: Dict[str, Dict[str, Any]] = {}
+    for r in today_rows:
+        uname = r["user_name"]
+        u_key = uname if r["user_type"] in ("admin", "member") else f"{uname}|{r['client_ip']}"
+        is_on = int(r.get("last_seen_epoch") or 0) >= online_cutoff
+        dur_s = int(r.get("duration_seconds") or 0)
+        cur_dur_s = int(r.get("current_visit_duration_seconds") or dur_s)
+        cur_start = r.get("current_visit_start_at") or r["first_access_at"]
+        v_cnt = int(r.get("visit_count") or 1)
+        m_info = member_meta_by_name.get(uname, {})
+        contact_str = r.get("user_contact") or m_info.get("contact") or ("관리자 마스터 계정" if r["user_type"] == "admin" else "-")
+
+        if u_key not in grouped_users:
+            grouped_users[u_key] = {
+                "user_name": uname,
+                "user_type": r["user_type"],
+                "user_contact": contact_str,
+                "client_ip": r["client_ip"],
+                "visit_count": v_cnt,
+                "first_access_at": r["first_access_at"],
+                "last_seen_at": r["last_seen_at"],
+                "last_seen_epoch": int(r.get("last_seen_epoch") or 0),
+                "total_duration_seconds": dur_s,
+                "current_visit_start_at": cur_start,
+                "current_visit_duration_seconds": cur_dur_s,
+                "last_page": r["current_page"],
+                "is_online": is_on,
+            }
+        else:
+            g = grouped_users[u_key]
+            g["visit_count"] += v_cnt
+            g["total_duration_seconds"] += dur_s
+            if r["first_access_at"] < g["first_access_at"]:
+                g["first_access_at"] = r["first_access_at"]
+            if int(r.get("last_seen_epoch") or 0) >= g["last_seen_epoch"]:
+                g["last_seen_epoch"] = int(r.get("last_seen_epoch") or 0)
+                g["last_seen_at"] = r["last_seen_at"]
+                g["last_page"] = r["current_page"]
+                g["client_ip"] = r["client_ip"]
+                g["current_visit_start_at"] = cur_start
+                g["current_visit_duration_seconds"] = cur_dur_s
+            if is_on:
+                g["is_online"] = True
+
+    active_sessions = []
+    today_user_logs = []
+    online_member_names = set()
+
+    for g in grouped_users.values():
+        g["duration_display"] = _format_duration_ko(g["total_duration_seconds"])
+        g["current_visit_duration_display"] = _format_duration_ko(g["current_visit_duration_seconds"])
+        today_user_logs.append(g)
+        if g["is_online"]:
+            online_member_names.add(g["user_name"])
+            active_sessions.append({
+                "user_name": g["user_name"],
+                "user_type": g["user_type"],
+                "user_contact": g["user_contact"],
+                "client_ip": g["client_ip"],
+                "current_page": g["last_page"],
+                "first_access_at": g["current_visit_start_at"],
+                "today_first_access_at": g["first_access_at"],
+                "last_seen_at": g["last_seen_at"],
+                "duration_seconds": g["current_visit_duration_seconds"],
+                "duration_display": g["current_visit_duration_display"],
+                "today_total_duration_display": g["duration_display"],
+                "visit_count": g["visit_count"],
+            })
+
+    today_user_logs.sort(key=lambda x: (1 if x["is_online"] else 0, x["last_seen_at"]), reverse=True)
+    active_sessions.sort(key=lambda x: x["last_seen_at"], reverse=True)
+
+    # 3. 전체 승인 정회원 접속·로그인 기록 리스트 (approved_users + 당일 이용시간 결합)
+    today_by_name = {g["user_name"]: g for g in today_user_logs}
+    member_access_roster = []
+    for m in approved_members:
+        uname = m.get("username") or ""
+        t_log = today_by_name.get(uname)
+        is_on = uname in online_member_names
+        last_act = (t_log["last_seen_at"] if t_log else "") or (m.get("last_login_at") or "")
+        member_access_roster.append({
+            "user_id": m["id"],
+            "user_name": uname,
+            "contact": m.get("contact") or "-",
+            "status": m.get("status") or "active",
+            "is_online": is_on,
+            "current_page": t_log["last_page"] if (t_log and is_on) else (t_log["last_page"] if t_log else "-"),
+            "client_ip": t_log["client_ip"] if t_log else "-",
+            "today_visits": t_log["visit_count"] if t_log else 0,
+            "today_duration_display": t_log["duration_display"] if t_log else "-",
+            "total_login_count": max(int(m.get("login_count") or 0), t_log["visit_count"] if t_log else 0),
+            "last_login_at": last_act or "접속 기록 없음",
+            "approved_at": m.get("approved_at") or "-",
+            "can_use_rights_analysis": bool(m.get("can_use_rights_analysis")),
+        })
+    member_access_roster.sort(
+        key=lambda x: (
+            1 if x["is_online"] else 0,
+            x["last_login_at"] if x["last_login_at"] != "접속 기록 없음" else "",
+            x["total_login_count"],
+        ),
+        reverse=True,
+    )
+
+    conn.close()
+
+    total_visits_today = sum(x["visit_count"] for x in today_user_logs)
+    total_dur_today_sec = sum(x["total_duration_seconds"] for x in today_user_logs)
+    unique_users_today = len(today_user_logs)
+    avg_dur_sec = (total_dur_today_sec // unique_users_today) if unique_users_today > 0 else 0
+
+    return {
+        "status": "success",
+        "server_time_kst": now_str,
+        "today_date": today_str,
+        "online_now_count": len(active_sessions),
+        "today_unique_users": unique_users_today,
+        "today_total_visits": total_visits_today,
+        "today_total_duration_display": _format_duration_ko(total_dur_today_sec),
+        "today_avg_duration_display": _format_duration_ko(avg_dur_sec),
+        "active_sessions": active_sessions,
+        "today_user_logs": today_user_logs,
+        "member_access_roster": member_access_roster,
+    }
 
 public_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "public")
 

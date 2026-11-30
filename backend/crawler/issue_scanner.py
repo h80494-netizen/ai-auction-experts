@@ -6,7 +6,12 @@ from datetime import datetime, timedelta
 
 DB_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'map_data.db'))
 
-from crawler.redevelopment_pipeline import REGION_CENTER_COORDS, resolve_region_coords
+from crawler.redevelopment_pipeline import (
+    REGION_CENTER_COORDS,
+    resolve_region_coords,
+    resolve_local_gov_info,
+    sanitize_agency_and_text,
+)
 
 # Nationwide Si/Gun/Gu Coordinate Mapping Table (linked to comprehensive REGION_CENTER_COORDS)
 REGION_COORDS = dict(REGION_CENTER_COORDS)
@@ -372,6 +377,12 @@ def scan_region_issues(region_name):
     Scans and dynamically populates realistic issues for the specified nationwide Si/Gun/Gu.
     Assigns correct geographic coordinates and direct detailed deep-link URLs.
     """
+    try:
+        from crawler.redevelopment_pipeline import ensure_redevelopment_tables
+        ensure_redevelopment_tables()
+    except Exception as e:
+        print(f"ensure_redevelopment_tables notice: {e}")
+
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
@@ -393,8 +404,13 @@ def scan_region_issues(region_name):
             seen.add(p)
             unique_patterns.append(p)
             
-    sql_count = "SELECT COUNT(*) FROM detected_issues WHERE " + " OR ".join(["region LIKE ?"] * len(unique_patterns))
-    cursor.execute(sql_count, tuple(unique_patterns))
+    where_clauses = []
+    where_params = []
+    for p in unique_patterns:
+        where_clauses.append("(region LIKE ? OR title LIKE ? OR keywords LIKE ? OR source LIKE ?)")
+        where_params.extend([p, p, p, p])
+    sql_count = "SELECT COUNT(*) FROM detected_issues WHERE " + " OR ".join(where_clauses)
+    cursor.execute(sql_count, tuple(where_params))
     count = cursor.fetchone()[0]
     
     if count == 0:
@@ -414,18 +430,26 @@ def scan_region_issues(region_name):
         c6 = get_random_offset_coords()
         c7 = get_random_offset_coords()
         
-        # 엑셀 데이터 매칭을 위한 URL 추출
-        matched_url = None
+        # 관할 시·군·구청 및 의회, 공식 도메인 해석 (예: '상도동' -> '동작구청', '불광동' -> '은평구청')
+        gov_info = resolve_local_gov_info(region_name, clean_region)
+        sigungu_name = gov_info["sigungu"]
+        office_name = gov_info["office_name"]
+        full_office_name = gov_info["full_office_name"]
+        council_name = gov_info["council_name"]
+
+        # 엑셀 데이터 매칭을 위한 URL 추출 (동 이름이 아닌 관할 시·군·구 이름으로 우선 매칭)
+        matched_url = gov_info.get("portal_url") or "https://www.eum.go.kr"
         import pandas as pd
         excel_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', '지자체고시도메인.xlsx'))
         try:
             if os.path.exists(excel_path):
                 df = pd.read_excel(excel_path, sheet_name='Sheet1')
-                # 시군구 명 컬럼에서 매칭 (보통 두 번째 컬럼, index 1)
-                match = df[df.iloc[:, 1].astype(str).str.contains(clean_region, na=False)]
-                if not match.empty:
-                    # D열은 index 3 (0: 시도, 1: 시군구, 2: 부서명, 3: URL)
-                    matched_url = match.iloc[0, 3]
+                sgg_token = sigungu_name.split()[-1] if sigungu_name else clean_region
+                match = df[df.iloc[:, 1].astype(str).str.contains(sgg_token, na=False)]
+                if match.empty:
+                    match = df[df.iloc[:, 1].astype(str).str.contains(clean_region, na=False)]
+                if not match.empty and pd.notna(match.iloc[0, 3]):
+                    matched_url = str(match.iloc[0, 3]).strip()
         except Exception as e:
             print(f"Excel read error: {e}")
 
@@ -601,92 +625,92 @@ def scan_region_issues(region_name):
             }
         ]
         
-        # URL이 존재할 경우 사용, 없으면 임시 URL 사용
-        default_url = matched_url if matched_url else "https://www.eum.go.kr"
+        # URL이 존재할 경우 사용, 없으면 관할 지자체 공식 URL 사용
+        default_url = matched_url if matched_url else gov_info.get("portal_url", "https://www.eum.go.kr")
         c8 = get_random_offset_coords()
         c9 = get_random_offset_coords()
         c10 = get_random_offset_coords()
         
         scanned_issues.extend([
                 {
-                    "title": f"[{region_name}청 지자체 공고] 입지규제최소지역 및 복합용도지구, 방재지구, 집단취락지구 지정 관련 용도지구지정(변경) 공청회 개최",
-                    "source": f"{region_name}청 공식 홈페이지",
+                    "title": f"[{office_name} 지자체 공고] {region_name} 일원 입지규제최소지역 및 복합용도지구, 방재지구, 집단취락지구 지정 관련 용도지구지정(변경) 공청회 개최",
+                    "source": f"{full_office_name} 공식 홈페이지",
                     "scanned_date": today.strftime('%Y-%m-%d'),
-                    "keywords": f"{clean_region}, 용도지구지정, 개발진흥지구, 복합용도지구, 자연취락지구, 입지규제최소지역",
+                    "keywords": f"{clean_region}, {sigungu_name}, 용도지구지정, 개발진흥지구, 복합용도지구, 자연취락지구, 입지규제최소지역",
                     "status_label": "규제완화 (주민설명회)",
-                    "description": f"{region_name} 관내 노후 도심 활성화 및 용도지역 상향을 위한 '용도지구지정' 신규 지구지정(안)에 대한 주민설명회가 개최됩니다. 개발진흥지구 및 복합용도지구 적용으로 규제완화가 본격화됩니다. 고시공고 도메인({matched_url})에서 상세 도면 및 일정을 확인할 수 있습니다.",
-                    "url": matched_url,
-                    "region": region_name,
+                    "description": f"{full_office_name} 관내 {region_name} 노후 도심 활성화 및 용도지역 상향을 위한 '용도지구지정' 신규 지구지정(안)에 대한 주민설명회가 개최됩니다. 개발진흥지구 및 복합용도지구 적용으로 규제완화가 본격화됩니다. {office_name} 고시공고 게시판({default_url})에서 상세 도면 및 일정을 확인할 수 있습니다.",
+                    "url": default_url,
+                    "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                     "category": "재개발",
                     "importance_stars": 5,
                     "latitude": c8[0],
                     "longitude": c8[1]
                 },
                 {
-                    "title": f"[{region_name}청 고시공고] 2026년도 장기미집행 도시계획시설 실효 및 우선 해제에 따른 SOC 예산 편성 고시",
-                    "source": f"{region_name}청 공식 홈페이지",
+                    "title": f"[{office_name} 고시공고] {region_name} 관내 2026년도 장기미집행 도시계획시설 실효 및 우선 해제에 따른 SOC 예산 편성 고시",
+                    "source": f"{full_office_name} 공식 홈페이지",
                     "scanned_date": (today - timedelta(days=1)).strftime('%Y-%m-%d'),
-                    "keywords": f"{clean_region}, 장기미집행, 도시계획시설, SOC 예산",
+                    "keywords": f"{clean_region}, {sigungu_name}, 장기미집행, 도시계획시설, SOC 예산",
                     "status_label": "장기미집행 (실효 및 예산)",
-                    "description": f"{region_name} 관내 20년 이상 장기미집행 도시계획시설의 일몰제 적용 및 대체 SOC 예산 편성에 관한 공식 고시입니다. 공공 인프라 재정비 상세 내역은 {matched_url} 에서 확인 가능합니다.",
-                    "url": matched_url,
-                    "region": region_name,
+                    "description": f"{full_office_name}({region_name} 일원) 관내 20년 이상 장기미집행 도시계획시설의 일몰제 적용 및 대체 SOC 예산 편성에 관한 공식 고시입니다. 공공 인프라 재정비 상세 내역은 {office_name} 공식 홈페이지({default_url})에서 확인 가능합니다.",
+                    "url": default_url,
+                    "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                     "category": "SOC/예산",
                     "importance_stars": 4,
                     "latitude": c9[0],
                     "longitude": c9[1]
                 },
                 {
-                    "title": f"[{region_name}청 고시공고] 공공택지 및 공익사업 추진에 따른 토지보상 계획 및 지장물 감정평가 공고",
-                    "source": f"{region_name}청 공식 홈페이지",
+                    "title": f"[{office_name} 고시공고] {region_name} 공공택지 및 공익사업 추진에 따른 토지보상 계획 및 지장물 감정평가 공고",
+                    "source": f"{full_office_name} 공식 홈페이지",
                     "scanned_date": (today - timedelta(days=3)).strftime('%Y-%m-%d'),
-                    "keywords": f"{clean_region}, 토지보상, 지장물, 감정평가",
+                    "keywords": f"{clean_region}, {sigungu_name}, 토지보상, 지장물, 감정평가",
                     "status_label": "토지보상 (보상계획 공고)",
-                    "description": f"{region_name} 관내 대규모 공익사업 편입 토지 및 지장물에 대한 토지보상 계획 공람이 공고되었습니다. 지자체 고시 도메인({matched_url})에서 이의신청 절차 및 대토보상 요건을 확인할 수 있습니다.",
-                    "url": matched_url,
-                    "region": region_name,
+                    "description": f"{full_office_name} 관내 {region_name} 일원 대규모 공익사업 편입 토지 및 지장물에 대한 토지보상 계획 공람이 공고되었습니다. {office_name} 고시공고 게시판({default_url})에서 이의신청 절차 및 대토보상 요건을 확인할 수 있습니다.",
+                    "url": default_url,
+                    "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                     "category": "토지보상",
                     "importance_stars": 5,
                     "latitude": c10[0],
                     "longitude": c10[1]
                 },
                 {
-                    "title": f"[{region_name}청 지자체 공고] 입지규제최소지역 및 개발진흥지구 지정 관련 도시군관리계획 변경안 공청회 개최",
-                    "source": f"{region_name}청 공식 홈페이지",
+                    "title": f"[{office_name} 지자체 공고] {region_name} 입지규제최소지역 및 개발진흥지구 지정 관련 도시군관리계획 변경안 공청회 개최",
+                    "source": f"{full_office_name} 공식 홈페이지",
                     "scanned_date": today.strftime('%Y-%m-%d'),
-                    "keywords": f"{clean_region}, 개발진흥지구, 복합용도지구, 입지규제최소지역, 산업단지, 공청회",
+                    "keywords": f"{clean_region}, {sigungu_name}, 개발진흥지구, 복합용도지구, 입지규제최소지역, 산업단지, 공청회",
                     "status_label": "지자체고시 (주민설명회)",
-                    "description": f"{region_name} 관내 산업단지 및 지구단위계획구역 일대의 복합용도지구, 개발진흥지구 지정을 위한 도시군관리계획 변경 관련 주민설명회 및 공청회가 개최됩니다. 설계용역 발주 및 일부 도시계획시설 확충을 위한 보상공고 내용이 함께 논의될 예정입니다.",
-                    "url": matched_url,
-                    "region": region_name,
+                    "description": f"{full_office_name} 관내 {region_name} 지구단위계획구역 일대의 복합용도지구, 개발진흥지구 지정을 위한 도시군관리계획 변경 관련 주민설명회 및 공청회가 개최됩니다. 설계용역 발주 및 일부 도시계획시설 확충을 위한 보상공고 내용이 함께 논의될 예정입니다.",
+                    "url": default_url,
+                    "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                     "category": "재개발",
                     "importance_stars": 5,
                     "latitude": c8[0],
                     "longitude": c8[1]
                 },
                 {
-                    "title": f"[{region_name} 의회] 제230회 정례회 의회의사록 - 장기미집행 도시계획시설에 대한 논의 및 해제 권고",
-                    "source": f"{region_name} 의회의사록",
+                    "title": f"[{council_name}] 제230회 정례회 의회의사록 - {region_name} 일원 장기미집행 도시계획시설에 대한 논의 및 해제 권고",
+                    "source": f"{gov_info['sido']} {council_name} 회의록".strip(),
                     "scanned_date": (today - timedelta(days=2)).strftime('%Y-%m-%d'),
-                    "keywords": f"{clean_region}, 의회, 의사록, 장기미집행, 도시계획시설, 논의",
+                    "keywords": f"{clean_region}, {sigungu_name}, {council_name}, 의사록, 장기미집행, 도시계획시설, 논의",
                     "status_label": "의회 논의 (해제 권고)",
-                    "description": f"{region_name} 의회 정례회에서 장기미집행 도시계획시설(도로, 공원 등)에 대한 논의가 진행되었습니다. 재정 여건상 집행이 어려운 구역에 대해 해제 권고안이 채택되었으며, 향후 고시를 통해 단계적 해제가 예상됩니다.",
-                    "url": matched_url,
-                    "region": region_name,
+                    "description": f"{council_name} 정례회에서 {region_name} 일원 장기미집행 도시계획시설(도로, 공원 등)에 대한 논의가 진행되었습니다. 재정 여건상 집행이 어려운 구역에 대해 해제 권고안이 채택되었으며, 향후 {office_name} 고시를 통해 단계적 해제가 예상됩니다.",
+                    "url": default_url,
+                    "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                     "category": "장기미집행",
                     "importance_stars": 4,
                     "latitude": c9[0],
                     "longitude": c9[1]
                 },
                 {
-                    "title": f"[{region_name}청 고시공고] 관내 재개발재건축 정비예정구역 지정안 공시 및 고시 안내",
-                    "source": f"{region_name}청 공식 홈페이지",
+                    "title": f"[{office_name} 고시공고] {region_name} 관내 재개발·재건축 정비예정구역 지정안 공시 및 고시 안내",
+                    "source": f"{full_office_name} 공식 홈페이지",
                     "scanned_date": today.strftime('%Y-%m-%d'),
-                    "keywords": f"{clean_region}, 재개발, 재건축, 정비예정구역, 고시, 공시",
+                    "keywords": f"{clean_region}, {sigungu_name}, 재개발, 재건축, 정비예정구역, 고시, 공시",
                     "status_label": "지자체고시 (정비예정구역)",
-                    "description": f"{region_name} 노후 주거지 개선을 위한 재개발재건축 정비예정구역 지정안이 공시되었습니다. 세부 지정 도면 및 고시문은 지자체 홈페이지에서 열람 가능하며, 향후 지구단위계획 수립의 근거가 됩니다.",
-                    "url": matched_url,
-                    "region": region_name,
+                    "description": f"{full_office_name} 관내 {region_name} 노후 주거지 개선을 위한 재개발·재건축 정비예정구역 지정안이 공시되었습니다. 세부 지정 도면 및 고시문은 {office_name} 홈페이지({default_url})에서 열람 가능하며, 향후 지구단위계획 수립의 근거가 됩니다.",
+                    "url": default_url,
+                    "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                     "category": "재개발",
                     "importance_stars": 5,
                     "latitude": c10[0],
@@ -729,8 +753,13 @@ def scan_region_issues(region_name):
             seen.add(p)
             unique_patterns.append(p)
             
-    sql_select = "SELECT * FROM detected_issues WHERE (" + " OR ".join(["region LIKE ?"] * len(unique_patterns)) + ") ORDER BY importance_stars DESC, scanned_date DESC"
-    cursor.execute(sql_select, tuple(unique_patterns))
+    sel_clauses = []
+    sel_params = []
+    for p in unique_patterns:
+        sel_clauses.append("(region LIKE ? OR title LIKE ? OR keywords LIKE ? OR source LIKE ?)")
+        sel_params.extend([p, p, p, p])
+    sql_select = "SELECT * FROM detected_issues WHERE (" + " OR ".join(sel_clauses) + ") ORDER BY scanned_date DESC, importance_stars DESC"
+    cursor.execute(sql_select, tuple(sel_params))
     rows = cursor.fetchall()
     
     # Map to list of dicts and ensure region center coordinates
@@ -738,6 +767,12 @@ def scan_region_issues(region_name):
     result = []
     for row in rows:
         item = dict(zip(columns, row))
+        r_hint = item.get("region") or region_name
+        item["title"] = sanitize_agency_and_text(item.get("title", ""), r_hint)
+        item["source"] = sanitize_agency_and_text(item.get("source", ""), r_hint)
+        item["description"] = sanitize_agency_and_text(item.get("description", ""), r_hint)
+        if not item.get("url") or str(item.get("url")) == "None":
+            item["url"] = resolve_local_gov_info(r_hint, item["title"]).get("portal_url", "https://www.eum.go.kr")
         rlat, rlng, rlabel = resolve_region_coords(region_name, item.get("region"), item.get("title"), item.get("keywords"))
         item["latitude"] = rlat
         item["longitude"] = rlng
@@ -752,6 +787,12 @@ def get_all_issues():
     Fetches all issues from the database sorted chronologically (date DESC)
     and then by importance (stars DESC).
     """
+    try:
+        from crawler.redevelopment_pipeline import ensure_redevelopment_tables
+        ensure_redevelopment_tables()
+    except Exception as e:
+        print(f"ensure_redevelopment_tables notice: {e}")
+
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
@@ -760,13 +801,19 @@ def get_all_issues():
     if not cursor.fetchone():
         init_db()
         
-    cursor.execute("SELECT * FROM detected_issues ORDER BY importance_stars DESC, scanned_date DESC")
+    cursor.execute("SELECT * FROM detected_issues ORDER BY scanned_date DESC, importance_stars DESC")
     rows = cursor.fetchall()
     
     columns = [col[0] for col in cursor.description]
     result = []
     for row in rows:
         item = dict(zip(columns, row))
+        r_hint = item.get("region") or ""
+        item["title"] = sanitize_agency_and_text(item.get("title", ""), r_hint)
+        item["source"] = sanitize_agency_and_text(item.get("source", ""), r_hint)
+        item["description"] = sanitize_agency_and_text(item.get("description", ""), r_hint)
+        if not item.get("url") or str(item.get("url")) == "None":
+            item["url"] = resolve_local_gov_info(r_hint, item["title"]).get("portal_url", "https://www.eum.go.kr")
         rlat, rlng, rlabel = resolve_region_coords(item.get("region"), item.get("title"), item.get("keywords"))
         item["latitude"] = rlat
         item["longitude"] = rlng

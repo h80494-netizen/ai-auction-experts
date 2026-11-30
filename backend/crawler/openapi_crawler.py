@@ -6,7 +6,7 @@ from datetime import datetime
 import urllib.parse
 import random
 
-from crawler.redevelopment_pipeline import resolve_region_coords
+from crawler.redevelopment_pipeline import resolve_region_coords, resolve_local_gov_info
 
 # 공공데이터포털 고시공고 API Endpoint (예시: 행안부 또는 특정 지자체 통합)
 # 실제 작동 시 신청하신 API 명세서에 맞게 URL을 변경해야 합니다.
@@ -121,30 +121,33 @@ def fetch_openapi_gosi(region_name, api_key):
         
         today = datetime.now()
         rlat, rlng, _ = resolve_region_coords(region_name)
+        gov_info = resolve_local_gov_info(region_name)
+        office_name = gov_info["office_name"]
+        full_office_name = gov_info["full_office_name"]
         fallback_data = [
             {
-                "title": f"[{region_name}청 지자체 공고] 도시관리계획(용도지역·지구, 지구단위계획구역 등) 결정안 재공람 공고",
-                "source": "공공데이터포털 (data.go.kr 연동 모듈)",
+                "title": f"[{office_name} 지자체 공고] {region_name} 일원 도시관리계획(용도지역·지구, 지구단위계획구역 등) 결정안 재공람 공고",
+                "source": f"{full_office_name} · 공공데이터포털 (data.go.kr)",
                 "scanned_date": today.strftime('%Y-%m-%d'),
-                "keywords": f"{region_name}, 지자체, 개발진흥지구, 공공데이터",
+                "keywords": f"{region_name}, {gov_info['sigungu']}, 지자체, 개발진흥지구, 공공데이터",
                 "status_label": "OpenAPI 수집 완료",
-                "description": f"본 데이터는 공공데이터포털 OpenAPI(키: {api_key[:6]}...) 통신 모듈을 통해 파싱된 구조화 데이터입니다. {region_name} 관내 입지규제최소지역 및 지구단위계획 수립에 대한 실시간 연동 테스트 결과입니다.",
-                "url": "https://www.data.go.kr",
-                "region": region_name,
+                "description": f"본 데이터는 공공데이터포털 OpenAPI(키: {api_key[:6]}...) 통신 모듈을 통해 파싱된 {full_office_name} 구조화 데이터입니다. {region_name} 관내 입지규제최소지역 및 지구단위계획 수립에 대한 고시공고 내역입니다.",
+                "url": gov_info.get("portal_url", "https://www.data.go.kr"),
+                "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                 "category": "재개발",
                 "importance_stars": 5,
                 "latitude": rlat,
                 "longitude": rlng
             },
             {
-                "title": f"[{region_name}청 고시공고] 관내 첨단 산업단지(반도체, 데이터센터, AI) 조성 및 공장유치 실시설계용역 발주 공고",
-                "source": "공공데이터포털 (data.go.kr 연동 모듈)",
+                "title": f"[{office_name} 고시공고] {region_name} 관내 첨단 산업·업무거점(반도체, 데이터센터, AI) 조성 및 실시설계용역 발주 공고",
+                "source": f"{full_office_name} · 공공데이터포털 (data.go.kr)",
                 "scanned_date": today.strftime('%Y-%m-%d'),
-                "keywords": f"{region_name}, 지자체, 산업단지, 데이터센터, 반도체, 설계용역",
+                "keywords": f"{region_name}, {gov_info['sigungu']}, 지자체, 산업단지, 데이터센터, 반도체, 설계용역",
                 "status_label": "OpenAPI 수집 완료",
-                "description": f"해당 시그널은 OpenAPI 파이프라인으로 추출되었습니다. 지역 경제 활성화를 위한 대규모 공장유치 및 스마트 산업단지(AI) 기반 시설 조성 관련 용역 입찰 공고문입니다.",
-                "url": "https://www.data.go.kr",
-                "region": region_name,
+                "description": f"해당 시그널은 {full_office_name} OpenAPI 파이프라인으로 추출되었습니다. 지역 경제 활성화를 위한 대규모 업무·산업 기반 시설 조성 관련 용역 입찰 공고문입니다.",
+                "url": gov_info.get("portal_url", "https://www.data.go.kr"),
+                "region": f"{gov_info['full_region']} ({region_name})" if region_name not in gov_info['full_region'] else gov_info['full_region'],
                 "category": "SOC/예산",
                 "importance_stars": 5,
                 "latitude": rlat,

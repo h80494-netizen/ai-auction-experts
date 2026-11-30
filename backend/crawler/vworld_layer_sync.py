@@ -117,6 +117,20 @@ LAYER_CATALOG: Dict[str, Dict[str, Any]] = {
         "target_desc": "map_data.db (road_widths) + SHP/GPKG",
         "sub_categories": ["광역/간선 (12m 이상)", "중로급 (8~12m)", "건축허가 적격 (6~8m)", "소로/생활도로 (4~6m)", "협소도로/맹지주의 (4m 미만)"],
     },
+    "highway_ic": {
+        "key": "highway_ic",
+        "label": "고속도로·광역도로 IC 나들목 (기존도로 IC / 최근 예정도로 IC · 반경 1km)",
+        "vworld_codes": ["LT_C_UPISUQ151", "QGIS_SHP_5186"],
+        "target_desc": "map_data.db (highway_ic_locations) + 예정IC_위치.shp(EPSG:5186/4326) + GPKG",
+        "sub_categories": ["최근 예정도로 IC (신설·공사·고시·환경영향평가)", "기존도로 IC (운영중 고속도로·도시고속화도로)"],
+    },
+    "aging_grid": {
+        "key": "aging_grid",
+        "label": "노후화 집중 구역 1km 격자 (국토정보플랫폼 B100 + V-World 건물통합 LT_C_SPBD)",
+        "vworld_codes": ["NGII_B100_1KM", "LT_C_SPBD"],
+        "target_desc": "map_data.db (aging_building_grids) + old_buildings_ratio.geojson + SHP/GPKG",
+        "sub_categories": ["30년 이상 노후 건축물 수 1KM 격자 (NGII B100)", "전체 건축물 수 합계 통계 1KM 격자 (NGII B100)", "V-World GIS건물통합정보(LT_C_SPBD) 실시간 집계"],
+    },
 }
 
 LAYER_DEFINITIONS = LAYER_CATALOG
@@ -289,6 +303,26 @@ def _count_existing_layer_records(cursor: sqlite3.Cursor, layer_key: str) -> int
             cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='road_widths'")
             if cursor.fetchone():
                 cursor.execute("SELECT IFNULL(MAX(id), 0) FROM road_widths")
+                return cursor.fetchone()[0]
+        elif layer_key == "highway_ic":
+            try:
+                from highway_ic_manager import ensure_highway_ic_table
+                ensure_highway_ic_table()
+            except Exception:
+                pass
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='highway_ic_locations'")
+            if cursor.fetchone():
+                cursor.execute("SELECT COUNT(*) FROM highway_ic_locations")
+                return cursor.fetchone()[0]
+        elif layer_key == "aging_grid":
+            try:
+                from aging_grid_manager import ensure_aging_grid_table
+                ensure_aging_grid_table()
+            except Exception:
+                pass
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='aging_building_grids'")
+            if cursor.fetchone():
+                cursor.execute("SELECT COUNT(*) FROM aging_building_grids")
                 return cursor.fetchone()[0]
     except Exception:
         pass
@@ -948,7 +982,79 @@ def sync_layer_from_vworld(
             cursor.execute("SELECT COUNT(*) FROM road_widths")
             total_cnt = cursor.fetchone()[0]
 
-        # SHP(.zip) 및 GPKG 파일로 내보내기
+        # =====================================================================
+        # 7. 고속도로·광역도로 IC 나들목 (기존도로 IC / 최근 예정도로 IC)
+        # =====================================================================
+        elif layer_key == "highway_ic":
+            from highway_ic_manager import (
+                ensure_highway_ic_table,
+                wgs84_to_epsg5186,
+                export_highway_ics_as_geojson_features,
+            )
+            ensure_highway_ic_table(force=True)
+            cursor.execute("SELECT ic_name, road_name FROM highway_ic_locations")
+            seen_ics = {(str(r[0]).strip(), str(r[1]).strip()) for r in cursor.fetchall()}
+
+            now_ic_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+            for _, bbox in bboxes.items():
+                feats = fetch_vworld_features_by_bbox("LT_C_UPISUQ151", bbox, max_pages=1)
+                for ft in feats:
+                    props = ft.get("properties") or {}
+                    geom = ft.get("geometry")
+                    dgm_nm = str(props.get("dgm_nm") or props.get("lcl_nam") or props.get("atr_nam") or "").strip()
+                    if not any(k in dgm_nm for k in ["나들목", "IC", "분기점", "JCT", "교차로", "인터체인지"]):
+                        continue
+                    bounds = _compute_geom_bbox(geom)
+                    if not bounds:
+                        continue
+                    c_lat = round((bounds[0] + bounds[1]) / 2.0, 6)
+                    c_lng = round((bounds[2] + bounds[3]) / 2.0, 6)
+                    exc_nam = str(props.get("exc_nam") or props.get("excut_se") or "고시").strip()
+                    sido_sigg = f"{props.get('sido_name', '')} {props.get('sigg_name', '')}".strip()
+                    ic_type = "예정" if any(k in exc_nam or k in dgm_nm for k in ["미집행", "예정", "신설", "공사", "고시"]) else "기존"
+                    road_nm = str(props.get("road_no") or "도시계획·광역도로").strip()
+                    key = (dgm_nm, road_nm)
+                    if key in seen_ics:
+                        continue
+                    x5186, y5186 = wgs84_to_epsg5186(c_lat, c_lng)
+                    cursor.execute("""
+                        INSERT INTO highway_ic_locations (
+                            ic_name, tentative_name, road_name, ic_type, stage_detail,
+                            dong_name, sta_info, completion_year, lat, lng, x_5186, y_5186,
+                            ramp_geojson, notes, source, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VWORLD_API', ?)
+                    """, (
+                        dgm_nm, dgm_nm, road_nm, ic_type, exc_nam or "고시",
+                        sido_sigg, str(props.get("ntfc_sn") or ""),
+                        "예정(고시)" if ic_type == "예정" else "운영중",
+                        c_lat, c_lng, x5186, y5186,
+                        json.dumps(geom, ensure_ascii=False),
+                        f"V-World 도시계획시설({dgm_nm}) 자동수집",
+                        now_ic_str,
+                    ))
+                    seen_ics.add(key)
+                    updated_count += 1
+
+            conn.commit()
+            collected_features = export_highway_ics_as_geojson_features()
+            cursor.execute("SELECT COUNT(*) FROM highway_ic_locations")
+            total_cnt = cursor.fetchone()[0]
+
+        # =====================================================================
+        # 8. 노후화 집중 구역 1km 격자 (국토정보플랫폼 B100 + V-World LT_C_SPBD)
+        # =====================================================================
+        elif layer_key == "aging_grid":
+            # 외부 함수가 자체 DB 커넥션을 사용하므로 현재 트랜잭션을 먼저 커밋하여 DB 잠금 충돌 방지
+            conn.commit()
+            from aging_grid_manager import sync_aging_grids_from_ngii_files_or_vworld
+            updated_count, total_cnt, collected_features = sync_aging_grids_from_ngii_files_or_vworld(
+                scope=scope,
+                bbox_override=bbox_override,
+                scan_local_zips=False,
+            )
+
+        # SHP(.zip) 및 GPKG 파일로 내보내기 (디스크 I/O 전에 DB 쓰기 락 해제)
+        conn.commit()
         shp_zip_path, gpkg_path = ("", "")
         if export_shp:
             shp_zip_path, gpkg_path = export_features_to_shp_and_gpkg(layer_key, collected_features)
@@ -1030,6 +1136,21 @@ def process_uploaded_gis_file(
                 features = data.get("features", [])
             elif data.get("type") == "Feature":
                 features = [data]
+            elif isinstance(data, list):
+                features = [{"type": "Feature", "properties": r, "geometry": None} for r in data if isinstance(r, dict)]
+        elif ext == ".csv":
+            text_data = ""
+            for enc in ("utf-8-sig", "cp949", "euc-kr", "utf-8"):
+                try:
+                    text_data = file_bytes.decode(enc)
+                    break
+                except Exception:
+                    continue
+            if text_data:
+                import csv as _csv
+                reader = _csv.DictReader(io.StringIO(text_data))
+                for row in reader:
+                    features.append({"type": "Feature", "properties": dict(row), "geometry": None})
         else:
             # .zip (SHP 번들) 또는 .gpkg 또는 .shp 처리
             target_vector_path = saved_path
@@ -1217,6 +1338,36 @@ def process_uploaded_gis_file(
             cursor.execute("SELECT COUNT(*) FROM road_widths")
             total_cnt = cursor.fetchone()[0]
 
+        elif layer_key == "highway_ic":
+            from highway_ic_manager import (
+                parse_and_import_highway_ic_features,
+                export_highway_ics_as_geojson_features,
+            )
+            inserted, total_cnt = parse_and_import_highway_ic_features(
+                features_or_rows=features,
+                default_sub_type=sub_type,
+                replace_existing=replace_existing,
+                source_label="USER_SHP_UPLOAD",
+            )
+            features = export_highway_ics_as_geojson_features()
+
+        elif layer_key == "aging_grid":
+            from aging_grid_manager import import_uploaded_aging_grid_file, query_aging_grids
+            inserted, total_cnt = import_uploaded_aging_grid_file(
+                filename=filename,
+                file_bytes=file_bytes,
+                sub_type=sub_type,
+                replace_existing=replace_existing,
+            )
+            features = query_aging_grids(
+                min_total_buildings=500,
+                min_old_30yr_buildings=0,
+                min_aging_ratio_pct=60.0,
+                high_old_override_count=1000,
+                use_high_old_override=True,
+                limit=5000,
+            )["features"]
+
         shp_zip_path, gpkg_path = export_features_to_shp_and_gpkg(layer_key, features)
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
         cursor.execute("""
@@ -1258,7 +1409,7 @@ def process_uploaded_gis_file(
 
 
 def get_all_layers_sync_status() -> Dict[str, Any]:
-    """6대 공간레이어의 현재 적재 건수, 최종 업데이트 시각, SHP/GPKG 다운로드 경로를 반환합니다."""
+    """8대 공간레이어의 현재 적재 건수, 최종 업데이트 시각, SHP/GPKG 다운로드 경로를 반환합니다."""
     ensure_layer_sync_tables()
     conn = _connect_db()
     conn.row_factory = sqlite3.Row
@@ -1266,12 +1417,13 @@ def get_all_layers_sync_status() -> Dict[str, Any]:
 
     cursor.execute("SELECT * FROM layer_sync_status ORDER BY rowid ASC")
     rows = [dict(r) for r in cursor.fetchall()]
+    updates_to_commit = []
     for r in rows:
         k = r["layer_key"]
         live_cnt = _count_existing_layer_records(cursor, k)
         if live_cnt > 0 and r["feature_count"] != live_cnt:
             r["feature_count"] = live_cnt
-            cursor.execute("UPDATE layer_sync_status SET feature_count = ? WHERE layer_key = ?", (live_cnt, k))
+            updates_to_commit.append((live_cnt, k))
         r["label"] = r.get("layer_label") or LAYER_CATALOG.get(k, {}).get("label", k)
         r["active_count"] = r.get("feature_count", 0)
         r["sub_categories"] = LAYER_CATALOG.get(k, {}).get("sub_categories", [])
@@ -1285,7 +1437,12 @@ def get_all_layers_sync_status() -> Dict[str, Any]:
         r["has_shp_zip"] = bool(r.get("shp_zip_path") and os.path.exists(r["shp_zip_path"]))
         r["has_gpkg"] = bool(r.get("gpkg_path") and os.path.exists(r["gpkg_path"]))
 
-    conn.commit()
+    if updates_to_commit:
+        try:
+            cursor.executemany("UPDATE layer_sync_status SET feature_count = ? WHERE layer_key = ?", updates_to_commit)
+            conn.commit()
+        except Exception:
+            pass
     conn.close()
     _TABLES_ENSURED = True
     return {"status": "success", "layers": rows}

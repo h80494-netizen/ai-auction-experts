@@ -16,6 +16,8 @@
     <!-- Leaflet Map CSS & JS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- html2pdf.js for Direct PDF File Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     
     <style>
         :root {
@@ -1764,85 +1766,7 @@
             }
         </style>
 
-        <section class="redev-dashboard" id="redevDashboardSection">
-            <div class="redev-header">
-                <div>
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-                        <span style="background:rgba(0,238,255,0.14); border:1px solid rgba(0,238,255,0.4); color:var(--neon-blue); font-size:0.75rem; font-weight:800; padding:3px 10px; border-radius:999px;">
-                            <i class="fa-solid fa-bolt"></i> 언론 보도 1~4주 전 사전 인허가 시그널
-                        </span>
-                        <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.4); color:#34d399; font-size:0.75rem; font-weight:700; padding:3px 10px; border-radius:999px;">
-                            <i class="fa-solid fa-clock"></i> 매일 08:00 / 16:00 지자체 새올 고시·공고 & OpenAPI 자동 수집
-                        </span>
-                    </div>
-                    <h2 style="font-size:1.35rem; font-weight:800; color:#fff; letter-spacing:-0.4px;">
-                        서울(목동·압구정·주요) · 경기(1기 신도시·과천·광명) · 인천 핵심 정비사업 단계 트래커
-                    </h2>
-                    <p style="font-size:0.84rem; color:var(--text-muted); margin-top:4px;">
-                        권역별 8단계 진행 현황, 지자체 고시·공고 원문 AI 4줄 요약, 경·공매 자동 매칭 및 투기과열지구(10년 소유·5년 거주 예외·현금청산) 리스크를 즉시 확인하세요.
-                    </p>
-                </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" onclick="openSelectedZoneRegionMap()" style="background:linear-gradient(135deg, #00eeff, #6366f1); border:none; color:#0f172a; font-weight:800; font-size:0.82rem; padding:9px 15px; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
-                        <i class="fa-solid fa-map-location-dot"></i> 선택 지역 지도 바로보기
-                    </button>
-                    <button type="button" onclick="triggerLiveRedevelopmentScan()" id="btnRedevLiveScan" style="background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.5); color:#34d399; font-weight:700; font-size:0.82rem; padding:9px 15px; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
-                        <i class="fa-solid fa-rotate"></i> 지자체 고시·공고 즉시 스캔
-                    </button>
-                </div>
-            </div>
-
-            <!-- 광역 권역 필터 (서울 / 경기 / 인천) -->
-            <div class="redev-scope-tabs" id="redevScopeTabs">
-                <button type="button" class="redev-scope-btn active" data-scope="all" onclick="selectRedevScope('all')">수도권 전체 (서울·경기·인천)</button>
-                <button type="button" class="redev-scope-btn" data-scope="서울" onclick="selectRedevScope('서울')">서울특별시 (목동·압구정·여의도·성수·한남·노원)</button>
-                <button type="button" class="redev-scope-btn" data-scope="경기" onclick="selectRedevScope('경기')">경기도 (분당·평촌·산본·일산·중동·과천·광명)</button>
-                <button type="button" class="redev-scope-btn" data-scope="인천" onclick="selectRedevScope('인천')">인천광역시 (연수·구월·계산·부평·미추홀)</button>
-            </div>
-
-            <!-- 세부 핵심 권역 탭 -->
-            <div class="redev-zone-tabs" id="redevZoneTabs">
-                <button type="button" class="redev-zone-btn active" data-zone="all" onclick="selectRedevZone('all')"><i class="fa-solid fa-layer-group"></i> 전체 권역</button>
-                <button type="button" class="redev-zone-btn" data-zone="목동" onclick="selectRedevZone('목동')">목동 (1~14단지)</button>
-                <button type="button" class="redev-zone-btn" data-zone="압구정" onclick="selectRedevZone('압구정')">압구정 (1~6구역)</button>
-                <button type="button" class="redev-zone-btn" data-zone="서울주요" onclick="selectRedevZone('서울주요')">서울주요 (여의도·성수·한남·상계·잠실)</button>
-                <button type="button" class="redev-zone-btn" data-zone="분당" onclick="selectRedevZone('분당')">분당 (선도4+2차5)</button>
-                <button type="button" class="redev-zone-btn" data-zone="평촌" onclick="selectRedevZone('평촌')">평촌 (선도3+후속6)</button>
-                <button type="button" class="redev-zone-btn" data-zone="산본" onclick="selectRedevZone('산본')">산본 (9-2·11구역)</button>
-                <button type="button" class="redev-zone-btn" data-zone="일산" onclick="selectRedevZone('일산')">일산 (선도4+후속1)</button>
-                <button type="button" class="redev-zone-btn" data-zone="중동·경기" onclick="selectRedevZone('중동·경기')">중동·경기 (부천·과천·광명·수원)</button>
-                <button type="button" class="redev-zone-btn" data-zone="인천" onclick="selectRedevZone('인천')">인천 (연수·구월·계산·부평·미추홀)</button>
-            </div>
-
-            <!-- 요약 카운터 바 -->
-            <div id="redevSummaryBar" style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:16px; padding:10px 14px; background:rgba(7,9,19,0.65); border-radius:10px; border:1px solid rgba(99,102,241,0.2); font-size:0.82rem; color:#cbd5e1;">
-                <span>📌 추적 정비구역: <strong id="redevCountProjects" style="color:#00eeff;">0</strong>개 구역</span>
-                <span>🔥 최근 14일 NEW 사전공고: <strong id="redevCountNew" style="color:#f97316;">0</strong>건</span>
-                <span>📜 지자체 고시·공고 원문 요약: <strong id="redevCountNotices" style="color:#34d399;">0</strong>건</span>
-                <span>⚖️ 구역 내 매칭 경·공매 물건: <strong id="redevCountAuctions" style="color:#fbbf24;">0</strong>건</span>
-            </div>
-
-            <!-- 8단계 파이프라인 카드 그리드 -->
-            <div class="redev-grid" id="redevProjectsGrid">
-                <div style="grid-column: 1 / -1; text-align:center; padding:24px; color:var(--text-muted);">
-                    <i class="fa-solid fa-circle-notch fa-spin"></i> 서울·경기·인천 핵심 정비사업 단계 트래커 로딩 중...
-                </div>
-            </div>
-
-            <!-- 사전 시그널 타임라인 (고시·공고 원문 + Gemini AI 4줄 요약) -->
-            <div style="margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 18px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                    <h3 style="font-size:1.08rem; font-weight:800; color:#fff; display:flex; align-items:center; gap:8px;">
-                        <i class="fa-solid fa-file-shield" style="color:#34d399;"></i>
-                        사전 시그널 타임라인 (지자체 새올 고시·공고 원문 + Gemini AI 4줄 요약 카드)
-                    </h3>
-                    <span style="font-size:0.78rem; color:var(--text-muted);">언론 기사화 1~4주 전 행정기관 고시번호·원문 직접 연결</span>
-                </div>
-                <div class="redev-notice-list" id="redevNoticesGrid"></div>
-            </div>
-        </section>
-
-        <!-- Stat Counter Widgets (Clicking counts limits displayed list size!) -->
+        <!-- 1. 최상단: Stat Counter Widgets (Clicking counts limits displayed list size!) -->
         <section class="stat-grid">
             <div class="stat-card" id="statCardTotal" onclick="handleStatCardClick('all')">
                 <div class="stat-info">
@@ -1874,24 +1798,24 @@
         </section>
 
         <!-- Metric Explanation Toast -->
-        <div style="background: rgba(30, 41, 59, 0.45); border: 1px dashed rgba(99, 102, 241, 0.3); border-radius: 12px; padding: 12px 18px; margin-bottom: 25px; font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 10px; backdrop-filter: blur(12px);">
+        <div style="background: rgba(30, 41, 59, 0.45); border: 1px dashed rgba(99, 102, 241, 0.3); border-radius: 12px; padding: 12px 18px; margin-bottom: 18px; font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 10px; backdrop-filter: blur(12px);">
             <i class="fa-solid fa-circle-question" style="color: var(--neon-blue); font-size: 1.1rem; flex-shrink: 0;"></i>
             <span style="line-height: 1.5;"><strong>수치 안내:</strong> 메인 계측기 숫자는 필터 조건에 부합하는 <strong>누적 감지된 총 공고 건수</strong>입니다. 초록색 <span style="color: #10b981; font-weight: 700;">(전일대비 +X건)</span> 표시는 어제 스캔 시점 대비 <strong>실시간 새로 포착된 신규 감지 건수</strong>를 의미합니다.</span>
         </div>
 
-        <!-- Main Controller Pane (Unified Search & Category Tabs) -->
-        <section class="controls-container">
+        <!-- 2. 최상단 메인 검색 & 카테고리 필터 컨트롤러 -->
+        <section class="controls-container" style="margin-bottom: 18px;">
             <!-- Search inputs row -->
             <div class="search-row">
                 <!-- Si/Gun/Gu search box (Nationwide Expansion) -->
                 <div class="region-input-wrapper">
                     <i class="fa-solid fa-location-dot region-icon"></i>
-                    <input type="text" id="regionInput" class="region-input" placeholder="지역 검색 (예: 목동, 압구정, 분당구, 평촌, 산본, 일산, 연수구)" autocomplete="off">
+                    <input type="text" id="regionInput" class="region-input" placeholder="지역·단지 검색 (예: 노량진, 불광미성, 목동6단지, 압구정, 분당)" autocomplete="off">
                 </div>
                 <!-- Unified keyword search box -->
                 <div class="search-wrapper">
                     <i class="fa-solid fa-magnifying-glass search-icon"></i>
-                    <input type="text" id="searchInput" class="search-input" placeholder="사업명, 고시 예산, 키워드로 본문 검색..." autocomplete="off">
+                    <input type="text" id="searchInput" class="search-input" placeholder="사업명, 고시 예산, 키워드로 본문 검색 (예: 정비구역, 주민공람)..." autocomplete="off">
                 </div>
                 <button type="button" class="scan-btn" onclick="triggerRadarScan()">
                     <i class="fa-solid fa-satellite-dish"></i> 실시간 스캔 시작
@@ -1899,11 +1823,20 @@
                 <button type="button" class="scan-btn" onclick="openRegionInputMap()" style="background: rgba(0, 238, 255, 0.16); border: 1px solid rgba(0, 238, 255, 0.45); color: var(--neon-blue);">
                     <i class="fa-solid fa-map-location-dot"></i> 지정 지역 지도 보기
                 </button>
+                <button type="button" class="scan-btn" onclick="openRegionDevReportModal(false)" style="background: linear-gradient(135deg, #ef4444, #d97706); border: 1px solid rgba(252, 165, 165, 0.5); color: #fff; box-shadow: 0 4px 16px rgba(239, 68, 68, 0.35);">
+                    <i class="fa-solid fa-file-pdf"></i> 개발계획 PDF 생성
+                </button>
+                <button type="button" class="scan-btn" onclick="openRegionDevReportModal(true)" style="background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(16, 185, 129, 0.55); color: #34d399;">
+                    <i class="fa-solid fa-print"></i> 인쇄 / 종합리포트
+                </button>
             </div>
 
             <!-- Popular Si/Gun/Gu hashtags selector -->
             <div class="hashtag-row" style="flex-wrap: wrap;">
                 <span class="hashtag-label"><i class="fa-solid fa-compass"></i> 핵심 지역 빠른 선택:</span>
+                <button type="button" class="hashtag-btn" onclick="quickSelectRegion('노량진')" style="border-color: rgba(239,68,68,0.7); color: #fca5a5; font-weight: 700;">#동작구 노량진 (종합개발계획·PDF)</button>
+                <button type="button" class="hashtag-btn" onclick="quickSelectRegion('불광미성')" style="border-color: rgba(249,115,22,0.6); color: #fdba74;">#은평 불광미성 (11.19 서울시고시)</button>
+                <button type="button" class="hashtag-btn" onclick="quickSelectRegion('목동6단지')" style="border-color: rgba(52,211,153,0.6); color: #6ee7b7;">#양천구 목동6단지 (주민공람)</button>
                 <button type="button" class="hashtag-btn" onclick="quickSelectRegion('서울특별시 양천구 목동')">#양천구 목동</button>
                 <button type="button" class="hashtag-btn" onclick="quickSelectRegion('서울특별시 강남구 압구정동')">#강남구 압구정</button>
                 <button type="button" class="hashtag-btn" onclick="quickSelectRegion('서울특별시 영등포구 여의도동')">#영등포 여의도</button>
@@ -1918,7 +1851,7 @@
 
             <!-- Filter tabs and visible counts limit controller -->
             <div class="filter-row">
-                <!-- Categories Pill Tabs (Switching categories filters NATIONWIDE by default!) -->
+                <!-- Categories Pill Tabs -->
                 <div class="tabs-row" id="tabsContainer">
                     <button class="tab-btn" data-category="all" onclick="selectTabCategory('all')">
                         <i class="fa-solid fa-layer-group"></i> 전체보기
@@ -1946,7 +1879,7 @@
                     </button>
                 </div>
 
-                <!-- Priority ratings / Star toggles (5-Star nationwide by default!) -->
+                <!-- Priority ratings / Star toggles -->
                 <div class="priority-filter-container">
                     <button type="button" class="star-filter-btn active-star-filter" id="starFilterToggle" onclick="toggleStarFilter()">
                         <i class="fa-solid fa-star" style="color: var(--star-gold);"></i> ★5개 핵심고시 전용
@@ -1965,6 +1898,143 @@
                 </div>
             </div>
         </section>
+
+        <!-- 3. 재개발·재건축 정비사업 정보 열기/닫기 버튼 & 하위 콤보박스 패널 -->
+        <div style="margin-bottom: 20px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:linear-gradient(135deg, rgba(18,24,48,0.95), rgba(30,27,75,0.92)); border:1px solid rgba(0,238,255,0.4); border-radius:14px; padding:14px 18px; box-shadow:0 8px 24px rgba(0,0,0,0.4);">
+                <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                    <button
+                        type="button"
+                        id="btnToggleRedevPanel"
+                        onclick="toggleRedevDashboardPanel()"
+                        style="background:linear-gradient(135deg, #6366f1, #8b5cf6); border:1px solid rgba(199,210,254,0.5); color:#fff; font-weight:800; font-size:0.92rem; padding:10px 18px; border-radius:11px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; box-shadow:0 4px 15px rgba(99,102,241,0.4); transition:all 0.2s;"
+                    >
+                        <i class="fa-solid fa-building-circle-check"></i>
+                        <span>재개발·재건축 핵심 정비사업 정보 보기</span>
+                        <i class="fa-solid fa-chevron-down" id="redevToggleChevron"></i>
+                    </button>
+                    <span style="font-size:0.82rem; color:#cbd5e1;">
+                        서울(불광미성·목동6단지·압구정·여의도·성수) · 경기(1기 신도시) · 인천 정비사업 단계 & 지자체 고시·공고 콤보박스 조회
+                    </span>
+                </div>
+
+                <!-- 버튼 우측/하단 즉시 선택 콤보박스 바 -->
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <select
+                        id="redevZoneCombo"
+                        onchange="onRedevComboChange(this.value)"
+                        style="background:#0f172a; color:#00eeff; border:1px solid rgba(0,238,255,0.45); border-radius:10px; padding:9px 14px; font-size:0.84rem; font-weight:700; cursor:pointer; outline:none; min-width:270px;"
+                    >
+                        <option value="">▼ 재개발·재건축 권역/고시 선택 (콤보박스)</option>
+                        <option value="all">📋 수도권 전체 정비사업 & 지자체 고시·공고 보기</option>
+                        <option value="불광미성">🔥 [11.19 서울시고시] 은평구 불광미성아파트 정비구역 지정·정비계획 결정</option>
+                        <option value="목동6단지">🔥 [양천구청 공고] 목동 6단지 재건축 주민공람 & 목동 1~14단지</option>
+                        <option value="목동">🏙️ 서울 양천구 목동 신시가지 (1~14단지 전체)</option>
+                        <option value="압구정">🏙️ 서울 강남구 압구정 아파트지구 (1~6구역)</option>
+                        <option value="서울주요">🏙️ 서울 주요 권역 (불광미성·여의도·성수·한남·노원 상계·잠실)</option>
+                        <option value="분당">🏙️ 경기 성남 분당 1기 신도시 (선도 4곳 + 2차 5곳)</option>
+                        <option value="평촌">🏙️ 경기 안양 평촌 1기 신도시 (선도 3곳 + 후속 6구역)</option>
+                        <option value="산본">🏙️ 경기 군포 산본 1기 신도시 (9-2구역·11구역)</option>
+                        <option value="일산">🏙️ 경기 고양 일산 1기 신도시 (선도 4곳 + 후속 1구역)</option>
+                        <option value="중동·경기">🏙️ 경기 부천 중동 · 과천주공 · 광명 철산/하안</option>
+                        <option value="인천">🏙️ 인천 노후계획도시(연수·구월·계산) & 부평·미추홀</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 접이식 재개발·재건축 상세 대시보드 (버튼 또는 콤보박스 선택 시 아래에 펼쳐짐) -->
+            <section class="redev-dashboard" id="redevDashboardSection" style="display:none; margin-top:12px; margin-bottom:0;">
+                <div class="redev-header">
+                    <div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                            <span style="background:rgba(0,238,255,0.14); border:1px solid rgba(0,238,255,0.4); color:var(--neon-blue); font-size:0.75rem; font-weight:800; padding:3px 10px; border-radius:999px;">
+                                <i class="fa-solid fa-bolt"></i> 언론 보도 1~4주 전 사전 인허가 시그널
+                            </span>
+                            <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.4); color:#34d399; font-size:0.75rem; font-weight:700; padding:3px 10px; border-radius:999px;">
+                                <i class="fa-solid fa-clock"></i> 매일 08:00 / 16:00 지자체 새올 고시·공고 & OpenAPI 자동 수집
+                            </span>
+                        </div>
+                        <h2 style="font-size:1.25rem; font-weight:800; color:#fff; letter-spacing:-0.4px;">
+                            서울(불광미성·목동·압구정·주요) · 경기(1기 신도시·과천·광명) · 인천 핵심 정비사업 단계 트래커
+                        </h2>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" onclick="openSelectedZoneRegionMap()" style="background:linear-gradient(135deg, #00eeff, #6366f1); border:none; color:#0f172a; font-weight:800; font-size:0.82rem; padding:9px 15px; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                            <i class="fa-solid fa-map-location-dot"></i> 선택 지역 지도 바로보기
+                        </button>
+                        <button type="button" onclick="triggerLiveRedevelopmentScan()" id="btnRedevLiveScan" style="background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.5); color:#34d399; font-weight:700; font-size:0.82rem; padding:9px 15px; border-radius:10px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                            <i class="fa-solid fa-rotate"></i> 지자체 고시·공고 즉시 스캔
+                        </button>
+                        <button type="button" onclick="toggleRedevDashboardPanel(false)" style="background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.4); color:#fca5a5; font-weight:700; font-size:0.82rem; padding:9px 14px; border-radius:10px; cursor:pointer;">
+                            ✕ 접기
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 패널 내부 콤보박스 필터 바 (광역 선택 + 세부 권역 선택 + 표시 모드 선택) -->
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:14px; background:rgba(7,9,19,0.75); padding:12px; border-radius:11px; border:1px solid rgba(99,102,241,0.28);">
+                    <div>
+                        <label style="display:block; font-size:0.74rem; color:#94a3b8; font-weight:700; margin-bottom:4px;">① 광역 시·도 선택</label>
+                        <select id="redevScopeSelect" onchange="selectRedevScope(this.value)" style="width:100%; background:#1e293b; color:#fff; border:1px solid rgba(148,163,184,0.35); border-radius:8px; padding:8px 10px; font-size:0.82rem; font-weight:700; outline:none;">
+                            <option value="all">수도권 전체 (서울·경기·인천)</option>
+                            <option value="서울">서울특별시 (불광미성·목동·압구정·여의도·성수·한남·노원)</option>
+                            <option value="경기">경기도 (분당·평촌·산본·일산·중동·과천·광명)</option>
+                            <option value="인천">인천광역시 (연수·구월·계산·부평·미추홀)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.74rem; color:#94a3b8; font-weight:700; margin-bottom:4px;">② 핵심 정비권역 선택</label>
+                        <select id="redevZoneSelectInner" onchange="selectRedevZone(this.value)" style="width:100%; background:#1e293b; color:#00eeff; border:1px solid rgba(0,238,255,0.4); border-radius:8px; padding:8px 10px; font-size:0.82rem; font-weight:700; outline:none;">
+                            <option value="all">전체 권역 (수도권 핵심 정비구역 전체)</option>
+                            <option value="목동">양천구 목동 (1~14단지 · 6단지 주민공람)</option>
+                            <option value="압구정">강남구 압구정 (1~6구역)</option>
+                            <option value="서울주요">서울주요 (은평 불광미성 · 여의도 · 성수 · 한남 · 상계 · 잠실)</option>
+                            <option value="분당">성남 분당 (선도 4곳 + 2차 후속 5곳)</option>
+                            <option value="평촌">안양 평촌 (선도 3곳 + 후속 6구역)</option>
+                            <option value="산본">군포 산본 (9-2구역 · 11구역)</option>
+                            <option value="일산">고양 일산 (선도 4곳 + 후속 1구역)</option>
+                            <option value="중동·경기">부천 중동 · 과천주공 · 광명 철산/하안</option>
+                            <option value="인천">인천 (연수·구월·계산·부평·미추홀)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.74rem; color:#94a3b8; font-weight:700; margin-bottom:4px;">③ 표시 항목 필터</label>
+                        <select id="redevSectionModeSelect" onchange="onRedevSectionModeChange(this.value)" style="width:100%; background:#1e293b; color:#34d399; border:1px solid rgba(16,185,129,0.4); border-radius:8px; padding:8px 10px; font-size:0.82rem; font-weight:700; outline:none;">
+                            <option value="both">전체 보기 (8단계 정비사업 + 지자체 고시·공고 4줄 요약)</option>
+                            <option value="notices">📜 지자체 고시·공고 원문 & AI 4줄 요약만 보기</option>
+                            <option value="projects">🏙️ 8단계 정비사업 진행 카드 & 경매 매칭만 보기</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 요약 카운터 바 -->
+                <div id="redevSummaryBar" style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:16px; padding:10px 14px; background:rgba(7,9,19,0.65); border-radius:10px; border:1px solid rgba(99,102,241,0.2); font-size:0.82rem; color:#cbd5e1;">
+                    <span>📌 추적 정비구역: <strong id="redevCountProjects" style="color:#00eeff;">0</strong>개 구역</span>
+                    <span>🔥 최근 14일 NEW 사전공고: <strong id="redevCountNew" style="color:#f97316;">0</strong>건</span>
+                    <span>📜 지자체 고시·공고 원문 요약: <strong id="redevCountNotices" style="color:#34d399;">0</strong>건</span>
+                    <span>⚖️ 구역 내 매칭 경·공매 물건: <strong id="redevCountAuctions" style="color:#fbbf24;">0</strong>건</span>
+                </div>
+
+                <!-- 8단계 파이프라인 카드 그리드 -->
+                <div class="redev-grid" id="redevProjectsGrid">
+                    <div style="grid-column: 1 / -1; text-align:center; padding:24px; color:var(--text-muted);">
+                        <i class="fa-solid fa-circle-notch fa-spin"></i> 서울·경기·인천 핵심 정비사업 단계 트래커 로딩 중...
+                    </div>
+                </div>
+
+                <!-- 사전 시그널 타임라인 (고시·공고 원문 + Gemini AI 4줄 요약) -->
+                <div id="redevNoticesContainer" style="margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h3 style="font-size:1.08rem; font-weight:800; color:#fff; display:flex; align-items:center; gap:8px;">
+                            <i class="fa-solid fa-file-shield" style="color:#34d399;"></i>
+                            사전 시그널 타임라인 (지자체 새올 고시·공고 원문 + Gemini AI 4줄 요약 카드)
+                        </h3>
+                        <span style="font-size:0.78rem; color:var(--text-muted);">언론 기사화 1~4주 전 행정기관 고시번호·원문 직접 연결</span>
+                    </div>
+                    <div class="redev-notice-list" id="redevNoticesGrid"></div>
+                </div>
+            </section>
+        </div>
 
         <!-- Dynamic Issue List Container -->
         <section class="issues-grid" id="issuesList">
@@ -2016,7 +2086,10 @@
                 renderFilteredIssues();
             });
 
-            // Set up region enter-key trigger
+            // Set up region input live filtering + enter-key trigger
+            document.getElementById('regionInput').addEventListener('input', () => {
+                renderFilteredIssues();
+            });
             document.getElementById('regionInput').addEventListener('keypress', (e) => {
                 if (e.key === 'Enter') {
                     triggerRadarScan();
@@ -2080,12 +2153,11 @@
             triggerRadarScan();
         }
 
-        // Handle category tab change (filters NATIONWIDE by default, clearing previous specific region locks)
+        // Handle category tab change (keeps current regionInput text if user typed a region like '불광')
         function selectTabCategory(cat) {
-            // Reset region selector back to empty/all to query nationwide as requested!
-            if (activeRegionQuery !== '') {
+            if (cat === 'all' && activeRegionQuery !== '') {
                 document.getElementById('regionInput').value = '';
-                fetchIssues(''); // Reload global list first
+                fetchIssues('');
             }
 
             // Reset portal source filters
@@ -2406,13 +2478,23 @@
                 }
             }
 
-            // 4. Filter by unified search keywords
+            // 4. Filter by regionInput (live text matching) and searchInput keywords
+            const regionTextQuery = (document.getElementById('regionInput')?.value || '').trim().toLowerCase();
+            if (regionTextQuery !== '') {
+                const regTokens = regionTextQuery.split(/\s+/).filter(Boolean);
+                filtered = filtered.filter(i => {
+                    const hay = `${i.region || ''} ${i.title || ''} ${i.description || ''} ${i.keywords || ''} ${i.source || ''}`.toLowerCase();
+                    return regTokens.some(tok => hay.includes(tok));
+                });
+            }
+
             if (keywordQuery !== '') {
                 filtered = filtered.filter(i => 
                     i.title.toLowerCase().includes(keywordQuery.toLowerCase()) || 
                     i.description.toLowerCase().includes(keywordQuery.toLowerCase()) ||
                     i.keywords.toLowerCase().includes(keywordQuery.toLowerCase()) ||
-                    i.source.toLowerCase().includes(keywordQuery.toLowerCase())
+                    i.source.toLowerCase().includes(keywordQuery.toLowerCase()) ||
+                    (i.region && i.region.toLowerCase().includes(keywordQuery.toLowerCase()))
                 );
             }
             
@@ -2424,7 +2506,8 @@
             }
             
             currentlyDisplayedIssuesList = limitedIssues;
-            renderIssuesList(limitedIssues, keywordQuery);
+            updateStatCounters(filtered);
+            renderIssuesList(limitedIssues, keywordQuery || regionTextQuery);
         }
 
         // Render cards inside container
@@ -2668,6 +2751,28 @@
                 return { name: '국토교통부 브이월드 (Vworld)', domain: 'www.vworld.kr', url: 'https://www.vworld.kr' };
             } else if (src.includes('산업단지') || src.includes('kicox')) {
                 return { name: '한국산업단지공단 (KICOX)', domain: 'www.kicox.or.kr', url: 'https://www.kicox.or.kr' };
+            } else if (src.includes('정보몽땅') || src.includes('cleanup')) {
+                return { name: '서울시 정비사업 정보몽땅', domain: 'cleanup.seoul.go.kr', url: 'https://cleanup.seoul.go.kr' };
+            } else if (src.includes('서울특별시') || src.includes('서울시')) {
+                return { name: '서울특별시 고시·공고 (서울시보)', domain: 'www.seoul.go.kr', url: 'https://www.seoul.go.kr/news/news_notice.do' };
+            } else if (src.includes('양천구')) {
+                return { name: '서울 양천구청 고시·공고', domain: 'www.yangcheon.go.kr', url: 'https://www.yangcheon.go.kr/site/yangcheon/ex/bbs/List.do?cbIdx=254' };
+            } else if (src.includes('은평구')) {
+                return { name: '서울 은평구청 고시·공고', domain: 'www.ep.go.kr', url: 'https://www.ep.go.kr' };
+            } else if (src.includes('강남구')) {
+                return { name: '서울 강남구청 고시·공고', domain: 'www.gangnam.go.kr', url: 'https://www.gangnam.go.kr/board/B_000045/list.do' };
+            } else if (src.includes('성남시')) {
+                return { name: '성남시청 고시·공고', domain: 'www.seongnam.go.kr', url: 'https://www.seongnam.go.kr/city/1000060/30005/bbsList.do' };
+            } else if (src.includes('안양시')) {
+                return { name: '안양시청 고시·공고', domain: 'www.anyang.go.kr', url: 'https://www.anyang.go.kr/main/selectBbsNttList.do?bbsNo=55&key=236' };
+            } else if (src.includes('군포시')) {
+                return { name: '군포시청 고시·공고', domain: 'www.gunpo.go.kr', url: 'https://www.gunpo.go.kr/www/selectGosiList.do?key=3907' };
+            } else if (src.includes('고양시')) {
+                return { name: '고양시청 고시·공고', domain: 'www.goyang.go.kr', url: 'https://www.goyang.go.kr/www/user/bbs/BD_selectBbsList.do?q_bbsCode=1030' };
+            } else if (src.includes('부천시')) {
+                return { name: '부천시청 고시·공고', domain: 'www.bucheon.go.kr', url: 'https://www.bucheon.go.kr' };
+            } else if (src.includes('인천')) {
+                return { name: '인천광역시 고시·공고', domain: 'www.incheon.go.kr', url: 'https://www.incheon.go.kr/IC010205' };
             } else if (src.includes('토지이음') || src.includes('eum') || src.includes('미집행')) {
                 return { name: '국토교통부 토지이음', domain: 'www.eum.go.kr', url: 'https://www.eum.go.kr/web/gs/gv/gvGosiList.jsp' };
             } else {
@@ -3255,6 +3360,10 @@
         // =========================================================================
         const CLIENT_REGION_COORDS = {
             // 서울 핵심 정비구역/동
+            "불광미성아파트": [37.6145, 126.9288, "서울특별시 은평구 불광동 불광미성아파트"],
+            "불광미성": [37.6145, 126.9288, "서울특별시 은평구 불광동 불광미성아파트"],
+            "불광동": [37.6140, 126.9295, "서울특별시 은평구 불광동"],
+            "목동6단지": [37.5352, 126.8812, "서울특별시 양천구 목동6단지"],
             "목동": [37.5292, 126.8751, "서울특별시 양천구 목동"],
             "신정동": [37.5180, 126.8560, "서울특별시 양천구 신정동"],
             "양천구": [37.5169, 126.8664, "서울특별시 양천구"],
@@ -3293,6 +3402,11 @@
             "강서구": [37.5509, 126.8495, "서울특별시 강서구"],
             "구로구": [37.4954, 126.8874, "서울특별시 구로구"],
             "금천구": [37.4569, 126.8955, "서울특별시 금천구"],
+            "노량진동": [37.5130, 126.9420, "서울특별시 동작구 노량진동"],
+            "노량진": [37.5130, 126.9420, "서울특별시 동작구 노량진"],
+            "흑석동": [37.5065, 126.9630, "서울특별시 동작구 흑석동"],
+            "상도동": [37.5015, 126.9460, "서울특별시 동작구 상도동"],
+            "사당동": [37.4820, 126.9740, "서울특별시 동작구 사당동"],
             "동작구": [37.5124, 126.9393, "서울특별시 동작구"],
             "관악구": [37.4784, 126.9516, "서울특별시 관악구"],
             "강동구": [37.5301, 127.1238, "서울특별시 강동구"],
@@ -3478,28 +3592,92 @@
             openMapZoomModal(resolved.lat, resolved.lng, `[${targetRegion}] 핵심 정비사업 지정 권역 지도`, '정비사업 권역 지도', '권역 중심 표시', targetRegion);
         }
 
+        function toggleRedevDashboardPanel(forceOpen) {
+            const panel = document.getElementById('redevDashboardSection');
+            const chevron = document.getElementById('redevToggleChevron');
+            if (!panel) return;
+            const isHidden = panel.style.display === 'none' || !panel.style.display;
+            const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isHidden;
+            panel.style.display = shouldOpen ? 'block' : 'none';
+            if (chevron) {
+                chevron.className = shouldOpen ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down';
+            }
+            if (shouldOpen) {
+                loadRedevelopmentTracker();
+            }
+        }
+
+        function onRedevComboChange(val) {
+            if (!val) return;
+            toggleRedevDashboardPanel(true);
+            if (val === '불광미성') {
+                currentRedevScope = '서울';
+                currentRedevZone = '서울주요';
+                const rInput = document.getElementById('regionInput');
+                if (rInput) rInput.value = '불광미성';
+                renderFilteredIssues();
+            } else if (val === '목동6단지') {
+                currentRedevScope = '서울';
+                currentRedevZone = '목동';
+                const rInput = document.getElementById('regionInput');
+                if (rInput) rInput.value = '목동6단지';
+                renderFilteredIssues();
+            } else {
+                currentRedevScope = 'all';
+                currentRedevZone = val;
+                if (val !== 'all' && ZONE_DEFAULT_REGION[val]) {
+                    const rInput = document.getElementById('regionInput');
+                    if (rInput) rInput.value = ZONE_DEFAULT_REGION[val];
+                    renderFilteredIssues();
+                } else if (val === 'all') {
+                    const rInput = document.getElementById('regionInput');
+                    if (rInput) rInput.value = '';
+                    renderFilteredIssues();
+                }
+            }
+            const scopeSel = document.getElementById('redevScopeSelect');
+            if (scopeSel) scopeSel.value = currentRedevScope;
+            const zoneSel = document.getElementById('redevZoneSelectInner');
+            if (zoneSel) zoneSel.value = currentRedevZone;
+            loadRedevelopmentTracker();
+        }
+
+        function onRedevSectionModeChange(mode) {
+            const projGrid = document.getElementById('redevProjectsGrid');
+            const noticeCont = document.getElementById('redevNoticesContainer');
+            if (!projGrid || !noticeCont) return;
+            if (mode === 'notices') {
+                projGrid.style.display = 'none';
+                noticeCont.style.display = 'block';
+            } else if (mode === 'projects') {
+                projGrid.style.display = 'grid';
+                noticeCont.style.display = 'none';
+            } else {
+                projGrid.style.display = 'grid';
+                noticeCont.style.display = 'block';
+            }
+        }
+
         function selectRedevScope(scope) {
             currentRedevScope = scope;
-            document.querySelectorAll('#redevScopeTabs .redev-scope-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-scope') === scope);
-            });
-            // Reset zone to 'all' when switching broad scope
+            const scopeSel = document.getElementById('redevScopeSelect');
+            if (scopeSel) scopeSel.value = scope;
             currentRedevZone = 'all';
-            document.querySelectorAll('#redevZoneTabs .redev-zone-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-zone') === 'all');
-            });
+            const zoneSel = document.getElementById('redevZoneSelectInner');
+            if (zoneSel) zoneSel.value = 'all';
             loadRedevelopmentTracker();
         }
 
         function selectRedevZone(zone) {
             currentRedevZone = zone;
-            document.querySelectorAll('#redevZoneTabs .redev-zone-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-zone') === zone);
-            });
-            // Also sync regionInput so clicking any issue below shows that region on the map
+            const zoneSel = document.getElementById('redevZoneSelectInner');
+            if (zoneSel) zoneSel.value = zone;
+            const topCombo = document.getElementById('redevZoneCombo');
+            if (topCombo) topCombo.value = zone;
             if (zone !== 'all' && ZONE_DEFAULT_REGION[zone]) {
                 const rInput = document.getElementById('regionInput');
                 if (rInput) rInput.value = ZONE_DEFAULT_REGION[zone];
+                renderFilteredIssues();
             }
             loadRedevelopmentTracker();
         }
@@ -3714,6 +3892,446 @@
                 btn.innerHTML = origHtml;
                 btn.disabled = false;
             }
+        }
+
+        // =========================================================================
+        // 3. 지역별 모든 개발계획 주제별·일자별 종합 리포트 모달 & PDF 파일 생성 / 인쇄 엔진
+        // =========================================================================
+        let currentRegionDevReportData = null;
+        let currentDevReportViewMode = 'all'; // 'all', 'theme', 'date'
+
+        function ensureRegionDevReportModalDom() {
+            if (document.getElementById('regionDevReportModal')) return;
+            const modalEl = document.createElement('div');
+            modalEl.id = 'regionDevReportModal';
+            modalEl.className = 'map-modal';
+            modalEl.style.zIndex = '25000';
+            modalEl.onclick = function(e) {
+                if (e.target === modalEl) closeRegionDevReportModal();
+            };
+            modalEl.innerHTML = `
+                <div style="background:#ffffff; color:#0f172a; border-radius:18px; width:96%; max-width:1160px; max-height:92vh; display:flex; flex-direction:column; box-shadow:0 25px 70px rgba(0,0,0,0.65); overflow:hidden; font-family:'Noto Sans KR',sans-serif;">
+                    <!-- 상단 액션 툴바 (인쇄/PDF 시 제외) -->
+                    <div id="devReportToolbar" style="background:linear-gradient(135deg,#0f172a,#1e293b); color:#fff; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:2px solid #334155;">
+                        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                            <span style="background:linear-gradient(135deg,#ef4444,#d97706); color:#fff; font-size:0.78rem; font-weight:800; padding:4px 10px; border-radius:6px;">
+                                <i class="fa-solid fa-file-pdf"></i> 종합 개발계획 마스터 리포트
+                            </span>
+                            <h3 id="devReportHeaderTitle" style="font-size:1.15rem; font-weight:800; margin:0; color:#f8fafc;">[노량진] 지역 개발계획 주제별·일자별 종합 보고서</h3>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <!-- 보기 모드 전환 탭 -->
+                            <div style="display:inline-flex; background:#090d16; padding:3px; border-radius:8px; border:1px solid #334155;">
+                                <button type="button" id="btnDevModeAll" onclick="switchDevReportViewMode('all')" style="background:#3b82f6; color:#fff; border:none; padding:6px 11px; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">전체(주제+일자)</button>
+                                <button type="button" id="btnDevModeTheme" onclick="switchDevReportViewMode('theme')" style="background:transparent; color:#94a3b8; border:none; padding:6px 11px; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">주제별 정리</button>
+                                <button type="button" id="btnDevModeDate" onclick="switchDevReportViewMode('date')" style="background:transparent; color:#94a3b8; border:none; padding:6px 11px; border-radius:6px; font-size:0.76rem; font-weight:700; cursor:pointer;">일자별 연표</button>
+                            </div>
+                            <button type="button" id="btnDownloadDevPdf" onclick="downloadRegionDevReportPdf()" style="background:linear-gradient(135deg,#ef4444,#dc2626); color:#fff; border:none; padding:9px 16px; border-radius:9px; font-size:0.84rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(239,68,68,0.35);">
+                                <i class="fa-solid fa-file-arrow-down"></i> PDF 파일 저장
+                            </button>
+                            <button type="button" onclick="printRegionDevReport()" style="background:linear-gradient(135deg,#10b981,#059669); color:#fff; border:none; padding:9px 16px; border-radius:9px; font-size:0.84rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(16,185,129,0.3);">
+                                <i class="fa-solid fa-print"></i> 인쇄 / PDF 출력
+                            </button>
+                            <button type="button" onclick="closeRegionDevReportModal()" style="background:rgba(255,255,255,0.1); color:#cbd5e1; border:1px solid rgba(255,255,255,0.2); padding:8px 12px; border-radius:8px; font-size:0.85rem; font-weight:700; cursor:pointer;">
+                                ✕ 닫기
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 본문 리포트 스크롤 영역 (A4 인쇄 및 PDF 캡처 대상) -->
+                    <div id="devReportScrollWrapper" style="overflow-y:auto; padding:28px 32px; background:#f8fafc; flex:1;">
+                        <div id="devReportPrintableArea" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:32px; max-width:1040px; margin:0 auto; box-shadow:0 4px 16px rgba(15,23,42,0.04);">
+                            <div style="text-align:center; padding:40px; color:#64748b;">
+                                <i class="fa-solid fa-circle-notch fa-spin fa-2x"></i>
+                                <p style="margin-top:12px; font-weight:700;">지역 개발계획 마스터 데이터를 주제별·일자별로 집계하고 있습니다...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modalEl);
+        }
+
+        function closeRegionDevReportModal() {
+            const modalEl = document.getElementById('regionDevReportModal');
+            if (modalEl) modalEl.classList.remove('show-map');
+        }
+
+        function switchDevReportViewMode(mode) {
+            currentDevReportViewMode = mode;
+            const modes = { 'all': 'btnDevModeAll', 'theme': 'btnDevModeTheme', 'date': 'btnDevModeDate' };
+            Object.keys(modes).forEach(k => {
+                const btn = document.getElementById(modes[k]);
+                if (!btn) return;
+                if (k === mode) {
+                    btn.style.background = '#3b82f6';
+                    btn.style.color = '#fff';
+                } else {
+                    btn.style.background = 'transparent';
+                    btn.style.color = '#94a3b8';
+                }
+            });
+            const secTheme = document.getElementById('devReportSectionTheme');
+            const secDate = document.getElementById('devReportSectionDate');
+            if (secTheme && secDate) {
+                secTheme.style.display = (mode === 'all' || mode === 'theme') ? 'block' : 'none';
+                secDate.style.display = (mode === 'all' || mode === 'date') ? 'block' : 'none';
+            }
+        }
+
+        async function openRegionDevReportModal(autoPrint = false) {
+            ensureRegionDevReportModalDom();
+            let regionVal = (document.getElementById('regionInput')?.value || activeRegionQuery || '').trim();
+            if (!regionVal) {
+                regionVal = '노량진';
+                const rInput = document.getElementById('regionInput');
+                if (rInput) rInput.value = '노량진';
+            }
+
+            const modalEl = document.getElementById('regionDevReportModal');
+            modalEl.classList.add('show-map');
+            document.getElementById('devReportHeaderTitle').textContent = `[${regionVal}] 지역 모든 개발계획 주제별·일자별 종합 보고서`;
+            const area = document.getElementById('devReportPrintableArea');
+            area.innerHTML = `
+                <div style="text-align:center; padding:50px 20px; color:#475569;">
+                    <i class="fa-solid fa-spinner fa-spin fa-2x" style="color:#2563eb;"></i>
+                    <p style="margin-top:14px; font-size:0.95rem; font-weight:700;">[${regionVal}] 권역의 재개발·특별계획구역·광역교통(SOC)·지구단위·토지보상·장기미집행 계획을 통합 분석 중입니다...</p>
+                </div>
+            `;
+
+            try {
+                const res = await fetch(`/api/issues/region_dev_report?region=${encodeURIComponent(regionVal)}`);
+                const data = await res.json();
+                if (data.status === 'success') {
+                    currentRegionDevReportData = data;
+                    renderRegionDevReportHtml(data);
+                    // 백그라운드에서 메인 이슈 리스트도 해당 지역으로 동기화
+                    fetchIssues(regionVal);
+                    if (autoPrint) {
+                        setTimeout(() => printRegionDevReport(), 350);
+                    }
+                } else {
+                    area.innerHTML = `<div style="padding:30px; color:#dc2626; font-weight:700;">리포트 생성 중 오류가 발생했습니다: ${data.message || '알 수 없는 오류'}</div>`;
+                }
+            } catch (err) {
+                console.error(err);
+                area.innerHTML = `<div style="padding:30px; color:#dc2626; font-weight:700;">서버 통신 오류가 발생했습니다.</div>`;
+            }
+        }
+
+        function renderRegionDevReportHtml(data) {
+            const area = document.getElementById('devReportPrintableArea');
+            const themeColors = {
+                '재개발·재정비촉진지구': { bg: '#eff6ff', border: '#2563eb', badge: '#1d4ed8', icon: 'fa-city' },
+                '특별계획·거점복합개발': { bg: '#faf5ff', border: '#9333ea', badge: '#7e22ce', icon: 'fa-building-shield' },
+                '광역교통·철도·SOC': { bg: '#ecfdf5', border: '#059669', badge: '#047857', icon: 'fa-train-subway' },
+                '도시관리·시장정비·규제완화': { bg: '#fffbeb', border: '#d97706', badge: '#b45309', icon: 'fa-map-location-dot' },
+                '토지보상·사업인정': { bg: '#fff1f2', border: '#e11d48', badge: '#be123c', icon: 'fa-hand-holding-dollar' },
+                '장기미집행·도시계획시설': { bg: '#f1f5f9', border: '#475569', badge: '#334155', icon: 'fa-hourglass-half' }
+            };
+
+            const themeSections = data.theme_sections || [];
+            const timelineItems = data.timeline_items || [];
+            const gisRedev = data.gis_redev_zones || [];
+            const gisSpecial = data.gis_special_zones || [];
+            const auctions = data.matched_auctions || [];
+
+            // 1. 주제별 요약 배지 카드
+            const summaryPillsHtml = themeSections.map(sec => {
+                const st = themeColors[sec.theme] || themeColors['도시관리·시장정비·규제완화'];
+                return `
+                    <div style="background:${st.bg}; border:1.5px solid ${st.border}; border-radius:10px; padding:10px 14px; display:flex; flex-direction:column; gap:4px;">
+                        <span style="font-size:0.76rem; font-weight:800; color:${st.badge};"><i class="fa-solid ${st.icon}"></i> ${sec.theme}</span>
+                        <strong style="font-size:1.25rem; font-weight:900; color:#0f172a;">${sec.count}건</strong>
+                    </div>
+                `;
+            }).join('');
+
+            // 2. 주제별 상세 섹션 HTML
+            const themeDetailHtml = themeSections.map((sec, sIdx) => {
+                const st = themeColors[sec.theme] || themeColors['도시관리·시장정비·규제완화'];
+                const rowsHtml = sec.items.map((it, idx) => `
+                    <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:4px solid ${st.border}; border-radius:8px; padding:14px 16px; margin-bottom:10px; page-break-inside:avoid;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <span style="background:${st.badge}; color:#ffffff; font-size:0.72rem; font-weight:800; padding:2px 8px; border-radius:4px;">${sec.theme} #${idx + 1}</span>
+                                <span style="background:#f1f5f9; color:#334155; font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:4px; border:1px solid #cbd5e1;">${it.notice_no || '-'}</span>
+                                <span style="font-size:0.75rem; font-weight:700; color:#475569;">기관: ${it.agency || '-'}</span>
+                            </div>
+                            <span style="font-size:0.78rem; font-weight:800; color:#0f172a; background:#fef3c7; border:1px solid #f59e0b; padding:2px 9px; border-radius:4px;">📅 고시/기준일: ${it.date || '-'}</span>
+                        </div>
+                        <h4 style="font-size:0.98rem; font-weight:800; color:#0f172a; margin:4px 0 8px 0; line-height:1.4;">${it.title}</h4>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px 12px; font-size:0.78rem; margin-bottom:8px;">
+                            <div><strong style="color:#334155;">▶ 추진단계:</strong> <span style="color:#0f172a; font-weight:700;">${it.stage || '-'}</span></div>
+                            <div><strong style="color:#334155;">▶ 사업규모/대상:</strong> <span style="color:#0f172a;">${it.scale || '-'}</span></div>
+                        </div>
+                        <p style="font-size:0.82rem; color:#1e293b; line-height:1.55; margin:0 0 6px 0;"><strong>[핵심 내용]</strong> ${it.summary || '-'}</p>
+                        <div style="font-size:0.78rem; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px 10px; font-weight:600;">
+                            <strong>💡 경매·투자 분석 포인트:</strong> ${it.investment_note || '-'}
+                        </div>
+                    </div>
+                `).join('');
+
+                return `
+                    <div style="margin-bottom:26px; page-break-inside:avoid;">
+                        <div style="background:${st.bg}; border:1.5px solid ${st.border}; border-radius:10px; padding:10px 16px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
+                            <h3 style="font-size:1.05rem; font-weight:900; color:${st.badge}; margin:0;">
+                                <i class="fa-solid ${st.icon}"></i> [주제 ${sIdx + 1}] ${sec.theme} (${sec.count}건)
+                            </h3>
+                            <span style="font-size:0.76rem; font-weight:700; color:#475569;">주제별 세부 인허가·사업 현황</span>
+                        </div>
+                        ${rowsHtml}
+                    </div>
+                `;
+            }).join('');
+
+            // 3. 일자별(연표 타임라인) 테이블 HTML
+            const timelineRowsHtml = timelineItems.map((it, idx) => {
+                const st = themeColors[it.theme] || themeColors['도시관리·시장정비·규제완화'];
+                return `
+                    <tr style="border-bottom:1px solid #cbd5e1; page-break-inside:avoid;">
+                        <td style="padding:9px 8px; text-align:center; font-weight:800; color:#0f172a; white-space:nowrap; font-size:0.78rem;">${it.date || '-'}</td>
+                        <td style="padding:9px 8px; text-align:center; white-space:nowrap;">
+                            <span style="background:${st.bg}; color:${st.badge}; border:1px solid ${st.border}; font-size:0.7rem; font-weight:800; padding:2px 7px; border-radius:4px;">${it.theme}</span>
+                        </td>
+                        <td style="padding:9px 10px; font-size:0.79rem;">
+                            <div style="font-weight:800; color:#0f172a; margin-bottom:3px;">${it.title}</div>
+                            <div style="color:#475569; font-size:0.74rem; line-height:1.4;">${it.summary || ''}</div>
+                        </td>
+                        <td style="padding:9px 8px; font-size:0.75rem; color:#1e293b; font-weight:700;">${it.stage || '-'}<br><span style="font-size:0.7rem; color:#64748b; font-weight:500;">(${it.agency || '-'})</span></td>
+                    </tr>
+                `;
+            }).join('');
+
+            // 4. GIS 공간 편입 정비구역 & 특별계획구역 요약 테이블
+            let gisSectionHtml = '';
+            if (gisRedev.length > 0 || gisSpecial.length > 0) {
+                const redevBadges = gisRedev.map(z => `
+                    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:7px 10px; font-size:0.76rem;">
+                        <strong style="color:#1d4ed8;">${z.name}</strong>
+                        <span style="color:#475569; display:block; font-size:0.71rem; margin-top:2px;">${z.stage_desc}</span>
+                    </div>
+                `).join('');
+
+                const specialRows = gisSpecial.map(s => `
+                    <tr style="border-bottom:1px solid #e2e8f0; font-size:0.76rem;">
+                        <td style="padding:6px 8px; font-weight:800; color:#7e22ce;">${s.name}</td>
+                        <td style="padding:6px 8px; text-align:center;">${s.type}</td>
+                        <td style="padding:6px 8px; text-align:right;">${s.area_sqm > 0 ? s.area_sqm.toLocaleString() + '㎡ (' + s.area_pyeong.toLocaleString() + '평)' : '-'}</td>
+                        <td style="padding:6px 8px; text-align:center;">${s.create_date}</td>
+                        <td style="padding:6px 8px; text-align:center; font-family:monospace; font-size:0.71rem;">${s.notice_sn}</td>
+                    </tr>
+                `).join('');
+
+                gisSectionHtml = `
+                    <div style="margin-top:28px; border-top:2px solid #0f172a; padding-top:20px; page-break-inside:avoid;">
+                        <h3 style="font-size:1.05rem; font-weight:900; color:#0f172a; margin:0 0 12px 0;">
+                            <i class="fa-solid fa-layer-group" style="color:#2563eb;"></i> [부록 1] 국토부·서울시 GIS 공간DB 등재 정비구역(${gisRedev.length}곳) 및 특별계획구역(${gisSpecial.length}곳) 전수 목록
+                        </h3>
+                        ${gisSpecial.length > 0 ? `
+                            <div style="margin-bottom:14px;">
+                                <h4 style="font-size:0.86rem; font-weight:800; color:#7e22ce; margin-bottom:6px;">■ 지구단위계획 특별계획구역 지정 현황</h4>
+                                <table style="width:100%; border-collapse:collapse; border:1px solid #cbd5e1;">
+                                    <thead>
+                                        <tr style="background:#f3e8ff; color:#581c87; font-size:0.75rem;">
+                                            <th style="padding:7px 8px; text-align:left;">특별계획구역명</th>
+                                            <th style="padding:7px 8px;">구분</th>
+                                            <th style="padding:7px 8px; text-align:right;">지정 면적</th>
+                                            <th style="padding:7px 8px;">결정고시일</th>
+                                            <th style="padding:7px 8px;">고시관리번호</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${specialRows}</tbody>
+                                </table>
+                            </div>
+                        ` : ''}
+                        ${gisRedev.length > 0 ? `
+                            <div>
+                                <h4 style="font-size:0.86rem; font-weight:800; color:#1d4ed8; margin-bottom:6px;">■ 도시정비사업·재정비촉진지구(뉴타운) 편입 구역 현황</h4>
+                                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(215px, 1fr)); gap:8px;">
+                                    ${redevBadges}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }
+
+            // 5. 해당 지역 진행 중 경·공매 물건 매칭 섹션
+            let auctionSectionHtml = '';
+            if (auctions.length > 0) {
+                const aucRows = auctions.map(a => `
+                    <tr style="border-bottom:1px solid #e2e8f0; font-size:0.76rem;">
+                        <td style="padding:6px 8px; font-weight:800; color:#1e293b;">${a.case_no || '-'}</td>
+                        <td style="padding:6px 8px; text-align:center;">${a.sale_type || '경매'}</td>
+                        <td style="padding:6px 8px; text-align:center;">${a.property_type || '-'}</td>
+                        <td style="padding:6px 8px;">${a.address || '-'}</td>
+                        <td style="padding:6px 8px; text-align:right;">${a.appraisal_price ? Math.round(a.appraisal_price / 10000).toLocaleString() + '만원' : '-'}</td>
+                        <td style="padding:6px 8px; text-align:right; font-weight:800; color:#dc2626;">${a.min_price ? Math.round(a.min_price / 10000).toLocaleString() + '만원 (' + (a.min_bid_rate || 0) + '%)' : '-'}</td>
+                        <td style="padding:6px 8px; text-align:center;">${a.sale_date || '-'}</td>
+                    </tr>
+                `).join('');
+
+                auctionSectionHtml = `
+                    <div style="margin-top:24px; border-top:2px solid #0f172a; padding-top:18px; page-break-inside:avoid;">
+                        <h3 style="font-size:1.02rem; font-weight:900; color:#0f172a; margin:0 0 10px 0;">
+                            <i class="fa-solid fa-gavel" style="color:#d97706;"></i> [부록 2] [${data.region_query}] 개발권역 내 진행 중인 경·공매 수혜 물건 (${auctions.length}건)
+                        </h3>
+                        <table style="width:100%; border-collapse:collapse; border:1px solid #cbd5e1;">
+                            <thead>
+                                <tr style="background:#fef3c7; color:#92400e; font-size:0.75rem;">
+                                    <th style="padding:7px 8px; text-align:left;">사건번호</th>
+                                    <th style="padding:7px 8px;">구분</th>
+                                    <th style="padding:7px 8px;">종류</th>
+                                    <th style="padding:7px 8px; text-align:left;">소재지 주소</th>
+                                    <th style="padding:7px 8px; text-align:right;">감정가</th>
+                                    <th style="padding:7px 8px; text-align:right;">최저입찰가(율)</th>
+                                    <th style="padding:7px 8px;">입찰기일</th>
+                                </tr>
+                            </thead>
+                            <tbody>${aucRows}</tbody>
+                        </table>
+                    </div>
+                `;
+            }
+
+            area.innerHTML = `
+                <!-- 표지 헤더 -->
+                <div style="border-bottom:3px solid #0f172a; padding-bottom:18px; margin-bottom:22px; display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px;">
+                    <div>
+                        <div style="font-size:0.76rem; font-weight:800; color:#2563eb; letter-spacing:0.5px; margin-bottom:4px;">
+                            AI AUCTION EXPERTS · 국토행정·도시정비·SOC 통합 인텔리전스 리포트
+                        </div>
+                        <h1 style="font-size:1.65rem; font-weight:900; color:#0f172a; margin:0; letter-spacing:-0.5px;">
+                            [${data.region_query}] 지역 모든 개발계획 주제별·일자별 총괄 분석서
+                        </h1>
+                        <p style="font-size:0.84rem; color:#475569; margin:6px 0 0 0; font-weight:600;">
+                            행정구역: ${data.resolved_region} (중심좌표 ${Number(data.center_lat).toFixed(4)}, ${Number(data.center_lng).toFixed(4)}) | 총 수집 개발계획: <strong>${data.total_plan_count}건</strong> · GIS 정비구역: <strong>${gisRedev.length}곳</strong> · 특별계획구역: <strong>${gisSpecial.length}곳</strong>
+                        </p>
+                    </div>
+                    <div style="text-align:right; font-size:0.76rem; color:#64748b;">
+                        <div><strong>문서번호:</strong> DEV-${data.region_query}-${(data.generated_at || '').replace(/[- :]/g, '')}</div>
+                        <div><strong>발행일시:</strong> ${data.generated_at}</div>
+                        <div><strong>데이터 출처:</strong> 서울시보·동작구청·토지이음·나라장터·KDI·정비사업정보몽땅</div>
+                    </div>
+                </div>
+
+                <!-- 6대 주제별 요약 카운트 그리드 -->
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(155px, 1fr)); gap:10px; margin-bottom:26px;">
+                    ${summaryPillsHtml}
+                </div>
+
+                <!-- PART 1. 주제별(테마별) 개발계획 총정리 -->
+                <div id="devReportSectionTheme">
+                    <div style="background:#0f172a; color:#ffffff; padding:10px 16px; border-radius:8px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+                        <h2 style="font-size:1.12rem; font-weight:900; margin:0;"><i class="fa-solid fa-sitemap" style="color:#38bdf8;"></i> PART 1. 주제별(분야별) 개발계획 심층 정리</h2>
+                        <span style="font-size:0.76rem; color:#cbd5e1;">총 ${themeSections.length}개 핵심 분야 · ${data.total_plan_count}건</span>
+                    </div>
+                    ${themeDetailHtml}
+                </div>
+
+                <!-- PART 2. 일자별(고시·추진 연표) 타임라인 총정리 -->
+                <div id="devReportSectionDate" style="margin-top:30px; page-break-before:auto;">
+                    <div style="background:#0f172a; color:#ffffff; padding:10px 16px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+                        <h2 style="font-size:1.12rem; font-weight:900; margin:0;"><i class="fa-solid fa-calendar-check" style="color:#34d399;"></i> PART 2. 일자별(고시·공고일 순) 개발계획 연표 타임라인</h2>
+                        <span style="font-size:0.76rem; color:#cbd5e1;">최신 고시일 역순 정렬 (${timelineItems.length}건)</span>
+                    </div>
+                    <table style="width:100%; border-collapse:collapse; border:1px solid #cbd5e1; background:#ffffff;">
+                        <thead>
+                            <tr style="background:#f1f5f9; color:#0f172a; font-size:0.78rem; border-bottom:2px solid #64748b;">
+                                <th style="padding:10px 8px; width:100px;">고시/기준일자</th>
+                                <th style="padding:10px 8px; width:145px;">개발 주제(분야)</th>
+                                <th style="padding:10px 10px; text-align:left;">사업명 · 고시 제목 및 핵심 내용</th>
+                                <th style="padding:10px 8px; width:175px; text-align:left;">추진 단계 / 관할 기관</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${timelineRowsHtml}
+                        </tbody>
+                    </table>
+                </div>
+
+                ${gisSectionHtml}
+                ${auctionSectionHtml}
+            `;
+        }
+
+        async function downloadRegionDevReportPdf() {
+            const targetEl = document.getElementById('devReportPrintableArea');
+            if (!targetEl) return;
+            const btn = document.getElementById('btnDownloadDevPdf');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> PDF 생성 중...`;
+                btn.disabled = true;
+            }
+            const regionName = (currentRegionDevReportData?.region_query || document.getElementById('regionInput')?.value || '노량진').trim();
+            const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            const fileName = `${regionName}_종합개발계획_주제별_일자별_리포트_${todayStr}.pdf`;
+
+            try {
+                if (typeof html2pdf !== 'undefined') {
+                    const opt = {
+                        margin: [8, 8, 8, 8],
+                        filename: fileName,
+                        image: { type: 'jpeg', quality: 0.98 },
+                        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollY: 0 },
+                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+                    };
+                    await html2pdf().set(opt).from(targetEl).save();
+                } else {
+                    printRegionDevReport();
+                }
+            } catch (e) {
+                console.error("PDF download error, falling back to print:", e);
+                printRegionDevReport();
+            } finally {
+                if (btn) {
+                    btn.innerHTML = origHtml;
+                    btn.disabled = false;
+                }
+            }
+        }
+
+        function printRegionDevReport() {
+            const targetEl = document.getElementById('devReportPrintableArea');
+            if (!targetEl) return;
+            const regionName = (currentRegionDevReportData?.region_query || document.getElementById('regionInput')?.value || '노량진').trim();
+            const printWin = window.open('', '_blank', 'width=1100,height=900');
+            if (!printWin) {
+                alert('브라우저 팝업 차단을 해제해 주시면 인쇄 및 PDF 저장 창이 열립니다.');
+                return;
+            }
+            printWin.document.write(`
+                <!DOCTYPE html>
+                <html lang="ko">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>[${regionName}] 종합 개발계획 주제별·일자별 분석 보고서</title>
+                    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+                    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+                    <style>
+                        @page { size: A4 portrait; margin: 10mm; }
+                        * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                        body { font-family: 'Noto Sans KR', sans-serif; color: #0f172a; background: #fff; margin: 0; padding: 0; }
+                        table { page-break-inside: auto; }
+                        tr { page-break-inside: avoid; page-break-after: auto; }
+                    </style>
+                </head>
+                <body>
+                    ${targetEl.innerHTML}
+                    <script>
+                        window.onload = function() {
+                            setTimeout(function() {
+                                window.print();
+                            }, 350);
+                        };
+                    <\/script>
+                </body>
+                </html>
+            `);
+            printWin.document.close();
         }
     </script>
 </body>
