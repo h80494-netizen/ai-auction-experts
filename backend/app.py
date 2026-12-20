@@ -7,7 +7,20 @@ import json
 import sqlite3
 import random
 import logging
-from typing import Optional, List, Dict, Any
+
+# 전역 SQLite 안전 래퍼: 모든 연결에 timeout=20s 및 busy_timeout=20000ms 자동 적용
+_orig_sqlite_connect = sqlite3.connect
+def _safe_sqlite_connect(*args, **kwargs):
+    if "timeout" not in kwargs:
+        kwargs["timeout"] = 20.0
+    conn = _orig_sqlite_connect(*args, **kwargs)
+    try:
+        conn.execute("PRAGMA busy_timeout=20000;")
+    except Exception:
+        pass
+    return conn
+sqlite3.connect = _safe_sqlite_connect
+from typing import Optional, List, Dict, Any, Tuple
 
 try:
     from backend.land_analyzer import is_land_property, get_land_profile_data
@@ -54,18 +67,60 @@ RAILWAY_PROJECTS_META = {
         'impact': '인천·송도와 여의도·서울역을 직통 연결하는 동서급행축'
     },
     'GTX-C': {
-        'name': 'GTX-C (수도권광역급행철도 C노선)',
-        'route': '양주 덕정~의정부~창동~청량리~삼성~양재~과천~수원',
-        'completion': '2028년 완공 목표',
-        'status': '착공 및 공사 진행 중',
-        'impact': '경기 동북부와 강남권(삼성/양재) 직결 급행망'
+        'name': 'GTX-C (수도권광역급행철도 C노선 · 천안/아산 연장)',
+        'route': '동두천·덕정~의정부~창동~청량리~삼성~양재~과천~수원~병점·오산·평택·천안·아산',
+        'completion': '본선 및 연장 2031~2032년 동시 개통 추진 (원인자 부담 별도 트랙)',
+        'status': '착공 진행 / 연장구간 예타 면제·단축 트랙 추진',
+        'impact': '경기 동북부와 강남권(삼성/양재) 및 충남 천안·아산 직결 급행망'
     },
     'GTX-D': {
-        'name': 'GTX-D (수도권 광역급행 Y자 노선)',
-        'route': '인천공항/김포~부천~가산~사당~강남~삼성~교산/원주',
-        'completion': '제5차 국가철도망 구축계획 반영 추진',
-        'status': '국가철도망 계획 반영 추진',
-        'impact': '수도권 서부와 강남을 직결하는 핵심 광역철도'
+        'name': 'GTX-D (수도권 광역급행 더블 Y자 노선 · 5차 확정)',
+        'route': '인천공항·김포 ~ 광명·시흥 ~ 사당·강남·삼성 ~ 하남(교산)·팔당 / 광주·여주·원주',
+        'completion': '제5차 국가철도망 구축계획 반영 확정',
+        'status': '5차 국가철도망 확정 · 신규 광역급행',
+        'impact': '수도권 동서 관통 및 강남·삼성 직결 실현'
+    },
+    'GTX-E': {
+        'name': 'GTX-E (수도권 강북·동북부 광역급행 · 5차 확정)',
+        'route': '인천공항 ~ 청라·대장 ~ 광명·시흥 ~ 연신내·상봉·광운대 ~ 구리·남양주·포천',
+        'completion': '제5차 국가철도망 구축계획 반영 확정',
+        'status': '5차 국가철도망 확정 · 신규 광역급행',
+        'impact': '서울 강북권 및 경기 동북부(구리·남양주·포천) 급행철도 공급'
+    },
+    'GTX-F': {
+        'name': 'GTX-F (수도권 외곽순환 광역급행 · 23개 역 순환)',
+        'route': '의정부~장흥~대곡~김포공항~부천종합운동장~신천~시흥시청~초지~야목~오목천~수원~기흥~구성~정자~성남~모란~복정~교산~덕소~왕숙2~왕숙~풍양~탑석',
+        'completion': '제5차 국가철도망 구축계획 반영 확정',
+        'status': '5차 국가철도망 확정 · 수도권 외곽 순환선',
+        'impact': '서울 도심 미경유 수도권 거점 신도시 외곽 순환 연결'
+    },
+    '위례신사선(하남연장)': {
+        'name': '위례신사선 하남 연장 (약 5.0km · 5차 확정)',
+        'route': '위례중앙 ~ 하남 감일신도시 ~ 하남시청 방면',
+        'completion': '제5차 국가철도망 구축계획 반영 확정',
+        'status': '5차 국가철도망 확정 · 광역철도 연장',
+        'impact': '감일·북위례 주민 강남 직접 접근 및 하남 5철 시대 완성'
+    },
+    '수서~평택 복복선': {
+        'name': '수서~평택 복복선화 (약 61.1km · 5차 확정)',
+        'route': '수서 ~ 동탄 ~ 평택지제 (평택~오송 복복선 직결)',
+        'completion': '제5차 국가철도망 구축계획 반영 확정',
+        'status': '5차 국가철도망 확정 · 복선→복복선화',
+        'impact': 'GTX-A·SRT 선로 분리 효과, 수서~오송 전 구간 복복선 완성으로 배차 대폭 단축'
+    },
+    '의왕~천안 3복선': {
+        'name': '의왕~천안 경부선 3복선화 (5차 확정)',
+        'route': '의왕 ~ 수원 ~ 병점 ~ 오산 ~ 평택 ~ 천안',
+        'completion': '제5차 국가철도망 구축계획 반영 확정',
+        'status': '5차 국가철도망 확정 · 복복선→3복선화',
+        'impact': '경부선 병목 해소 및 수도권 남부 급행전철(1호선) 대폭 증편·정시성 확보'
+    },
+    '삼동~부발 복복선': {
+        'name': '삼동~부발 경강선 복복선화 (5차 확정)',
+        'route': '경기 광주(삼동) ~ 경기광주 ~ 곤지암 ~ 이천 ~ 부발',
+        'completion': '제5차 국가철도망 구축계획 반영 확정',
+        'status': '5차 국가철도망 확정 · 복선→복복선화',
+        'impact': '수서광주선·월곶판교선·여주원주선 직결 합류에 따른 선로 포화 선제 대비'
     },
     '동북선': {
         'name': '동북선 경전철',
@@ -143,6 +198,13 @@ RAILWAY_PROJECTS_META = {
         'completion': '2025년 개통 완료/임박',
         'status': '준공 및 종합시험운행',
         'impact': '검단신도시 주민의 서울역·마곡·인천시내 직결'
+    },
+    '송파하남선': {
+        'name': '송파하남선 광역철도 (서울 지하철 3호선 연장)',
+        'route': '오금역(3·5호선)~100(오륜삼거리)~101(감일)~102~103(교산)~104(신덕풍)~105(하남시청역)',
+        'completion': '2032년 개통 목표 (2027년 착공 예정)',
+        'status': '국토부 대광위 기본계획 승인 완료',
+        'impact': '하남 감일·교산신도시 및 원도심에서 강남권(고속터미널·교대·양재) 40분대 직결'
     }
 }
 
@@ -802,7 +864,7 @@ def get_building_profile_data(address: str, lat: float, lng: float, property_typ
     }
 
 import os
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Request, Response, Form, File, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -887,7 +949,9 @@ def api_visitor_count():
     count = get_daily_visitors()
     return {"status": "success", "count": count}
 
-# CORS 설정 (프론트엔드 HTML에서 호출 허용)
+# CORS 설정 및 고속 GZip 응답 압축 (compresslevel=1: 1코어 EC2 CPU 3배 절감, 전송량 ~6배 축소)
+from fastapi.middleware.gzip import GZipMiddleware
+app.add_middleware(GZipMiddleware, minimum_size=800, compresslevel=1)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], # 보안을 위해 향후 프론트엔드 도메인으로 제한 필요
@@ -896,7 +960,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 
 def is_onbid_case_number(c_num: str) -> bool:
     """온비드 공매 관리번호(예: 2026-0400-023211)와 법원 경매 사건번호(예: 2025-51673(1), 2025 타경 51673)를 구분합니다."""
@@ -921,6 +985,7 @@ class AnalyzeRequest(BaseModel):
     is_regulated_area: Optional[bool] = False
     calculated_aging: Optional[str] = ""
     madangs_url: Optional[str] = ""
+    ai_model_mode: Optional[str] = ""
     admin_key: Optional[str] = ""
     user_pin: Optional[str] = ""
 
@@ -940,7 +1005,7 @@ class PasswordRequest(BaseModel):
     password: str
 
 @app.post("/api/verify")
-async def verify_password(request: PasswordRequest, req_obj: Request):
+def verify_password(request: PasswordRequest, req_obj: Request):
     pw = request.password.strip()
     if not pw:
         return {"status": "error", "message": "비밀번호를 입력해주세요."}
@@ -1435,8 +1500,20 @@ async def _background_analyze(task_id: str, request: AnalyzeRequest):
             result["data"]["risks"] = result["data"].get("risks", [])
 
             try:
-                from ai_analyzer import generate_deep_research
+                from ai_analyzer import generate_deep_research, resolve_effective_ai_mode
                 import re
+                is_admin_caller = bool(
+                    (request.admin_key and verify_admin_key(request.admin_key))
+                    or (request.user_pin and verify_admin_key(request.user_pin))
+                )
+                effective_ai_mode, ai_policy_note = resolve_effective_ai_mode(
+                    requested_mode=request.ai_model_mode,
+                    is_admin=is_admin_caller,
+                )
+                result["data"]["effective_ai_mode"] = effective_ai_mode
+                result["data"]["ai_policy_note"] = ai_policy_note
+                print(f"[{case_number}] 권리분석 AI 엔진 확정: {effective_ai_mode} ({ai_policy_note})")
+
                 deep_research_text = await run_in_threadpool(generate_deep_research, result["data"])
                 result["data"]["analysis"] = deep_research_text
                 
@@ -1511,24 +1588,836 @@ async def analyze_case(request: AnalyzeRequest, background_tasks: BackgroundTask
     }
 
 @app.get("/api/issues")
-def get_property_issues(region: Optional[str] = None):
+def get_property_issues(
+    region: Optional[str] = None,
+    category: Optional[str] = None,
+    stage: Optional[str] = None,
+    sort: Optional[str] = "review_desc",
+    keyword: Optional[str] = None,
+    source_filter: Optional[str] = None,
+    star5_only: bool = False,
+    limit: int = 80,
+    offset: int = 0,
+    map_domain: Optional[str] = None,
+    period: Optional[str] = "all",
+    core_only: bool = False,
+):
     try:
-        from crawler.issue_scanner import scan_region_issues, get_all_issues
-        from crawler.redevelopment_pipeline import resolve_region_coords
-        if region:
-            issues = scan_region_issues(region)
-        else:
-            issues = get_all_issues()
-        for item in issues:
-            rlat, rlng, rlabel = resolve_region_coords(region, item.get("region"), item.get("title"), item.get("keywords"))
-            item["latitude"] = rlat
-            item["longitude"] = rlng
-            item["resolved_region_label"] = rlabel
-        return {"status": "success", "data": issues}
+        from crawler.issue_scanner import get_all_issues, get_issues_summary_counts, search_matched_map_plans
+        issues = get_all_issues(
+            region=region,
+            category=category,
+            stage=stage,
+            sort_by=sort or "review_desc",
+            keyword=keyword,
+            source_filter=source_filter,
+            star5_only=star5_only,
+            limit=limit,
+            offset=offset,
+            map_domain=map_domain,
+            period=period or "all",
+            core_only=core_only,
+        )
+        summary = get_issues_summary_counts(
+            region=region,
+            keyword=keyword,
+            source_filter=source_filter,
+            period=period or "all",
+            core_only=core_only,
+        )
+        combined_q = " ".join(x.strip() for x in (region or "", keyword or "") if x and x.strip())
+        matched_map_plans = search_matched_map_plans(combined_q, limit=12) if (combined_q and offset == 0) else []
+        return {
+            "status": "success",
+            "count": len(issues),
+            "total_count": summary.get("total", len(issues)),
+            "summary": summary,
+            "matched_map_plans": matched_map_plans,
+            "data": issues,
+        }
     except Exception as e:
         import traceback
         logging.error(f"Error in get_property_issues: {str(e)}\n{traceback.format_exc()}")
         return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/issues/analyze_document")
+async def api_analyze_dev_plan_document(
+    file: UploadFile = File(...),
+    title_hint: Optional[str] = Form(""),
+    source_url: Optional[str] = Form(""),
+):
+    """
+    업로드된 고시문·과업지시서·환경영향평가서(PDF / HWP / HWPX)에서
+    6대 개발 도메인, 정확한 지정지역, 예정역사, 도로 나들목(IC/JCT), 핵심 제원을 추출하고
+    노선도·지구지정계 확정 요약 PDF(_CONFIRMED.pdf) 및 지도 레이어 반영 후보(좌표 포함)를 반환합니다.
+    """
+    try:
+        from crawler.dev_plan_doc_analyzer import DevPlanPDFConfirmer
+        raw = await file.read()
+        if not raw:
+            raise HTTPException(status_code=400, detail="빈 파일입니다.")
+        if len(raw) > 80 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="파일 크기는 최대 80MB까지 지원합니다.")
+        confirmer = DevPlanPDFConfirmer(score_threshold=55)
+        result = confirmer.analyze_file_bytes(
+            file_bytes=raw,
+            filename=file.filename or "document.pdf",
+            title_hint=title_hint or "",
+            source_url=source_url or "",
+        )
+        return result
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_analyze_dev_plan_document: {e}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"문서 분석 중 오류: {str(e)}")
+
+
+@app.post("/api/issues/{issue_id}/analyze_attachments")
+def api_analyze_issue_attachments(issue_id: int):
+    """이슈 고시문의 원문 및 첨부파일(PDF/HWP/HWPX)을 자동 수집·파싱하여 지정지역·예정역사·IC·확정 PDF·좌표를 반환합니다."""
+    try:
+        from crawler.issue_scanner import analyze_issue_attachments
+        return analyze_issue_attachments(issue_id)
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_analyze_issue_attachments: {e}\n{traceback.format_exc()}")
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/issues/confirmed_pdf/{file_id}")
+def api_download_confirmed_pdf(file_id: str, download: bool = False):
+    """DevPlanPDFConfirmer가 생성한 확정 도면 요약 PDF(_CONFIRMED.pdf)를 반환합니다."""
+    from crawler.dev_plan_doc_analyzer import CONFIRMED_PDF_DIR
+    safe_name = os.path.basename(file_id)
+    if not safe_name or ".." in safe_name or not safe_name.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="잘못된 파일명입니다.")
+    fpath = os.path.join(CONFIRMED_PDF_DIR, safe_name)
+    if not os.path.exists(fpath):
+        raise HTTPException(status_code=404, detail="확정 PDF 파일을 찾을 수 없습니다.")
+    import urllib.parse
+    disp = "attachment" if download else "inline"
+    encoded = urllib.parse.quote(safe_name)
+    return FileResponse(
+        fpath,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"{disp}; filename*=UTF-8''{encoded}"},
+    )
+
+
+class MapLayerPreviewRequest(BaseModel):
+    target_layer: str
+    name: str = ""
+    address_query: str = ""
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+
+
+class MapLayerQuickUpdateRequest(BaseModel):
+    target_layer: str  # subways | highway_ic | road_project | redevelopment | industrial | public_housing | urban_dev
+    action: str = "insert"  # insert | update
+    existing_id: Optional[int] = None
+    name: str
+    line_or_road: Optional[str] = ""
+    address: Optional[str] = ""
+    lat: float
+    lng: float
+    radius_m: Optional[int] = 500
+    stage: Optional[str] = "초기 단계 (지구·구역 지정)"
+    target_year: Optional[str] = ""
+    rights_base_date: Optional[str] = ""
+    notes: Optional[str] = ""
+    source_url: Optional[str] = ""
+    custom_geojson: Optional[Any] = None  # SHP(.zip)/GeoJSON 업로드 실제 폴리곤 Geometry
+    batch_features: Optional[List[Dict[str, Any]]] = None  # 다중 피처 SHP 일괄 반영용
+    save_shp_archive: bool = True
+
+
+class MapLayerExportShpRequest(BaseModel):
+    target_layer: str = "redevelopment"
+    name: str = "개발구역"
+    address: Optional[str] = ""
+    lat: Optional[float] = 37.5665
+    lng: Optional[float] = 126.9780
+    radius_m: Optional[int] = 500
+    stage: Optional[str] = ""
+    target_year: Optional[str] = ""
+    rights_base_date: Optional[str] = ""
+    notes: Optional[str] = ""
+    crs_epsg: int = 5186  # 5186(한국 중부원점, QGIS 지적도 표준) | 4326(WGS84)
+    custom_geojson: Optional[Any] = None
+    batch_features: Optional[List[Dict[str, Any]]] = None
+
+
+def _build_circle_polygon_geojson(lat: float, lng: float, radius_m: int = 500, steps: int = 32) -> Tuple[str, float, float, float, float]:
+    """중심 좌표(lat, lng) 기준 반경 radius_m(m)의 원형 GeoJSON Polygon과 BBOX를 생성합니다."""
+    import math
+    r_m = max(80, min(10000, int(radius_m or 500)))
+    d_lat = r_m / 111320.0
+    d_lng = r_m / max(10000.0, 111320.0 * math.cos(math.radians(lat)))
+    ring = []
+    for i in range(steps + 1):
+        ang = (2.0 * math.pi * i) / steps
+        p_lng = round(lng + d_lng * math.cos(ang), 6)
+        p_lat = round(lat + d_lat * math.sin(ang), 6)
+        ring.append([p_lng, p_lat])
+    geom = {"type": "Polygon", "coordinates": [ring]}
+    return (
+        json.dumps(geom, ensure_ascii=False),
+        round(lat - d_lat, 6),
+        round(lat + d_lat, 6),
+        round(lng - d_lng, 6),
+        round(lng + d_lng, 6),
+    )
+
+
+@app.post("/api/map/layers/preview_sync")
+def api_preview_map_layer_sync(req: MapLayerPreviewRequest):
+    """
+    지정지역/역사/IC 주소를 V-World 정밀 지오코딩으로 좌표 확정하고,
+    대상 지도 레이어 DB 테이블에서 기존 중복·인근 항목(수정 대상 후보)을 조회해 반환합니다.
+    """
+    from crawler.dev_plan_doc_analyzer import geocode_korean_address
+
+    if req.lat and req.lng and 33.0 <= float(req.lat) <= 39.0 and 124.0 <= float(req.lng) <= 132.0:
+        geo = {
+            "lat": round(float(req.lat), 6),
+            "lng": round(float(req.lng), 6),
+            "matched_address": req.address_query or req.name,
+            "coord_precision": "manual_confirmed",
+            "precision_label": "✅ 사용자 지정 좌표 확인 완료",
+            "is_exact": True,
+        }
+    else:
+        geo = geocode_korean_address(req.address_query or req.name, fallback_region=req.address_query, fallback_title=req.name)
+
+    lat = float(geo["lat"])
+    lng = float(geo["lng"])
+    layer = (req.target_layer or "urban_dev").strip()
+    name_clean = re.sub(r"\s+", " ", (req.name or "")).strip()
+    short_tok = re.sub(r"\[[^\]]+\]", "", name_clean).strip()[:8]
+    like_tok = f"%{short_tok}%" if len(short_tok) >= 2 else "___NO_MATCH___"
+    pad = 0.008  # 약 800m 반경
+
+    existing_matches: List[Dict[str, Any]] = []
+    if os.path.exists(DB_PATH):
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        try:
+            if layer == "subways":
+                cur.execute(
+                    "SELECT id, name, line, address, lat, lng, status FROM subways "
+                    "WHERE name LIKE ? OR (lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?) LIMIT 12",
+                    (like_tok, lat - pad, lat + pad, lng - pad, lng + pad),
+                )
+                for r in cur.fetchall():
+                    existing_matches.append({
+                        "id": r["id"], "name": r["name"], "sub": f"{r['line']} ({r['status'] or '기존'}) · {r['address'] or ''}",
+                        "lat": r["lat"], "lng": r["lng"],
+                    })
+            elif layer == "highway_ic":
+                cur.execute(
+                    "SELECT id, ic_name, road_name, ic_type, stage_detail, completion_year, lat, lng FROM highway_ic_locations "
+                    "WHERE ic_name LIKE ? OR road_name LIKE ? OR (lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?) LIMIT 12",
+                    (like_tok, like_tok, lat - pad * 1.5, lat + pad * 1.5, lng - pad * 1.5, lng + pad * 1.5),
+                )
+                for r in cur.fetchall():
+                    existing_matches.append({
+                        "id": r["id"], "name": r["ic_name"],
+                        "sub": f"{r['road_name'] or ''} · {r['ic_type'] or ''} · {r['completion_year'] or ''}",
+                        "lat": r["lat"], "lng": r["lng"],
+                    })
+            elif layer == "road_project":
+                cur.execute(
+                    "SELECT id, project_name, road_name, section_name, stage, target_year FROM road_project_segments "
+                    "WHERE project_name LIKE ? OR road_name LIKE ? LIMIT 12",
+                    (like_tok, like_tok),
+                )
+                for r in cur.fetchall():
+                    existing_matches.append({
+                        "id": r["id"], "name": r["project_name"] or r["road_name"],
+                        "sub": f"{r['section_name'] or ''} · {r['stage'] or ''} · {r['target_year'] or ''}",
+                        "lat": lat, "lng": lng,
+                    })
+            elif layer == "redevelopment":
+                cur.execute(
+                    "SELECT id, name, propel_cd, (min_lat+max_lat)/2.0 AS clat, (min_lng+max_lng)/2.0 AS clng "
+                    "FROM redevelopment_zones "
+                    "WHERE name LIKE ? OR (min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?) LIMIT 12",
+                    (like_tok, lat + pad, lat - pad, lng + pad, lng - pad),
+                )
+                for r in cur.fetchall():
+                    existing_matches.append({
+                        "id": r["id"], "name": r["name"], "sub": f"단계코드: {r['propel_cd'] or '초기'}",
+                        "lat": r["clat"], "lng": r["clng"],
+                    })
+            elif layer == "industrial":
+                cur.execute(
+                    "SELECT id, name, (min_lat+max_lat)/2.0 AS clat, (min_lng+max_lng)/2.0 AS clng "
+                    "FROM industrial_polygons "
+                    "WHERE name LIKE ? OR (min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?) LIMIT 12",
+                    (like_tok, lat + pad, lat - pad, lng + pad, lng - pad),
+                )
+                for r in cur.fetchall():
+                    existing_matches.append({
+                        "id": r["id"], "name": r["name"], "sub": "기존 산업단지 폴리곤(industrial_polygons)",
+                        "lat": r["clat"], "lng": r["clng"],
+                    })
+            elif layer in ("public_housing", "urban_dev"):
+                cur.execute(
+                    "SELECT id, name, (min_lat+max_lat)/2.0 AS clat, (min_lng+max_lng)/2.0 AS clng "
+                    "FROM district_units "
+                    "WHERE name LIKE ? OR (min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?) LIMIT 12",
+                    (like_tok, lat + pad, lat - pad, lng + pad, lng - pad),
+                )
+                for r in cur.fetchall():
+                    existing_matches.append({
+                        "id": r["id"], "name": r["name"], "sub": "기존 택지지구·지구단위 레이어",
+                        "lat": r["clat"], "lng": r["clng"],
+                    })
+        except Exception as e:
+            logging.warning(f"preview_sync DB lookup error ({layer}): {e}")
+        finally:
+            conn.close()
+
+    return {
+        "status": "success",
+        "target_layer": layer,
+        "geocode": geo,
+        "existing_matches": existing_matches,
+    }
+
+
+@app.post("/api/map/layers/quick_update")
+def api_quick_update_map_layer(req: MapLayerQuickUpdateRequest):
+    """
+    사용자가 좌표와 내용을 확인·승인(OK)한 개발계획 항목을
+    지도보기 DB(map_data.db)의 해당 레이어 테이블에 신규 추가(INSERT) 또는 기존 항목 수정(UPDATE)합니다.
+    """
+    if not os.path.exists(DB_PATH):
+        raise HTTPException(status_code=404, detail="map_data.db를 찾을 수 없습니다.")
+    lat = float(req.lat)
+    lng = float(req.lng)
+    if not (33.0 <= lat <= 39.0 and 124.0 <= lng <= 132.0):
+        raise HTTPException(status_code=400, detail="유효한 대한민국 위도·경도 범위가 아닙니다.")
+
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="등록할 명칭(역사명·IC명·지구명)을 입력해 주세요.")
+
+    now_str = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
+    layer = (req.target_layer or "").strip()
+    action = "update" if (req.action == "update" and req.existing_id) else "insert"
+    radius_m = max(100, min(5000, int(req.radius_m or 500)))
+
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    record_id = req.existing_id
+    target_table = ""
+    try:
+        if layer == "subways":
+            target_table = "subways"
+            line_nm = (req.line_or_road or "신규예정노선").strip()
+            addr = (req.address or "").strip()
+            if action == "update":
+                cur.execute(
+                    "UPDATE subways SET line=?, name=?, address=?, lat=?, lng=?, status='예정' WHERE id=?",
+                    (line_nm, name, addr, lat, lng, int(req.existing_id)),
+                )
+            else:
+                cur.execute(
+                    "INSERT INTO subways (line, name, address, lat, lng, status) VALUES (?, ?, ?, ?, ?, '예정')",
+                    (line_nm, name, addr, lat, lng),
+                )
+                record_id = cur.lastrowid
+
+        elif layer == "highway_ic":
+            target_table = "highway_ic_locations"
+            road_nm = (req.line_or_road or "광역·고속도로").strip()
+            note_txt = f"{req.notes or ''} {req.source_url or ''}".strip()
+            if action == "update":
+                cur.execute(
+                    "UPDATE highway_ic_locations SET ic_name=?, road_name=?, ic_type='예정', stage_detail=?, "
+                    "dong_name=?, completion_year=?, lat=?, lng=?, notes=?, source='이슈보기_직접반영', updated_at=? WHERE id=?",
+                    (name, road_nm, req.stage or "예정", req.address or "", req.target_year or "", lat, lng, note_txt, now_str, int(req.existing_id)),
+                )
+            else:
+                cur.execute(
+                    "INSERT INTO highway_ic_locations "
+                    "(ic_name, tentative_name, road_name, ic_type, stage_detail, dong_name, sta_info, completion_year, lat, lng, notes, source, updated_at) "
+                    "VALUES (?, ?, ?, '예정', ?, ?, '', ?, ?, ?, ?, '이슈보기_직접반영', ?)",
+                    (name, name, road_nm, req.stage or "예정", req.address or "", req.target_year or "", lat, lng, note_txt, now_str),
+                )
+                record_id = cur.lastrowid
+
+        elif layer == "road_project":
+            target_table = "road_project_segments"
+            road_nm = (req.line_or_road or name).strip()
+            # 중심점 기준 약 1.2km 대표 선형 생성 (추후 상세 노선 좌표로 수정 가능)
+            coords = [[round(lng - 0.006, 6), round(lat - 0.003, 6)], [round(lng, 6), round(lat, 6)], [round(lng + 0.006, 6), round(lat + 0.003, 6)]]
+            pts = [{"name": f"{name} 중심", "lat": lat, "lng": lng}]
+            if action == "update":
+                cur.execute(
+                    "UPDATE road_project_segments SET project_name=?, road_name=?, section_name=?, stage=?, target_year=?, "
+                    "summary=?, coordinates_json=?, points_json=?, updated_at=? WHERE id=?",
+                    (name, road_nm, req.address or "", req.stage or "추진중", req.target_year or "", req.notes or "",
+                     json.dumps(coords, ensure_ascii=False), json.dumps(pts, ensure_ascii=False), now_str, int(req.existing_id)),
+                )
+            else:
+                cur.execute(
+                    "INSERT INTO road_project_segments "
+                    "(project_name, road_name, section_name, road_type, stage, target_year, color, summary, coordinates_json, points_json, source_type, updated_at) "
+                    "VALUES (?, ?, ?, '신설·확장예정', ?, ?, '#ea580c', ?, ?, ?, '이슈보기_직접반영', ?)",
+                    (name, road_nm, req.address or "", req.stage or "추진중", req.target_year or "",
+                     req.notes or "", json.dumps(coords, ensure_ascii=False), json.dumps(pts, ensure_ascii=False), now_str),
+                )
+                record_id = cur.lastrowid
+
+        elif layer == "redevelopment":
+            from crawler.shp_layer_helper import compute_polygon_metrics_and_buffer
+            target_table = "redevelopment_zones"
+            st_raw = req.stage or ""
+            propel_cd = "관리처분" if "관리처분" in st_raw else ("사업시행" if "사업시행" in st_raw else "구역지정")
+            poly_entries = []
+            if req.batch_features and action == "insert":
+                for bf in req.batch_features:
+                    if bf.get("geometry"):
+                        poly_entries.append((str(bf.get("name") or name), bf["geometry"]))
+            if not poly_entries:
+                if req.custom_geojson:
+                    g_obj = req.custom_geojson.get("geometry", req.custom_geojson) if isinstance(req.custom_geojson, dict) else json.loads(req.custom_geojson)
+                    poly_entries.append((name, g_obj))
+                else:
+                    geo_s_tmp, _, _, _, _ = _build_circle_polygon_geojson(lat, lng, radius_m)
+                    poly_entries.append((name, json.loads(geo_s_tmp)))
+
+            saved_shp_feats = []
+            for p_name, p_geom in poly_entries:
+                m = compute_polygon_metrics_and_buffer(p_geom, buffer_m=300)
+                geo_s = json.dumps(m["geometry"], ensure_ascii=False)
+                if action == "update" and len(poly_entries) == 1:
+                    cur.execute(
+                        "UPDATE redevelopment_zones SET name=?, propel_cd=?, min_lat=?, max_lat=?, min_lng=?, max_lng=?, geojson=? WHERE id=?",
+                        (p_name, propel_cd, m["min_lat"], m["max_lat"], m["min_lng"], m["max_lng"], geo_s, int(req.existing_id)),
+                    )
+                else:
+                    cur.execute(
+                        "INSERT INTO redevelopment_zones (name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (p_name, propel_cd, m["min_lat"], m["max_lat"], m["min_lng"], m["max_lng"], geo_s),
+                    )
+                    record_id = cur.lastrowid
+                saved_shp_feats.append({
+                    "name": p_name, "layer": "재개발·재건축", "stage": req.stage or propel_cd,
+                    "address": req.address or "", "target_year": req.target_year or "",
+                    "rights_base_date": req.rights_base_date or "", "notes": req.notes or "",
+                    "geometry": m["geometry"],
+                })
+                try:
+                    cur.execute("SELECT id FROM redevelopment_projects WHERE project_name = ? LIMIT 1", (p_name,))
+                    rp = cur.fetchone()
+                    if rp:
+                        cur.execute(
+                            "UPDATE redevelopment_projects SET bjdong_name=?, stage_name=?, status_summary=?, rights_base_date=?, "
+                            "latitude=?, longitude=?, portal_url=?, updated_at=? WHERE id=?",
+                            (req.address or "", req.stage or propel_cd, req.notes or "", req.rights_base_date or "",
+                             m["center_lat"], m["center_lng"], req.source_url or "", now_str, rp[0]),
+                        )
+                    else:
+                        cur.execute(
+                            "INSERT INTO redevelopment_projects "
+                            "(zone_group, region_scope, project_name, local_gov, bjdong_name, stage_step, stage_name, status_summary, rights_base_date, is_speculative_zone, is_new_signal, latitude, longitude, portal_url, updated_at) "
+                            "VALUES ('이슈감지', '수도권/전국', ?, '', ?, 1, ?, ?, ?, 0, 1, ?, ?, ?, ?)",
+                            (p_name, req.address or "", req.stage or propel_cd, req.notes or "", req.rights_base_date or "",
+                             m["center_lat"], m["center_lng"], req.source_url or "", now_str),
+                        )
+                except Exception as rpe:
+                    logging.warning(f"redevelopment_projects sync note: {rpe}")
+
+        elif layer == "industrial":
+            from crawler.shp_layer_helper import compute_polygon_metrics_and_buffer
+            target_table = "industrial_polygons"
+            poly_entries = []
+            if req.batch_features and action == "insert":
+                for bf in req.batch_features:
+                    if bf.get("geometry"):
+                        poly_entries.append((str(bf.get("name") or name), bf["geometry"]))
+            if not poly_entries:
+                if req.custom_geojson:
+                    g_obj = req.custom_geojson.get("geometry", req.custom_geojson) if isinstance(req.custom_geojson, dict) else json.loads(req.custom_geojson)
+                    poly_entries.append((name, g_obj))
+                else:
+                    geo_s_tmp, _, _, _, _ = _build_circle_polygon_geojson(lat, lng, radius_m)
+                    poly_entries.append((name, json.loads(geo_s_tmp)))
+
+            saved_shp_feats = []
+            for p_name, p_geom in poly_entries:
+                ind_name = p_name if any(k in p_name for k in ("예정", "조성", "산업단지", "산단", "물류")) else f"{p_name} (예정산업단지)"
+                if "예정" not in ind_name and any(k in (req.stage or "") for k in ("초기", "구상", "타당성", "예정", "지정")):
+                    ind_name = f"{ind_name} [조성/예정]"
+                m = compute_polygon_metrics_and_buffer(p_geom, buffer_m=500)
+                poly_s = json.dumps(m["geometry"], ensure_ascii=False)
+                buf_s = json.dumps(m["buffer_geometry"], ensure_ascii=False)
+                det_s = json.dumps({
+                    "category": "예정산업단지" if "예정" in ind_name else "일반산업단지",
+                    "area_sqm": m["area_sqm"],
+                    "area_text": m["area_text"],
+                    "designated_date": req.target_year or now_str[:10],
+                    "stage": req.stage or "지정·조성 예정",
+                    "source": "이슈보기_SHP반영",
+                    "notes": req.notes or "",
+                }, ensure_ascii=False)
+                if action == "update" and len(poly_entries) == 1:
+                    cur.execute(
+                        "UPDATE industrial_polygons SET name=?, polygon_geojson=?, buffer_geojson=?, min_lat=?, max_lat=?, min_lng=?, max_lng=?, details_json=? WHERE id=?",
+                        (ind_name, poly_s, buf_s, m["min_lat"], m["max_lat"], m["min_lng"], m["max_lng"], det_s, int(req.existing_id)),
+                    )
+                else:
+                    cur.execute(
+                        "INSERT INTO industrial_polygons (name, polygon_geojson, buffer_geojson, min_lat, max_lat, min_lng, max_lng, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (ind_name, poly_s, buf_s, m["min_lat"], m["max_lat"], m["min_lng"], m["max_lng"], det_s),
+                    )
+                    record_id = cur.lastrowid
+                try:
+                    cur.execute("INSERT INTO industrial_complexes (name, lat, lng) VALUES (?, ?, ?)", (ind_name, m["center_lat"], m["center_lng"]))
+                except Exception:
+                    pass
+                saved_shp_feats.append({
+                    "name": ind_name, "layer": "예정산업단지", "stage": req.stage or "예정",
+                    "address": req.address or "", "target_year": req.target_year or "",
+                    "rights_base_date": "", "notes": req.notes or "",
+                    "geometry": m["geometry"],
+                })
+
+        elif layer in ("public_housing", "urban_dev"):
+            from crawler.shp_layer_helper import compute_polygon_metrics_and_buffer
+            target_table = "district_units + taekji.geojson"
+            prefix = "[공공택지] " if layer == "public_housing" else "[일반택지·도시개발] "
+            poly_entries = []
+            if req.batch_features and action == "insert":
+                for bf in req.batch_features:
+                    if bf.get("geometry"):
+                        poly_entries.append((str(bf.get("name") or name), bf["geometry"]))
+            if not poly_entries:
+                if req.custom_geojson:
+                    g_obj = req.custom_geojson.get("geometry", req.custom_geojson) if isinstance(req.custom_geojson, dict) else json.loads(req.custom_geojson)
+                    poly_entries.append((name, g_obj))
+                else:
+                    geo_s_tmp, _, _, _, _ = _build_circle_polygon_geojson(lat, lng, radius_m)
+                    poly_entries.append((name, json.loads(geo_s_tmp)))
+
+            st_raw = req.stage or ""
+            step_cd = "CP" if any(k in st_raw for k in ("착공", "분양", "준공", "후기")) else ("DP" if any(k in st_raw for k in ("지구계획", "실시", "중기")) else "DZ")
+            taekji_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "data", "taekji.geojson")
+            taekji_new_features = []
+            saved_shp_feats = []
+
+            for p_name, p_geom in poly_entries:
+                full_name = p_name if p_name.startswith("[") else (prefix + p_name)
+                m = compute_polygon_metrics_and_buffer(p_geom, buffer_m=300)
+                geo_s = json.dumps(m["geometry"], ensure_ascii=False)
+                if action == "update" and len(poly_entries) == 1:
+                    cur.execute(
+                        "UPDATE district_units SET name=?, min_lat=?, max_lat=?, min_lng=?, max_lng=?, geojson=? WHERE id=?",
+                        (full_name, m["min_lat"], m["max_lat"], m["min_lng"], m["max_lng"], geo_s, int(req.existing_id)),
+                    )
+                else:
+                    cur.execute(
+                        "INSERT INTO district_units (name, min_lat, max_lat, min_lng, max_lng, geojson) VALUES (?, ?, ?, ?, ?, ?)",
+                        (full_name, m["min_lat"], m["max_lat"], m["min_lng"], m["max_lng"], geo_s),
+                    )
+                    record_id = cur.lastrowid
+
+                taekji_new_features.append({
+                    "type": "Feature",
+                    "properties": {
+                        "zoneCode": f"CUSTOM_{record_id}_{now_str[:10].replace('-', '')}",
+                        "zoneName": full_name,
+                        "stepCode": step_cd,
+                        "ar": f"{m['area_sqm']:,.1f}",
+                        "_bbox": [m["min_lng"], m["min_lat"], m["max_lng"], m["max_lat"]],
+                        "source": "이슈보기_SHP반영",
+                    },
+                    "geometry": m["geometry"],
+                })
+                saved_shp_feats.append({
+                    "name": full_name, "layer": "공공택지지구" if layer == "public_housing" else "일반택지·도시개발",
+                    "stage": req.stage or step_cd, "address": req.address or "",
+                    "target_year": req.target_year or "", "rights_base_date": "", "notes": req.notes or "",
+                    "geometry": m["geometry"],
+                })
+
+            try:
+                if os.path.exists(taekji_path):
+                    with open(taekji_path, "r", encoding="utf-8") as tf:
+                        tj_doc = json.load(tf)
+                else:
+                    tj_doc = {"type": "FeatureCollection", "features": []}
+                existing_feats = tj_doc.get("features") or []
+                new_names = {nf["properties"]["zoneName"] for nf in taekji_new_features}
+                existing_feats = [ef for ef in existing_feats if (ef.get("properties") or {}).get("zoneName") not in new_names]
+                existing_feats.extend(taekji_new_features)
+                tj_doc["features"] = existing_feats
+                with open(taekji_path, "w", encoding="utf-8") as tf:
+                    json.dump(tj_doc, tf, ensure_ascii=False)
+            except Exception as tje:
+                logging.warning(f"taekji.geojson sync warning: {tje}")
+        else:
+            raise HTTPException(status_code=400, detail=f"지원하지 않는 지도 레이어입니다: {layer}")
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    shp_download_url = None
+    shp_count = 1
+    if layer in ("redevelopment", "industrial", "public_housing", "urban_dev") and req.save_shp_archive:
+        try:
+            from crawler.shp_layer_helper import export_features_to_shp_zip
+            if "saved_shp_feats" in locals() and saved_shp_feats:
+                shp_count = len(saved_shp_feats)
+                _, _, shp_download_url = export_features_to_shp_zip(
+                    saved_shp_feats, layer_name=f"{layer}_{name}", crs_epsg=5186, archive_save=True
+                )
+        except Exception as se:
+            logging.warning(f"SHP archive creation note: {se}")
+
+    verb = "수정(UPDATE)" if action == "update" else f"신규 등록(INSERT · {shp_count}개 피처)"
+    return {
+        "status": "success",
+        "action": action,
+        "target_layer": layer,
+        "table": target_table,
+        "record_id": record_id,
+        "feature_count": shp_count,
+        "lat": lat,
+        "lng": lng,
+        "shp_download_url": shp_download_url,
+        "message": f"✅ '{name}' 항목이 지도 DB({target_table})에 {verb} 완료되었습니다! 지도보기에서 해당 레이어를 켜면 실제 경계로 즉시 표시됩니다.",
+    }
+
+
+@app.post("/api/map/layers/parse_shp_preview")
+async def api_parse_shp_preview(
+    file: UploadFile = File(...),
+    target_layer: str = Form("redevelopment"),
+    default_name: str = Form(""),
+):
+    """업로드된 SHP(.zip) / GeoJSON / GPKG 파일을 파싱·좌표계 자동변환하고 미니맵 미리보기 및 기존 DB 중복 항목을 반환합니다."""
+    try:
+        from crawler.shp_layer_helper import parse_shp_or_gis_upload
+        raw = await file.read()
+        if not raw:
+            raise HTTPException(status_code=400, detail="빈 파일입니다.")
+        parsed = parse_shp_or_gis_upload(raw, file.filename or "layer.zip", default_name=default_name)
+
+        preview_req = MapLayerPreviewRequest(
+            target_layer=target_layer,
+            name=parsed.get("primary_name") or default_name,
+            address_query="",
+            lat=parsed["center_lat"],
+            lng=parsed["center_lng"],
+        )
+        preview_res = api_preview_map_layer_sync(preview_req)
+        parsed["existing_matches"] = preview_res.get("existing_matches", [])
+        return parsed
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_parse_shp_preview: {e}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"SHP 파일 파싱 오류: {str(e)}")
+
+
+@app.post("/api/map/layers/export_shp")
+def api_export_layer_to_shp(req: MapLayerExportShpRequest):
+    """현재 확인된 폴리곤(또는 좌표+반경 초안)을 QGIS 호환 ESRI Shapefile(.zip: .shp/.shx/.dbf/.prj/.cpg)로 내보냅니다."""
+    try:
+        import urllib.parse
+        from crawler.shp_layer_helper import export_features_to_shp_zip
+
+        feats = []
+        if req.batch_features:
+            for bf in req.batch_features:
+                if bf.get("geometry"):
+                    feats.append({
+                        "name": bf.get("name") or req.name,
+                        "layer": req.target_layer,
+                        "stage": req.stage or "",
+                        "address": req.address or "",
+                        "target_year": req.target_year or "",
+                        "rights_base_date": req.rights_base_date or "",
+                        "notes": req.notes or "",
+                        "geometry": bf["geometry"],
+                    })
+        if not feats:
+            if req.custom_geojson:
+                g_obj = req.custom_geojson.get("geometry", req.custom_geojson) if isinstance(req.custom_geojson, dict) else json.loads(req.custom_geojson)
+            else:
+                geo_s_tmp, _, _, _, _ = _build_circle_polygon_geojson(
+                    float(req.lat or 37.5665), float(req.lng or 126.9780), int(req.radius_m or 500)
+                )
+                g_obj = json.loads(geo_s_tmp)
+            feats.append({
+                "name": req.name or "개발구역",
+                "layer": req.target_layer,
+                "stage": req.stage or "",
+                "address": req.address or "",
+                "target_year": req.target_year or "",
+                "rights_base_date": req.rights_base_date or "",
+                "notes": req.notes or "",
+                "geometry": g_obj,
+            })
+
+        zip_bytes, zip_name, _ = export_features_to_shp_zip(
+            feats, layer_name=f"{req.target_layer}_{req.name}", crs_epsg=req.crs_epsg, archive_save=False
+        )
+        encoded = urllib.parse.quote(zip_name)
+        return StreamingResponse(
+            io.BytesIO(zip_bytes),
+            media_type="application/zip",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+        )
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_export_layer_to_shp: {e}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"SHP 생성 오류: {str(e)}")
+
+
+@app.get("/api/map/layers/custom_shp/{filename}")
+def api_download_custom_shp_archive(filename: str):
+    """지도 DB 반영 시 자동 보관된 표준 SHP(.zip) 파일을 다운로드합니다."""
+    import urllib.parse
+    from crawler.shp_layer_helper import CUSTOM_SHP_DIR
+    safe_name = os.path.basename(filename)
+    if not safe_name or ".." in safe_name or not safe_name.lower().endswith(".zip"):
+        raise HTTPException(status_code=400, detail="잘못된 파일명입니다.")
+    fpath = os.path.join(CUSTOM_SHP_DIR, safe_name)
+    if not os.path.exists(fpath):
+        raise HTTPException(status_code=404, detail="SHP 파일을 찾을 수 없습니다.")
+    encoded = urllib.parse.quote(safe_name)
+    return FileResponse(
+        fpath,
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
+
+
+@app.get("/api/issues/analytics")
+def api_get_issues_analytics(
+    region: Optional[str] = None,
+    category: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+):
+    """주제별·일자별 종합 분석자료 + 도로·철도 노선계획 수립 분석 + 재개발·재건축 지역 지정 분석"""
+    try:
+        from crawler.issue_scanner import build_issues_analytics
+        return build_issues_analytics(
+            region=region,
+            category=category,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_get_issues_analytics: {str(e)}\n{traceback.format_exc()}")
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/issues/analytics/pdf_preview")
+def api_preview_issues_analytics_pdf(
+    region: Optional[str] = None,
+    category: Optional[str] = "all",
+    source_filter: Optional[str] = "all",
+    period: Optional[str] = "30d",
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+):
+    """PDF 생성 전 현재 조건(주제·지역·기간·기관)에 매칭되는 공고 건수 및 자동 확장 여부 미리보기"""
+    try:
+        from crawler.issue_pdf_generator import preview_pdf_match_counts
+        return preview_pdf_match_counts(
+            region=region,
+            category=category or "all",
+            source_filter=source_filter or "all",
+            period=period or "30d",
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/issues/analytics/pdf")
+def api_download_issues_analytics_pdf(
+    region: Optional[str] = None,
+    category: Optional[str] = "all",
+    source_filter: Optional[str] = "all",
+    period: Optional[str] = "30d",
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    sort: Optional[str] = "importance",
+    max_cards: int = 30,
+):
+    """주제별(도로·철도·택지·산단·재개발재건축)·지역별·기간별(당일/1주일/한달) 7대 심층항목 정식 PDF 다운로드"""
+    try:
+        from urllib.parse import quote
+        from fastapi.responses import Response
+        from crawler.issue_pdf_generator import build_analytics_pdf_bytes
+
+        pdf_bytes, filename, meta = build_analytics_pdf_bytes(
+            region=region,
+            category=category or "all",
+            source_filter=source_filter or "all",
+            period=period or "30d",
+            date_from=date_from,
+            date_to=date_to,
+            sort_by=sort or "importance",
+            max_cards=max(5, min(60, int(max_cards or 30))),
+        )
+        encoded_fn = quote(filename)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"report.pdf\"; filename*=UTF-8''{encoded_fn}",
+                "X-Report-Total-Matched": str(meta.get("total_matched", 0)),
+                "X-Report-Cards-Included": str(meta.get("cards_included", 0)),
+            },
+        )
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_download_issues_analytics_pdf: {str(e)}\n{traceback.format_exc()}")
+        return {"status": "error", "message": f"PDF 생성 중 오류: {str(e)}"}
+
+
+@app.get("/api/issues/original/{issue_id}")
+def api_get_issue_original(issue_id: int, refresh: bool = False):
+    """선택한 공고의 실제 수집 원문 및 첨부파일·공식 원본 URL 반환 (필요 시 실시간 재조회)"""
+    try:
+        from crawler.issue_scanner import get_issue_original
+        return get_issue_original(issue_id=issue_id, refresh=refresh)
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_get_issue_original: {str(e)}\n{traceback.format_exc()}")
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/issues/scan")
+def api_trigger_early_detection_scan():
+    """KDI PIMAC, EIASS, 서울시, 인천시, 나라장터 공식 포털 실시간 조기감지 수집 실행"""
+    try:
+        from crawler.early_detection_crawler import run_full_early_detection_crawl
+        result = run_full_early_detection_crawl(purge_dummies=True)
+        return {"status": "success", "result": result}
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_trigger_early_detection_scan: {str(e)}\n{traceback.format_exc()}")
+        return {"status": "error", "message": str(e)}
+
 
 @app.get("/api/issues/region_coords")
 def api_resolve_region_coords(q: Optional[str] = None, title: Optional[str] = None):
@@ -1909,7 +2798,10 @@ def get_map_pois(
 
     subways = []
     if not active_types or "subways" in active_types:
-        cursor.execute(f"SELECT line, name, address, lat, lng, status FROM subways{combined_condition} LIMIT 500", combined_params)
+        if active_types == ["subways"] and not query_condition and not region_condition:
+            cursor.execute("SELECT line, name, address, lat, lng, status FROM subways WHERE lat IS NOT NULL AND lng IS NOT NULL")
+        else:
+            cursor.execute(f"SELECT line, name, address, lat, lng, status FROM subways{combined_condition} LIMIT 500", combined_params)
         subways = [dict(row) for row in cursor.fetchall()]
     
     universities = []
@@ -1988,18 +2880,41 @@ def get_map_industrial_polygons(
         conn.close()
         return {"status": "success", "data": []}
         
+    cursor.execute("PRAGMA table_info(industrial_polygons)")
+    ind_cols = {row[1] for row in cursor.fetchall()}
+    has_details = "details_json" in ind_cols
+    det_select = ", details_json" if has_details else ""
+
     c_lat = (min_lat + max_lat) / 2.0
     c_lng = (min_lng + max_lng) / 2.0
     
     query = f'''
-        SELECT id, name, polygon_geojson, min_lat, max_lat, min_lng, max_lng FROM industrial_polygons
+        SELECT id, name, polygon_geojson, min_lat, max_lat, min_lng, max_lng{det_select} FROM industrial_polygons
         WHERE max_lat >= ? AND min_lat <= ? 
           AND max_lng >= ? AND min_lng <= ?
-        ORDER BY (max_lat - {c_lat})*(max_lat - {c_lat}) + (max_lng - {c_lng})*(max_lng - {c_lng}) ASC
-        LIMIT 350
+        ORDER BY
+          CASE
+            WHEN name LIKE '%예정%' OR name LIKE '%조성%' OR name LIKE '%반도체%' OR name LIKE '%특화단지%' OR name LIKE '%후보지%' OR name LIKE '%테크노밸리%' THEN 0
+            ELSE 1
+          END ASC,
+          (max_lat - {c_lat})*(max_lat - {c_lat}) + (max_lng - {c_lng})*(max_lng - {c_lng}) ASC
+        LIMIT 500
     '''
     cursor.execute(query, (min_lat, max_lat, min_lng, max_lng))
-    polygons = [dict(row) for row in cursor.fetchall()]
+    polygons = []
+    for row in cursor.fetchall():
+        item = dict(row)
+        raw_det = item.pop("details_json", None)
+        meta = {}
+        if raw_det:
+            try:
+                parsed = json.loads(raw_det)
+                if isinstance(parsed, dict):
+                    meta = parsed
+            except Exception:
+                meta = {}
+        item["meta"] = meta
+        polygons.append(item)
     
     conn.close()
     
@@ -2010,6 +2925,7 @@ def get_map_industrial_polygons(
 
 @app.get("/api/map/redevelopment_zones")
 def get_map_redevelopment_zones(
+    response: Response,
     min_lat: Optional[float] = None,
     max_lat: Optional[float] = None,
     min_lng: Optional[float] = None,
@@ -2021,30 +2937,47 @@ def get_map_redevelopment_zones(
     if not (min_lat and max_lat and min_lng and max_lng):
         return {"status": "success", "data": []}
         
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA temp_store = MEMORY;")
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
-    
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='redevelopment_zones'")
-    if not cursor.fetchone():
-        conn.close()
-        return {"status": "success", "data": []}
-        
+
     c_lat = (min_lat + max_lat) / 2.0
     c_lng = (min_lng + max_lng) / 2.0
-    
-    query = f'''
-        SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson FROM redevelopment_zones
-        WHERE max_lat >= ? AND min_lat <= ? 
-          AND max_lng >= ? AND min_lng <= ?
-        ORDER BY (max_lat - {c_lat})*(max_lat - {c_lat}) + (max_lng - {c_lng})*(max_lng - {c_lng}) ASC
-        LIMIT 600
-    '''
-    cursor.execute(query, (min_lat, max_lat, min_lng, max_lng))
-    data = [dict(row) for row in cursor.fetchall()]
-    
+
+    # 2단 고속 쿼리: 1단계 커버링 인덱스로 좌표만 정렬해 상위 600개 ID 추출 -> 2단계 해당 ID의 geojson만 로드
+    try:
+        cursor.execute(
+            """
+            SELECT id FROM redevelopment_zones
+            WHERE max_lat >= ? AND min_lat <= ?
+              AND max_lng >= ? AND min_lng <= ?
+            ORDER BY (max_lat - ?) * (max_lat - ?) + (max_lng - ?) * (max_lng - ?) ASC
+            LIMIT 600
+            """,
+            (min_lat, max_lat, min_lng, max_lng, c_lat, c_lat, c_lng, c_lng),
+        )
+        top_ids = [r[0] for r in cursor.fetchall()]
+        if not top_ids:
+            conn.close()
+            response.headers["Cache-Control"] = "public, max-age=300"
+            return {"status": "success", "data": []}
+
+        placeholders = ",".join("?" for _ in top_ids)
+        cursor.execute(
+            f"SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson FROM redevelopment_zones WHERE id IN ({placeholders})",
+            top_ids,
+        )
+        data = [dict(row) for row in cursor.fetchall()]
+    except sqlite3.OperationalError:
+        conn.close()
+        return {"status": "success", "data": []}
+
     conn.close()
+    response.headers["Cache-Control"] = "public, max-age=300"
     return {"status": "success", "data": data}
+
+
 
 
 @app.get("/api/map/zoning")
@@ -2053,7 +2986,8 @@ def get_map_zoning(
     max_lat: Optional[float] = None,
     min_lng: Optional[float] = None,
     max_lng: Optional[float] = None,
-    zoom: Optional[float] = None
+    zoom: Optional[float] = None,
+    planned_only: Optional[int] = 0
 ):
     if not os.path.exists(DB_PATH):
         return {"status": "error", "message": "DB not found"}
@@ -2069,47 +3003,101 @@ def get_map_zoning(
     if not cursor.fetchone():
         conn.close()
         return {"status": "success", "data": []}
-        
-    query = '''
-        SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson FROM zoning_polygons
+
+    def _parse_meta(raw_val):
+        if not raw_val:
+            return {}
+        try:
+            parsed = json.loads(raw_val)
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
+
+    low_zoom_planned = bool(planned_only) or (zoom is not None and zoom < 12.0)
+
+    cursor.execute("PRAGMA table_info(zoning_polygons)")
+    z_cols = {row[1] for row in cursor.fetchall()}
+    z_det_select = ", details_json" if "details_json" in z_cols else ""
+
+    query = f'''
+        SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson{z_det_select} FROM zoning_polygons
         WHERE max_lat >= ? AND min_lat <= ? 
           AND max_lng >= ? AND min_lng <= ?
     '''
     params = [min_lat, max_lat, min_lng, max_lng]
-    
-    if zoom is not None and zoom < 13:
-        query += " AND name != '계획관리지역'"
-        
-    query += " ORDER BY CASE WHEN propel_cd IN ('산업단지_예정', '공공주택지구_예정') THEN 0 ELSE 1 END LIMIT 1500"
+
+    if low_zoom_planned:
+        query += " AND propel_cd IN ('산업단지_예정', '공공주택지구_예정')"
+        query += " ORDER BY CASE WHEN propel_cd = '산업단지_예정' THEN 0 ELSE 1 END LIMIT 600"
+    else:
+        if zoom is not None and zoom < 13:
+            query += " AND name != '계획관리지역'"
+        query += " ORDER BY CASE WHEN propel_cd IN ('산업단지_예정', '공공주택지구_예정') THEN 0 ELSE 1 END LIMIT 1500"
     
     cursor.execute(query, params)
-    data = [dict(row) for row in cursor.fetchall()]
+    data = []
+    for row in cursor.fetchall():
+        item = dict(row)
+        raw_det = item.pop("details_json", None)
+        item["meta"] = _parse_meta(raw_det)
+        data.append(item)
 
     # 산업단지 및 산업단지 예정지역(industrial_polygons)도 용도지역(일반공업지역/산업단지) 레이어에 통합 제공
     try:
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='industrial_polygons'")
         if cursor.fetchone():
-            cursor.execute(
+            cursor.execute("PRAGMA table_info(industrial_polygons)")
+            ind_cols = {row[1] for row in cursor.fetchall()}
+            ind_det_select = ", details_json" if "details_json" in ind_cols else ""
+
+            if low_zoom_planned:
+                ind_query = f'''
+                    SELECT id, name, polygon_geojson, min_lat, max_lat, min_lng, max_lng{ind_det_select} FROM industrial_polygons
+                    WHERE max_lat >= ? AND min_lat <= ?
+                      AND max_lng >= ? AND min_lng <= ?
+                      AND (
+                        name LIKE '%예정%' OR name LIKE '%조성%' OR name LIKE '%반도체%'
+                        OR name LIKE '%공공주택%' OR name LIKE '%특화단지%' OR name LIKE '%후보지%'
+                        OR name LIKE '%테크노밸리%' OR name LIKE '%클러스터%'
+                      )
+                    ORDER BY CASE
+                      WHEN name LIKE '%공급시설%' OR name LIKE '%준용시설%' THEN 2
+                      WHEN name LIKE '%반도체%' OR name LIKE '%국가산단%' OR name LIKE '%첨단%' OR name LIKE '%특화단지%' THEN 0
+                      ELSE 1
+                    END
+                    LIMIT 500
                 '''
-                SELECT id, name, polygon_geojson, min_lat, max_lat, min_lng, max_lng FROM industrial_polygons
-                WHERE max_lat >= ? AND min_lat <= ?
-                  AND max_lng >= ? AND min_lng <= ?
-                LIMIT 200
-                ''',
-                (min_lat, max_lat, min_lng, max_lng),
-            )
+            else:
+                ind_query = f'''
+                    SELECT id, name, polygon_geojson, min_lat, max_lat, min_lng, max_lng{ind_det_select} FROM industrial_polygons
+                    WHERE max_lat >= ? AND min_lat <= ?
+                      AND max_lng >= ? AND min_lng <= ?
+                    ORDER BY CASE
+                      WHEN name LIKE '%예정%' OR name LIKE '%조성%' OR name LIKE '%반도체%' OR name LIKE '%특화단지%' OR name LIKE '%후보지%' THEN 0
+                      ELSE 1
+                    END
+                    LIMIT 400
+                '''
+            cursor.execute(ind_query, (min_lat, max_lat, min_lng, max_lng))
             for ind_row in cursor.fetchall():
                 ind_nm = str(ind_row["name"] or "일반산업단지").strip()
-                is_planned = ("예정" in ind_nm) or ("조성" in ind_nm)
+                is_pub = ("공공주택" in ind_nm) or ("배후신도시" in ind_nm)
+                is_planned = (
+                    ("예정" in ind_nm) or ("조성" in ind_nm) or ("특화단지" in ind_nm)
+                    or ("반도체" in ind_nm) or ("후보지" in ind_nm) or ("테크노밸리" in ind_nm)
+                    or ("클러스터" in ind_nm)
+                )
+                raw_ind_det = ind_row["details_json"] if "details_json" in ind_row.keys() else None
                 data.append({
                     "id": f"ind_{ind_row['id']}",
                     "name": f"일반공업지역·산업단지 ({ind_nm})",
-                    "propel_cd": "산업단지_예정" if is_planned else "산업단지",
+                    "propel_cd": "공공주택지구_예정" if is_pub else ("산업단지_예정" if is_planned else "산업단지"),
                     "min_lat": ind_row["min_lat"],
                     "max_lat": ind_row["max_lat"],
                     "min_lng": ind_row["min_lng"],
                     "max_lng": ind_row["max_lng"],
                     "geojson": ind_row["polygon_geojson"],
+                    "meta": _parse_meta(raw_ind_det),
                 })
     except Exception as ind_e:
         logging.warning(f"Failed to merge industrial_polygons into zoning: {ind_e}")
@@ -2117,7 +3105,7 @@ def get_map_zoning(
     conn.close()
 
     # 로컬 DB에 해당 지역 상업지역 폴리곤이 없는 경우(지방 도시 등) V-World LT_C_UQ111 실시간 보완
-    if not any("상업" in str(d.get("name", "")) for d in data) and (zoom is None or zoom >= 12.5):
+    if not low_zoom_planned and not any("상업" in str(d.get("name", "")) for d in data) and (zoom is None or zoom >= 12.5):
         try:
             vw_polys = fetch_vworld_commercial_polygons_in_bbox(min_lat, min_lng, max_lat, max_lng)
             for vp in vw_polys:
@@ -2126,6 +3114,7 @@ def get_map_zoning(
                     "name": vp.get("name") or "상업지역",
                     "propel_cd": "",
                     "geojson": json.dumps(vp.get("geojson"), ensure_ascii=False),
+                    "meta": {},
                 })
         except Exception:
             pass
@@ -2170,6 +3159,8 @@ def get_map_planning_roads(
     
     conn.close()
     return {"status": "success", "data": data}
+
+
 
 
 @app.get("/api/map/road_widths")
@@ -2602,6 +3593,8 @@ def get_district_units(
     conn.close()
     return {"status": "success", "data": data}
 
+
+
 @app.get("/api/map/deregulation_zones")
 def get_deregulation_zones(
     min_lat: Optional[float] = None,
@@ -2656,6 +3649,8 @@ def get_deregulation_zones(
     conn.close()
     return {"status": "success", "data": data}
 
+
+
 @app.get("/api/map/unexecuted_facilities")
 def get_map_unexecuted_facilities(
     min_lat: Optional[float] = None,
@@ -2682,7 +3677,7 @@ def get_map_unexecuted_facilities(
     c_lng = (min_lng + max_lng) / 2.0
     
     query = f'''
-        SELECT id, name, geojson FROM unexecuted_facilities
+        SELECT id, name, gosi_year, geojson FROM unexecuted_facilities
         WHERE max_lat >= ? AND min_lat <= ? 
           AND max_lng >= ? AND min_lng <= ?
         ORDER BY (max_lat - {c_lat})*(max_lat - {c_lat}) + (max_lng - {c_lng})*(max_lng - {c_lng}) ASC
@@ -2694,8 +3689,509 @@ def get_map_unexecuted_facilities(
     conn.close()
     return {"status": "success", "data": data}
 
+
+def _extract_geojson_centroid(geom: dict) -> tuple[Optional[float], Optional[float]]:
+    """Polygon / MultiPolygon GeoJSON의 외곽 링 중심점(lat, lng)을 계산한다."""
+    if not isinstance(geom, dict):
+        return None, None
+    gtype = geom.get("type")
+    coords = geom.get("coordinates") or []
+    ring = None
+    if gtype == "Polygon" and coords and isinstance(coords[0], list):
+        ring = coords[0]
+    elif gtype == "MultiPolygon" and coords and coords[0] and isinstance(coords[0][0], list):
+        ring = coords[0][0]
+    elif gtype == "Point" and len(coords) >= 2:
+        return float(coords[1]), float(coords[0])
+    if not ring:
+        return None, None
+    pts = [p for p in ring if isinstance(p, (list, tuple)) and len(p) >= 2]
+    if not pts:
+        return None, None
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    avg_lng = sum(float(p[0]) for p in pts) / len(pts)
+    avg_lat = sum(float(p[1]) for p in pts) / len(pts)
+    return round(avg_lat, 7), round(avg_lng, 7)
+
+
+def _ensure_unpaid_land_tables(conn: sqlite3.Connection) -> None:
+    cur = conn.cursor()
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS unpaid_land_parcels (
+            pnu TEXT PRIMARY KEY,
+            sido TEXT,
+            sigungu TEXT,
+            dong TEXT,
+            addr TEXT,
+            jibun TEXT,
+            jimok_char TEXT,
+            jimok_name TEXT,
+            posesn_code TEXT,
+            posesn_name TEXT,
+            area_sqm REAL,
+            area_py REAL,
+            jiga INTEGER,
+            share_cnt INTEGER,
+            lat REAL,
+            lng REAL,
+            geojson TEXT,
+            updated_at TEXT
+        )
+        """
+    )
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_unpaid_lat_lng ON unpaid_land_parcels(lat, lng)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_unpaid_jimok_lat_lng ON unpaid_land_parcels(jimok_char, lat, lng)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_unpaid_sigungu ON unpaid_land_parcels(sido, sigungu, dong)")
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS unpaid_land_owner_cache (
+            pnu TEXT PRIMARY KEY,
+            posesn_code TEXT,
+            posesn_name TEXT,
+            jimok_name TEXT,
+            area_sqm REAL,
+            share_cnt INTEGER,
+            updated_at TEXT
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS unpaid_land_sync_cells (
+            cell_key TEXT PRIMARY KEY,
+            region_name TEXT,
+            status TEXT,
+            scanned_cnt INTEGER DEFAULT 0,
+            personal_found INTEGER DEFAULT 0,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.commit()
+
+
+def _parse_addr_admin_parts(addr: str) -> tuple[str, str, str]:
+    toks = [t for t in str(addr or "").strip().split() if t]
+    if not toks:
+        return "", "", ""
+    sido = toks[0]
+    sigungu = toks[1] if len(toks) > 1 else ""
+    dong = ""
+    if len(toks) > 2:
+        if toks[2].endswith("구") and not sigungu.endswith("구"):
+            sigungu = f"{sigungu} {toks[2]}"
+            dong = toks[3] if len(toks) > 3 else ""
+        else:
+            dong = toks[2]
+    return sido, sigungu, dong
+
+
+_UNPAID_TABLES_ENSURED = False
+_UNPAID_WIDE_CACHE: Dict[str, Any] = {}
+
+
+@app.get("/api/map/unpaid_land")
+def get_map_unpaid_land(
+    min_lat: Optional[float] = None,
+    max_lat: Optional[float] = None,
+    min_lng: Optional[float] = None,
+    max_lng: Optional[float] = None,
+    jimoks: Optional[str] = "도,천,구",
+    zoom: Optional[int] = 15,
+    live_refresh: Optional[bool] = False,
+):
+    """
+    사전 적재 DB(unpaid_land_parcels) 기반 3단계 줌 고속 미불용지 조회 + 선택적 V-World 실시간 보완:
+    - 기본(live_refresh=False): 로컬/EC2 SQLite DB에서 20ms 이내 응답 (V-World 502 영향 ZERO!)
+      * zoom <= 11: 시군구별 밀집 버블 집계 (cluster_wide, 60초 TTL 캐시)
+      * zoom 12~14: 읍면동별 클러스터 배지 집계 (cluster_dong)
+      * zoom >= 15: 개별 필지 포인트 좌표 + 경계 폴리곤 (parcels)
+    - live_refresh=True (zoom >= 15 수동 보완 클릭 시): V-World 실시간 조회 후 DB 자동 누적·갱신
+    """
+    global _UNPAID_TABLES_ENSURED
+    import time
+    import urllib.request
+    import urllib.parse
+    from concurrent.futures import ThreadPoolExecutor
+
+    allowed_jimoks = tuple(j.strip() for j in (jimoks or "도,천,구").split(",") if j.strip() in ("도", "천", "구"))
+    if not allowed_jimoks:
+        return {"status": "success", "mode": "parcels", "data": [], "clusters": [], "personal_count": 0, "db_total_count": 0}
+
+    z_val = int(zoom or 15)
+    # 줌 11 이하 광역 집계 고속 메모리 캐시 (60초 TTL, DB 락 제로)
+    if not live_refresh and z_val <= 11:
+        ckey = f"{','.join(allowed_jimoks)}|{round(min_lat or 0, 1)}|{round(max_lat or 0, 1)}|{round(min_lng or 0, 1)}|{round(max_lng or 0, 1)}"
+        cached_entry = _UNPAID_WIDE_CACHE.get(ckey)
+        if cached_entry and (time.time() - cached_entry[0]) < 60.0:
+            return cached_entry[1]
+
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.row_factory = sqlite3.Row
+    if not _UNPAID_TABLES_ENSURED or live_refresh:
+        _ensure_unpaid_land_tables(conn)
+        _UNPAID_TABLES_ENSURED = True
+    cur = conn.cursor()
+
+    j_ph = ",".join("?" for _ in allowed_jimoks)
+    db_total_count = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_parcels").fetchone()[0] or 0)
+    sync_done = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_sync_cells WHERE status='done'").fetchone()[0] or 0)
+    sync_total = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_sync_cells").fetchone()[0] or 0)
+
+    # ------------------------------------------------------------------
+    # 모드 A: 명시적 V-World 실시간 보완 요청 (live_refresh=True & 줌 15+)
+    # ------------------------------------------------------------------
+    if live_refresh:
+        if not (min_lat and max_lat and min_lng and max_lng):
+            conn.close()
+            return {"status": "error", "message": "조회 좌표 영역이 필요합니다.", "data": []}
+        lat_span = abs(max_lat - min_lat)
+        lng_span = abs(max_lng - min_lng)
+        if lat_span > 0.045 or lng_span > 0.060:
+            conn.close()
+            return {
+                "status": "zoom_required",
+                "message": "V-World 실시간 보완 조회는 지도를 줌 15 이상으로 확대한 상태에서 이용해 주세요.",
+                "data": [],
+                "db_total_count": db_total_count,
+            }
+
+        c_lat0 = (min_lat + max_lat) / 2.0
+        c_lng0 = (min_lng + max_lng) / 2.0
+        eff_lat_half = min(lat_span / 2.0, 0.0085)
+        eff_lng_half = min(lng_span / 2.0, 0.0110)
+
+        vworld_key = (os.environ.get("VWORLD_API_KEY") or "").strip()
+        vworld_domain = (os.environ.get("VWORLD_DOMAIN") or "ai-auction-experts.cloud").strip()
+        if not vworld_key:
+            try:
+                from vworld_land_service import VWORLD_API_KEY as _VW_KEY, VWORLD_DOMAIN as _VW_DOM
+                vworld_key = (_VW_KEY or "").strip()
+                vworld_domain = (_VW_DOM or vworld_domain).strip()
+            except Exception:
+                pass
+        if not vworld_key:
+            conn.close()
+            return {"status": "error", "message": "VWORLD_API_KEY가 설정되어 있지 않습니다.", "data": []}
+
+        def _fetch_jimok_features(j_char: str) -> tuple[str, list, int, Optional[str]]:
+            attempts = [(1.0, 150, 12), (0.6, 100, 12), (0.35, 80, 10)]
+            last_err = None
+            for idx_a, (scale, sz, to_sec) in enumerate(attempts):
+                lh = eff_lat_half * scale
+                gh = eff_lng_half * scale
+                bbox_str = f"{c_lng0 - gh:.6f},{c_lat0 - lh:.6f},{c_lng0 + gh:.6f},{c_lat0 + lh:.6f}"
+                attr_q = urllib.parse.quote(f"jibun:like:%{j_char}")
+                u = (
+                    f"https://api.vworld.kr/req/data?service=data&request=GetFeature&data=LP_PA_CBND_BUBUN"
+                    f"&key={urllib.parse.quote(vworld_key)}&domain={urllib.parse.quote(vworld_domain)}"
+                    f"&format=json&size={sz}&geomFilter=BOX({bbox_str})&attrFilter={attr_q}"
+                )
+                try:
+                    rq = urllib.request.Request(u, headers={"Referer": f"https://{vworld_domain}", "User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(rq, timeout=to_sec) as r:
+                        dj = json.loads(r.read().decode("utf-8"))
+                    resp_obj = dj.get("response") or {}
+                    st = resp_obj.get("status")
+                    if st == "NOT_FOUND":
+                        return j_char, [], 0, None
+                    if st == "OK":
+                        feats = ((resp_obj.get("result") or {}).get("featureCollection") or {}).get("features") or []
+                        tot_rec = int((resp_obj.get("record") or {}).get("total") or len(feats))
+                        return j_char, feats, tot_rec, None
+                    last_err = (resp_obj.get("error") or {}).get("text") or f"V-World status={st}"
+                except Exception as exc:
+                    last_err = str(exc)
+                if idx_a < len(attempts) - 1:
+                    time.sleep(0.35)
+            return j_char, [], 0, last_err
+
+        all_features = []
+        total_scanned = 0
+        errors = []
+        with ThreadPoolExecutor(max_workers=len(allowed_jimoks)) as ex:
+            for _jc, feats, tot_rec, err_txt in ex.map(_fetch_jimok_features, allowed_jimoks):
+                if err_txt:
+                    errors.append(f"{_jc}:{err_txt}")
+                else:
+                    all_features.extend(feats)
+                    total_scanned += tot_rec
+
+        if not all_features and errors and len(errors) == len(allowed_jimoks):
+            conn.close()
+            return {
+                "status": "error",
+                "message": f"V-World 서버 일시 혼잡(502) — 기존 DB 적재 데이터({db_total_count:,}필지)를 우선 이용해 주세요.",
+                "data": [],
+                "db_total_count": db_total_count,
+            }
+
+        candidates = []
+        seen_pnu = set()
+        for ft in all_features:
+            props = ft.get("properties") or {}
+            pnu = str(props.get("pnu") or "").strip()
+            jibun = str(props.get("jibun") or "").strip()
+            if not pnu or pnu in seen_pnu or not jibun or not jibun.endswith(allowed_jimoks):
+                continue
+            geom = ft.get("geometry") or {}
+            c_lat, c_lng = _extract_geojson_centroid(geom)
+            if c_lat is None or c_lng is None:
+                continue
+            seen_pnu.add(pnu)
+            jiga_raw = str(props.get("jiga") or "").strip()
+            candidates.append({
+                "pnu": pnu,
+                "jibun": jibun,
+                "jimok_char": jibun[-1],
+                "addr": str(props.get("addr") or "").strip(),
+                "jiga": int(float(jiga_raw)) if jiga_raw.replace(".", "", 1).isdigit() else 0,
+                "lat": c_lat,
+                "lng": c_lng,
+                "geojson": geom,
+            })
+
+        if candidates:
+            cache_map: Dict[str, Dict[str, Any]] = {}
+            pnu_list = [c["pnu"] for c in candidates]
+            ph = ",".join("?" for _ in pnu_list)
+            for row in cur.execute(f"SELECT * FROM unpaid_land_owner_cache WHERE pnu IN ({ph})", pnu_list).fetchall():
+                cache_map[row["pnu"]] = dict(row)
+            missing_pnus = [p for p in pnu_list if p not in cache_map][:90]
+
+            def _fetch_owner(pnu_code: str) -> tuple[str, Optional[Dict[str, Any]]]:
+                u = (
+                    f"https://api.vworld.kr/ned/data/ladfrlList?key={urllib.parse.quote(vworld_key)}"
+                    f"&domain={urllib.parse.quote(vworld_domain)}&pnu={pnu_code}&format=json&numOfRows=5&pageNo=1"
+                )
+                for attempt in range(2):
+                    try:
+                        rq = urllib.request.Request(u, headers={"Referer": f"https://{vworld_domain}", "User-Agent": "Mozilla/5.0"})
+                        with urllib.request.urlopen(rq, timeout=8) as r:
+                            dj = json.loads(r.read().decode("utf-8"))
+                        items = ((dj.get("ladfrlVOList") or {}).get("ladfrlVOList")) or []
+                        if items and isinstance(items, list):
+                            it = items[0]
+                            return pnu_code, {
+                                "pnu": pnu_code,
+                                "posesn_code": str(it.get("posesnSeCode") or "").strip(),
+                                "posesn_name": str(it.get("posesnSeCodeNm") or "").strip(),
+                                "jimok_name": str(it.get("lndcgrCodeNm") or "").strip(),
+                                "area_sqm": float(it.get("lndpclAr") or 0),
+                                "share_cnt": int(it.get("cnrsPsnCo") or 0) if str(it.get("cnrsPsnCo") or "").isdigit() else 0,
+                            }
+                        break
+                    except Exception:
+                        if attempt == 0:
+                            time.sleep(0.2)
+                return pnu_code, None
+
+            now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            if missing_pnus:
+                with ThreadPoolExecutor(max_workers=10) as ex:
+                    for pnu_k, info in ex.map(_fetch_owner, missing_pnus):
+                        if info:
+                            cache_map[pnu_k] = info
+                            cur.execute(
+                                """
+                                INSERT OR REPLACE INTO unpaid_land_owner_cache
+                                (pnu, posesn_code, posesn_name, jimok_name, area_sqm, share_cnt, updated_at)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)
+                                """,
+                                (pnu_k, info["posesn_code"], info["posesn_name"], info["jimok_name"], info["area_sqm"], info["share_cnt"], now_iso),
+                            )
+
+            jimok_fallback_label = {"도": "도로", "천": "하천", "구": "구거"}
+            for c in candidates:
+                ow = cache_map.get(c["pnu"])
+                if not ow:
+                    continue
+                p_code = str(ow.get("posesn_code") or "").strip()
+                p_name = str(ow.get("posesn_name") or "").strip()
+                if p_code == "01" or p_name == "개인":
+                    sido, sigungu, dong = _parse_addr_admin_parts(c["addr"])
+                    area_sqm = round(float(ow.get("area_sqm") or 0), 2)
+                    area_py = round(area_sqm / 3.305785, 2) if area_sqm > 0 else 0.0
+                    cur.execute(
+                        """
+                        INSERT OR REPLACE INTO unpaid_land_parcels
+                        (pnu, sido, sigungu, dong, addr, jibun, jimok_char, jimok_name,
+                         posesn_code, posesn_name, area_sqm, area_py, jiga, share_cnt, lat, lng, geojson, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            c["pnu"], sido, sigungu, dong, c["addr"], c["jibun"], c["jimok_char"],
+                            ow.get("jimok_name") or jimok_fallback_label.get(c["jimok_char"], c["jimok_char"]),
+                            p_code or "01", p_name or "개인", area_sqm, area_py, c["jiga"],
+                            int(ow.get("share_cnt") or 0), c["lat"], c["lng"],
+                            json.dumps(c["geojson"], ensure_ascii=False), now_iso,
+                        ),
+                    )
+                else:
+                    # 보상 완료로 국·공유지 전환된 필지는 미불용지 테이블에서 제거
+                    cur.execute("DELETE FROM unpaid_land_parcels WHERE pnu = ?", (c["pnu"],))
+            conn.commit()
+            db_total_count = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_parcels").fetchone()[0] or 0)
+
+    # ------------------------------------------------------------------
+    # 모드 B: DB 기반 3단계 줌 고속 조회 (50ms 이내, 줌아웃 광역 뷰 지원)
+    # ------------------------------------------------------------------
+    z_val = int(zoom or 15)
+    bbox_cond = ""
+    bbox_params: list = list(allowed_jimoks)
+    if min_lat is not None and max_lat is not None and min_lng is not None and max_lng is not None:
+        bbox_cond = " AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?"
+        bbox_params.extend([min_lat, max_lat, min_lng, max_lng])
+
+    if z_val <= 11:
+        rows = cur.execute(
+            f"""
+            SELECT COALESCE(NULLIF(sido, ''), '기타') AS sido,
+                   COALESCE(NULLIF(sigungu, ''), '기타') AS sigungu,
+                   COUNT(*) AS total,
+                   SUM(CASE WHEN jimok_char='도' THEN 1 ELSE 0 END) AS do_cnt,
+                   SUM(CASE WHEN jimok_char='천' THEN 1 ELSE 0 END) AS cheon_cnt,
+                   SUM(CASE WHEN jimok_char='구' THEN 1 ELSE 0 END) AS gu_cnt,
+                   AVG(lat) AS lat,
+                   AVG(lng) AS lng
+            FROM unpaid_land_parcels
+            WHERE jimok_char IN ({j_ph}){bbox_cond}
+            GROUP BY sido, sigungu
+            ORDER BY total DESC
+            LIMIT 200
+            """,
+            bbox_params,
+        ).fetchall()
+        clusters = [
+            {
+                "label": r["sigungu"] if r["sigungu"] != "기타" else r["sido"],
+                "sido": r["sido"],
+                "sigungu": r["sigungu"],
+                "total": int(r["total"]),
+                "do_cnt": int(r["do_cnt"] or 0),
+                "cheon_cnt": int(r["cheon_cnt"] or 0),
+                "gu_cnt": int(r["gu_cnt"] or 0),
+                "lat": round(float(r["lat"]), 6),
+                "lng": round(float(r["lng"]), 6),
+            }
+            for r in rows
+        ]
+        view_total = sum(c["total"] for c in clusters)
+        conn.close()
+        resp_wide = {
+            "status": "success",
+            "mode": "cluster_wide",
+            "clusters": clusters,
+            "data": [],
+            "personal_count": view_total,
+            "db_total_count": db_total_count,
+            "sync_done": sync_done,
+            "sync_total": sync_total,
+        }
+        if not live_refresh:
+            _UNPAID_WIDE_CACHE[ckey] = (time.time(), resp_wide)
+        return resp_wide
+
+    if z_val <= 14:
+        rows = cur.execute(
+            f"""
+            SELECT COALESCE(NULLIF(sigungu, ''), '기타') AS sigungu,
+                   COALESCE(NULLIF(dong, ''), '인근') AS dong,
+                   COUNT(*) AS total,
+                   SUM(CASE WHEN jimok_char='도' THEN 1 ELSE 0 END) AS do_cnt,
+                   SUM(CASE WHEN jimok_char='천' THEN 1 ELSE 0 END) AS cheon_cnt,
+                   SUM(CASE WHEN jimok_char='구' THEN 1 ELSE 0 END) AS gu_cnt,
+                   AVG(lat) AS lat,
+                   AVG(lng) AS lng
+            FROM unpaid_land_parcels
+            WHERE jimok_char IN ({j_ph}){bbox_cond}
+            GROUP BY sigungu, dong
+            ORDER BY total DESC
+            LIMIT 300
+            """,
+            bbox_params,
+        ).fetchall()
+        clusters = [
+            {
+                "label": r["dong"],
+                "sigungu": r["sigungu"],
+                "dong": r["dong"],
+                "total": int(r["total"]),
+                "do_cnt": int(r["do_cnt"] or 0),
+                "cheon_cnt": int(r["cheon_cnt"] or 0),
+                "gu_cnt": int(r["gu_cnt"] or 0),
+                "lat": round(float(r["lat"]), 6),
+                "lng": round(float(r["lng"]), 6),
+            }
+            for r in rows
+        ]
+        view_total = sum(c["total"] for c in clusters)
+        conn.close()
+        return {
+            "status": "success",
+            "mode": "cluster_dong",
+            "clusters": clusters,
+            "data": [],
+            "personal_count": view_total,
+            "db_total_count": db_total_count,
+            "sync_done": sync_done,
+            "sync_total": sync_total,
+        }
+
+    # zoom >= 15: 개별 필지 포인트 + 폴리곤 반환
+    rows = cur.execute(
+        f"""
+        SELECT pnu, sido, sigungu, dong, addr, jibun, jimok_char, jimok_name,
+               posesn_code, posesn_name, area_sqm, area_py, jiga, share_cnt, lat, lng, geojson, updated_at
+        FROM unpaid_land_parcels
+        WHERE jimok_char IN ({j_ph}){bbox_cond}
+        ORDER BY area_sqm DESC
+        LIMIT 600
+        """,
+        bbox_params,
+    ).fetchall()
+    results = []
+    for r in rows:
+        gj = None
+        if r["geojson"]:
+            try:
+                gj = json.loads(r["geojson"])
+            except Exception:
+                gj = None
+        results.append({
+            "pnu": r["pnu"],
+            "addr": r["addr"],
+            "jibun": r["jibun"],
+            "jimok_char": r["jimok_char"],
+            "jimok_name": r["jimok_name"],
+            "posesn_code": r["posesn_code"],
+            "posesn_name": r["posesn_name"],
+            "area_sqm": r["area_sqm"],
+            "area_py": r["area_py"],
+            "jiga": r["jiga"],
+            "share_cnt": r["share_cnt"],
+            "lat": r["lat"],
+            "lng": r["lng"],
+            "geojson": gj,
+            "updated_at": r["updated_at"],
+        })
+    conn.close()
+    return {
+        "status": "success",
+        "mode": "parcels",
+        "data": results,
+        "clusters": [],
+        "personal_count": len(results),
+        "db_total_count": db_total_count,
+        "sync_done": sync_done,
+        "sync_total": sync_total,
+    }
+
 @app.get("/api/map/subway_lines")
-def get_map_subway_lines():
+def get_map_subway_lines(response: Response):
     if not os.path.exists(DB_PATH):
         return {"status": "error", "message": "DB not found"}
     
@@ -2709,11 +4205,117 @@ def get_map_subway_lines():
         conn.close()
         return {"status": "success", "data": []}
         
-    cursor.execute("SELECT id, line, status, coordinates_json FROM subway_lines")
+    cols = [r[1] for r in cursor.execute("PRAGMA table_info(subway_lines)").fetchall()]
+    if "branches_json" in cols:
+        cursor.execute("SELECT id, line, status, coordinates_json, branches_json FROM subway_lines")
+    else:
+        cursor.execute("SELECT id, line, status, coordinates_json FROM subway_lines")
     lines = [dict(row) for row in cursor.fetchall()]
     conn.close()
+    response.headers["Cache-Control"] = "public, max-age=1800"
     
     return {"status": "success", "data": lines}
+
+
+# ==================== 고속·광역도로 사업노선(기존/예정) API ====================
+@app.get("/api/map/road_projects")
+def get_map_road_projects():
+    try:
+        from road_project_manager import get_all_road_projects, MASTER_EXCEL_PATH
+        rows = get_all_road_projects(DB_PATH)
+        return {
+            "status": "success",
+            "data": rows,
+            "count": len(rows),
+            "excel_path": MASTER_EXCEL_PATH,
+        }
+    except Exception as e:
+        return {"status": "error", "message": str(e), "data": []}
+
+
+@app.put("/api/map/road_projects/{seg_id}")
+def put_update_road_project(seg_id: int, payload: Dict[str, Any]):
+    """고속·광역도로 노선의 지점 좌표·완공시기·단계 사후 확정 수정 (DB + 마스터 엑셀 + 연동 예정IC 자동 반영)"""
+    try:
+        from road_project_manager import update_road_project_segment
+        return update_road_project_segment(seg_id=seg_id, payload=payload, db_path=DB_PATH)
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/map/road_projects/sync-excel")
+def post_sync_road_projects_excel():
+    try:
+        from road_project_manager import sync_from_master_excel
+        res = sync_from_master_excel(DB_PATH)
+        return {"status": "success", **res}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/map/road_projects/sync-api")
+def post_sync_road_projects_api():
+    try:
+        from road_project_manager import sync_road_projects_via_api
+        res = sync_road_projects_via_api(DB_PATH)
+        return res
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.post("/api/map/road_projects/upload")
+async def post_upload_road_projects(
+    file: UploadFile = File(...),
+    project_name: str = Form(""),
+    road_type: str = Form("예정"),
+    replace_all: str = Form("false"),
+):
+    try:
+        from road_project_manager import import_uploaded_road_file
+        content = await file.read()
+        is_replace = str(replace_all).strip().lower() in ("true", "1", "yes", "on")
+        res = import_uploaded_road_file(
+            filename=file.filename or "upload.xlsx",
+            file_bytes=content,
+            default_project_name=project_name,
+            default_road_type=road_type,
+            replace_all=is_replace,
+            db_path=DB_PATH,
+        )
+        return res
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/map/road_projects/export-excel")
+def get_export_road_projects_excel():
+    try:
+        from road_project_manager import get_all_road_projects, write_master_excel, MASTER_EXCEL_PATH
+        rows = get_all_road_projects(DB_PATH)
+        segs = [
+            {
+                "project_name": r["project_name"],
+                "road_name": r["road_name"],
+                "section_name": r["section_name"],
+                "road_type": r["road_type"],
+                "stage": r["stage"],
+                "target_year": r["target_year"],
+                "color": r["color"],
+                "summary": r["summary"],
+                "points": json.loads(r.get("points_json") or "[]"),
+            }
+            for r in rows
+        ]
+        saved_path = write_master_excel(segs, MASTER_EXCEL_PATH)
+        from urllib.parse import quote
+        fname = "광역도로_사업노선_마스터.xlsx"
+        return FileResponse(
+            path=saved_path,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(fname)}"},
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
 _AUCTION_SIDO_BOUNDS = {
     "서울": (37.40, 37.72, 126.75, 127.20),
@@ -2776,6 +4378,7 @@ def _is_auction_coord_valid_for_sido(addr: str, lat_val, lng_val) -> bool:
 
 @app.get("/api/map/auctions")
 def get_map_auctions(
+    response: Response,
     property_types: Optional[str] = None, # comma separated
     min_rate: Optional[float] = 0,
     sale_type: Optional[str] = None, # '경매', '공매', '전체'
@@ -2795,25 +4398,33 @@ def get_map_auctions(
     regions: Optional[str] = None,
     special_rights: Optional[str] = None,
     land_prices: Optional[str] = None,
-    unexecuted_only: Optional[bool] = False
+    unexecuted_only: Optional[bool] = False,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
 ):
     if not os.path.exists(DB_PATH):
         return {"status": "error", "message": "DB not found"}
-        
-    conn = sqlite3.connect(DB_PATH)
+
+    # 권리분석·NPL 이용권한 서버 검증 (관리자 또는 관리자 지정 허용 회원만 NPL 물건 조회 가능)
+    _npl_access_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+    _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
+    # 인덱스 활용 극대화를 위해 정규화된 sale_type = 'NPL' 조건 사용
+    _npl_sql_cond = "(sale_type = 'NPL')"
+
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
-    
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='auctions'")
-    if not cursor.fetchone():
-        conn.close()
-        return {"status": "success", "data": []}
 
     query = "SELECT * FROM auctions WHERE 1=1"
     params = []
 
+    if not _npl_allowed:
+        query += " AND sale_type != 'NPL'"
+
     if unexecuted_only:
-        pass # query += " AND is_unexecuted = 1"  # Column does not exist in DB
+        query += " AND is_unexecuted = 1"
 
     if min_lat and max_lat and min_lng and max_lng:
         query += " AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?"
@@ -2834,7 +4445,10 @@ def get_map_auctions(
             elif st == '공매':
                 st_clauses.append("sale_type IN ('공매', '수의계약')")
             elif st.upper() == 'NPL':
-                st_clauses.append("(sale_type = 'NPL' OR sale_type LIKE '%NPL%' OR sale_type LIKE '%예정%' OR special_notes LIKE '%NPL%' OR special_notes LIKE '%경매예정%' OR special_notes LIKE '%예정물건%')")
+                if _npl_allowed:
+                    st_clauses.append(_npl_sql_cond)
+                else:
+                    st_clauses.append("1 = 0")
             else:
                 st_clauses.append("sale_type = ?")
                 params.append(st)
@@ -2940,12 +4554,12 @@ def get_map_auctions(
 
     query += " LIMIT 2500"
     cursor.execute(query, params)
-    auctions = [
-        dict(row) for row in cursor.fetchall()
-        if _is_auction_coord_valid_for_sido(row["address"], row["lat"], row["lng"])
-    ]
+    rows = cursor.fetchall()
+    col_names = [d[0] for d in cursor.description]
+    auctions = [dict(zip(col_names, r)) for r in rows]
     conn.close()
-    
+
+    response.headers["Cache-Control"] = "private, max-age=60"
     return {"status": "success", "data": auctions}
 
 @app.get("/api/map/auctions/export")
@@ -2969,10 +4583,17 @@ def export_map_auctions(
     regions: Optional[str] = None,
     cases: Optional[str] = None,
     special_rights: Optional[str] = None,
-    land_prices: Optional[str] = None
+    land_prices: Optional[str] = None,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
 ):
     if not os.path.exists(DB_PATH):
         raise HTTPException(status_code=404, detail="DB not found")
+
+    _npl_access_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+    _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
+    _npl_sql_cond = "(COALESCE(sale_type,'') = 'NPL' OR COALESCE(sale_type,'') LIKE '%NPL%' OR COALESCE(sale_type,'') LIKE '%예정%' OR COALESCE(special_notes,'') LIKE '%NPL%' OR COALESCE(special_notes,'') LIKE '%경매예정%' OR COALESCE(special_notes,'') LIKE '%예정물건%')"
+
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cursor = conn.cursor()
@@ -2984,6 +4605,9 @@ def export_map_auctions(
 
     query = "SELECT case_no as 사건번호, sale_type as 구분, property_type as 종류, address as 주소, appraisal_price as 감정가, min_price as 최저가, min_bid_rate as 최저가율, area_size as 건물평수, land_size as 대지평수, min_price_per_pyeong as 평당최저가격, subway_dist as 지하철거리, univ_dist as 대학교거리, ind_dist as 산업단지거리, elite_school as 학군, households as 세대수 FROM auctions WHERE 1=1"
     params = []
+
+    if not _npl_allowed:
+        query += f" AND NOT {_npl_sql_cond}"
 
     if cases:
         case_list = cases.split(',')
@@ -3010,7 +4634,10 @@ def export_map_auctions(
             elif st == '공매':
                 st_clauses.append("sale_type IN ('공매', '수의계약')")
             elif st.upper() == 'NPL':
-                st_clauses.append("(sale_type = 'NPL' OR sale_type LIKE '%NPL%' OR sale_type LIKE '%예정%' OR special_notes LIKE '%NPL%' OR special_notes LIKE '%경매예정%' OR special_notes LIKE '%예정물건%')")
+                if _npl_allowed:
+                    st_clauses.append(_npl_sql_cond)
+                else:
+                    st_clauses.append("1 = 0")
             else:
                 st_clauses.append("sale_type = ?")
                 params.append(st)
@@ -3130,6 +4757,180 @@ def export_map_auctions(
     }
     
     return StreamingResponse(output, headers=headers, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+class OverlapExportRequest(BaseModel):
+    items: List[Dict[str, Any]] = []
+    mode: Optional[str] = "AND"
+    include_layers: Optional[List[str]] = None
+    exclude_layers: Optional[List[str]] = None
+    filter_summary: Optional[str] = ""
+    user_pin: Optional[str] = None
+    admin_key: Optional[str] = None
+
+
+@app.post("/api/map/auctions/export_overlap")
+def export_overlap_auctions_excel(req: OverlapExportRequest):
+    """형광펜 중첩(AND/OR + 제외 NOT 조건 포함) 전체 물건 리스트를 서식이 적용된 .xlsx 파일로 내보냅니다."""
+    if not req.items:
+        raise HTTPException(status_code=400, detail="내보낼 중첩 물건 리스트가 비어 있습니다.")
+
+    _npl_access_st = get_rights_analysis_access_state(user_pin=(req.admin_key or req.user_pin or ""))
+    _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
+
+    # DB에서 사건별 상세 컬럼(시가표준액·매각기일·특수권리·평당가 등) 배치 보강 (500건 단위 청크)
+    db_map: Dict[str, Dict[str, Any]] = {}
+    case_nos = [str(it.get("case_no") or "").strip() for it in req.items if str(it.get("case_no") or "").strip()]
+    if case_nos and os.path.exists(DB_PATH):
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cur = conn.cursor()
+        unique_cases = list(dict.fromkeys(case_nos))
+        for i in range(0, len(unique_cases), 500):
+            chunk = unique_cases[i:i + 500]
+            ph = ",".join(["?"] * len(chunk))
+            cur.execute(
+                f"SELECT case_no, sale_type, property_type, address, appraisal_price, min_price, min_bid_rate, "
+                f"official_land_price, area_size, land_size, min_price_per_pyeong, sale_date, special_notes, lat, lng "
+                f"FROM auctions WHERE case_no IN ({ph})",
+                chunk,
+            )
+            for r in cur.fetchall():
+                db_map[str(r["case_no"])] = dict(r)
+        conn.close()
+
+    def _is_npl_row(sale_t: str, notes_t: str) -> bool:
+        st = str(sale_t or "")
+        nt = str(notes_t or "")
+        return ("NPL" in st.upper()) or ("예정" in st) or ("NPL" in nt.upper()) or ("경매예정" in nt) or ("예정물건" in nt)
+
+    mode_str = str(req.mode or "AND").upper()
+    inc_default = ", ".join(req.include_layers or [])
+    exc_default = ", ".join(req.exclude_layers or [])
+
+    export_rows = []
+    seq = 0
+    for it in req.items:
+        c_no = str(it.get("case_no") or "").strip()
+        db_row = db_map.get(c_no, {})
+        sale_type = str(it.get("sale_type") or db_row.get("sale_type") or "")
+        special_notes = str(it.get("special_notes") or db_row.get("special_notes") or "")
+        if not _npl_allowed and _is_npl_row(sale_type, special_notes):
+            continue
+
+        seq += 1
+        appraised = float(it.get("appraisal_price") or db_row.get("appraisal_price") or 0)
+        min_p = float(it.get("min_price") or db_row.get("min_price") or 0)
+        rate = float(it.get("min_bid_rate") or db_row.get("min_bid_rate") or 0)
+        if rate <= 0 and appraised > 0 and min_p > 0:
+            rate = round((min_p / appraised) * 100.0, 1)
+        olp = float(it.get("official_land_price") or db_row.get("official_land_price") or 0)
+        area_sz = float(it.get("area_size") or db_row.get("area_size") or 0)
+        land_sz = float(it.get("land_size") or db_row.get("land_size") or 0)
+        min_py = float(it.get("min_price_per_pyeong") or db_row.get("min_price_per_pyeong") or 0)
+        matched_list = it.get("matched_layers") or []
+        excluded_list = it.get("excluded_layers") or req.exclude_layers or []
+
+        export_rows.append({
+            "순번": seq,
+            "사건번호": c_no,
+            "구분": sale_type or "경매",
+            "물건종류": str(it.get("property_type") or db_row.get("property_type") or ""),
+            "소재지(주소)": str(it.get("address") or db_row.get("address") or ""),
+            "감정가(원)": int(round(appraised)),
+            "최저가(원)": int(round(min_p)),
+            "최저가율(%)": round(rate, 1),
+            "시가표준액(원)": int(round(olp)),
+            "건물평수": round(area_sz, 1),
+            "대지평수": round(land_sz, 1),
+            "평당최저가(만원)": round(min_py, 0),
+            "매각기일": str(it.get("sale_date") or db_row.get("sale_date") or ""),
+            "특수권리/비고": special_notes,
+            "형광펜모드": mode_str,
+            "충족(포함)조건": ", ".join(matched_list) if isinstance(matched_list, list) and matched_list else inc_default,
+            "제외(NOT)조건": ", ".join(excluded_list) if isinstance(excluded_list, list) and excluded_list else exc_default,
+            "위도": float(it.get("lat") or db_row.get("lat") or 0),
+            "경도": float(it.get("lng") or db_row.get("lng") or 0),
+        })
+
+    if not export_rows:
+        raise HTTPException(status_code=404, detail="내보낼 수 있는 중첩 물건이 없습니다.")
+
+    df = pd.DataFrame(export_rows)
+    now_kst = datetime.now(timezone(timedelta(hours=9)))
+    summary_df = pd.DataFrame([
+        {"항목": "추출 일시 (KST)", "내용": now_kst.strftime("%Y-%m-%d %H:%M:%S")},
+        {"항목": "총 중첩 물건 수", "내용": f"{len(export_rows):,}건"},
+        {"항목": "형광펜 논리 모드", "내용": mode_str},
+        {"항목": "포함(AND/OR) 조건", "내용": inc_default or "(없음 — 제외 조건만 적용)"},
+        {"항목": "제외(NOT / 미중첩) 조건", "내용": exc_default or "(없음)"},
+        {"항목": "경공매 필터 요약", "내용": str(req.filter_summary or "현재 지도 화면 적용 필터")},
+    ])
+
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
+        df.to_excel(writer, index=False, sheet_name="형광펜_중첩물건")
+        summary_df.to_excel(writer, index=False, sheet_name="추출조건_요약")
+
+        wb = writer.book
+        ws = writer.sheets["형광펜_중첩물건"]
+        ws_sum = writer.sheets["추출조건_요약"]
+
+        hdr_fmt = wb.add_format({
+            "bold": True, "font_color": "#FFFFFF", "bg_color": "#1E3A8A",
+            "align": "center", "valign": "vcenter", "border": 1, "font_size": 10,
+        })
+        money_fmt = wb.add_format({"num_format": "#,##0", "align": "right", "border": 1, "font_size": 9.5})
+        num1_fmt = wb.add_format({"num_format": "#,##0.0", "align": "right", "border": 1, "font_size": 9.5})
+        coord_fmt = wb.add_format({"num_format": "0.000000", "align": "right", "border": 1, "font_size": 9})
+        txt_fmt = wb.add_format({"align": "left", "valign": "vcenter", "border": 1, "font_size": 9.5})
+        ctr_fmt = wb.add_format({"align": "center", "valign": "vcenter", "border": 1, "font_size": 9.5})
+
+        col_widths = {
+            "순번": (7, ctr_fmt),
+            "사건번호": (18, ctr_fmt),
+            "구분": (9, ctr_fmt),
+            "물건종류": (13, ctr_fmt),
+            "소재지(주소)": (44, txt_fmt),
+            "감정가(원)": (16, money_fmt),
+            "최저가(원)": (16, money_fmt),
+            "최저가율(%)": (11, num1_fmt),
+            "시가표준액(원)": (16, money_fmt),
+            "건물평수": (10, num1_fmt),
+            "대지평수": (10, num1_fmt),
+            "평당최저가(만원)": (15, money_fmt),
+            "매각기일": (13, ctr_fmt),
+            "특수권리/비고": (30, txt_fmt),
+            "형광펜모드": (11, ctr_fmt),
+            "충족(포함)조건": (26, txt_fmt),
+            "제외(NOT)조건": (24, txt_fmt),
+            "위도": (12, coord_fmt),
+            "경도": (12, coord_fmt),
+        }
+        for col_idx, col_name in enumerate(df.columns):
+            ws.write(0, col_idx, col_name, hdr_fmt)
+            w, fmt = col_widths.get(col_name, (14, txt_fmt))
+            ws.set_column(col_idx, col_idx, w, fmt)
+        ws.set_row(0, 24)
+        ws.freeze_panes(1, 0)
+        ws.autofilter(0, 0, len(df), len(df.columns) - 1)
+
+        for col_idx, col_name in enumerate(summary_df.columns):
+            ws_sum.write(0, col_idx, col_name, hdr_fmt)
+        ws_sum.set_column(0, 0, 24, ctr_fmt)
+        ws_sum.set_column(1, 1, 64, txt_fmt)
+        ws_sum.set_row(0, 24)
+
+    output.seek(0)
+    fname = f"highlighter_overlap_{now_kst.strftime('%Y%m%d_%H%M%S')}.xlsx"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{fname}"'
+    }
+    return StreamingResponse(
+        output,
+        headers=headers,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
 
 
 class OverlapAnalyzeRequest(BaseModel):
@@ -3815,11 +5616,25 @@ def generate_specs_comparison_comments(
                                 (f"본 물건은 {floor_class}에 속하므로 " + 
                                  ("시세 리딩의 주요 수혜를 받아 매매 가치가 우세할 것입니다." if "고층" in floor_class or "중층" in floor_class else "낙찰가 산정 시 가격 조정을 신중히 고려해야 합니다.")))
 
-    # 5. 물건 용도별 입지 적합도 핵심 소견 (상가, 주택, 공장, 숙박)
+    # 5. 물건 용도별 입지 적합도 핵심 소견 (해당 물건 유형 조건에 맞을 때만 표기 — 주택전략은 주택인 경우만)
     p_type = (property_type or "").strip()
+    _land_pure = ["토지", "임야", "전", "답", "과수원", "잡종지", "대지", "공장용지", "구거", "도로", "하천", "제방", "유지", "목장용지", "맹지", "농지", "나대지"]
+    _bldg_kw = ["아파트", "빌라", "다세대", "연립", "오피스텔", "상가", "점포", "주택", "건물", "근린", "공장", "창고", "숙박", "호텔", "모텔"]
+    _is_land_only = bool(land_prof) or (any(k in p_type for k in _land_pure) and not any(bk in p_type for bk in _bldg_kw))
+    _is_housing_only = (not _is_land_only) and any(
+        k in p_type for k in ["아파트", "다세대", "연립", "빌라", "단독", "다가구", "다중", "주거용", "주상복합", "원룸", "주택", "오피스텔"]
+    )
     comments.append("\n🎯 <strong>[물건 용도별 입지 적합도 핵심 소견]</strong>")
-    
-    if any(k in p_type for k in ["상가", "상업", "점포", "근린", "판매"]):
+
+    if _is_land_only:
+        _l_jimok = ((land_prof or {}).get("land_summary") or {}).get("jimok") or (bldg_prof or {}).get("jimok") or "지목 확인"
+        _l_zoning = ((land_prof or {}).get("land_summary") or {}).get("zoning") or (bldg_prof or {}).get("zoning") or "용도지역 확인"
+        comments.append("■ <strong>[토지] 지목·용도지역 및 개발·보상 가치 집중 분석</strong>")
+        comments.append(
+            f"└ 본 토지 물건(지목: <strong>{_l_jimok}</strong> / 용도지역: <strong>{_l_zoning}</strong>)은 "
+            "접도 조건(건축법상 4m 이상 도로 접면), 지목변경·전용 인허가 가능성, 용도지역 건폐율·용적률 활용도 및 도시계획시설 편입·보상 여부가 수익성을 결정하는 핵심 지표입니다."
+        )
+    elif any(k in p_type for k in ["상가", "상업", "점포", "근린", "판매"]):
         comments.append("■ <strong>[상가] 상권 활력도 및 집객성 집중 분석</strong>")
         comments.append("└ 본 상가 물건은 카드매출액, 유동인구, 배후 거주/직장 인구의 지역 대비 활성화 수준이 최우선 평가 항목입니다. 반경 200m 밀착 상권 및 반경 1km 광역 상권의 카드 결제액과 주요 유동 동선을 종합했을 때, 생활밀착형 요식업, 병의원, 무인 소매점 등의 집객력이 입지적으로 매우 뚜렷하게 발휘될 수 있습니다.")
     elif any(k in p_type for k in ["공장", "지식산업", "창고", "제조"]):
@@ -3828,10 +5643,13 @@ def generate_specs_comparison_comments(
     elif any(k in p_type for k in ["숙박", "호텔", "모텔", "콘도", "위락"]):
         comments.append("■ <strong>[숙박] 비즈니스 출장 및 유흥·관광 상권 집중 분석</strong>")
         comments.append("└ 본 숙박 물건은 인근 산업·업무지구 직장인 비즈니스 출장 수요, 주변 F&B 및 주점/유흥가 상권 밀집도, 주요 교통 요충지 접근성이 객실 가동률을 판가름합니다. 주변 주점 및 식음료 카드매출 집계와 연계 시 평일 출장 및 주말 관광/유흥 수요 흡수가 용이한 입지입니다.")
-    else:
-        # 기본 주택 (아파트, 빌라, 원룸, 오피스텔, 다세대 등)
+    elif _is_housing_only:
+        # 주택 전략은 실제 주택 물건인 경우에만 기재
         comments.append("■ <strong>[주택] 임대수요 및 거주 주 수요층 집중 분석</strong>")
         comments.append("└ 본 주택 물건은 임차인 연령별 분포(2030 청년층 직주근접, 4050 가족층 학군/주거안정), 주 수요층 특성, 대중교통(역세권) 거리 및 인근 개발계획이 핵심 지표입니다. 배후 연령층 분포와 유동인구 연계 분석 결과, 전·월세 임차 수요가 꾸준하고 공실 위험이 적은 안정적인 주거 입지입니다.")
+    else:
+        comments.append("■ <strong>[부동산] 배후수요 및 입지 접근성 핵심 분석</strong>")
+        comments.append("└ 본 물건은 용도지역 행위제한, 도로·대중교통 접근성 및 배후 거주·직장인구 수요를 중심으로 수익화 및 출구전략을 검토해야 합니다.")
 
     if (redev_zone_labels or redev_rights_judgment):
         rz_title = ", ".join(redev_zone_labels[:3]) or (redev_rights_judgment["zone_title"] if redev_rights_judgment else "정비구역")
@@ -3885,69 +5703,277 @@ def generate_specs_comparison_comments(
         if label and label not in permit_restr:
             permit_restr.append(label)
 
-    comments.append("\n🗺️ <strong>[토지이음(eum.go.kr) 규제·고시 기반 개발계획 및 토지보상 전략]</strong>")
-    if all_zones:
-        comments.append(f"■ <strong>토지이용계획 지정구역</strong>: {', '.join(all_zones[:10])}")
-    elif bldg_prof and bldg_prof.get("zoning"):
-        comments.append(f"■ <strong>토지이용계획 기본용도</strong>: {bldg_prof.get('zoning')} (지목: {bldg_prof.get('jimok', '대')})")
-
-    # (A) 개발행위허가제한지역 / 특별계획구역 / 지구단위계획 분석 및 토지보상 전략
+    # (A) 개발행위허가제한지역 / 특별계획구역 / 지구단위계획 분석 및 토지보상 전략 (실제 해당 조건에 맞을 때만 표기)
     has_permit_restr = bool(permit_restr) or any("개발행위허가제한" in z for z in all_zones)
-    has_district_or_redev = any(any(k in z for k in ["지구단위계획", "정비구역", "재개발", "재건축", "택지개발", "공공주택", "산업단지", "도시개발"]) for z in all_zones)
     has_road_or_park_fac = bool(db_unexec) or any(any(k in z for k in ["도로", "공원", "녹지", "광장", "철도"]) for z in all_zones)
+    has_land_tx = bool(land_tx_zones) or any("토지거래" in n for n in (mark3_notes + all_zones))
+    has_dev_5km = False
+    if dev_plans_5km and dev_plans_5km.get("status") == "success":
+        _dev_rail = [r for r in (dev_plans_5km.get("railway_projects") or []) if r.get("is_developing")]
+        _dev_ic = dev_plans_5km.get("highway_ic_projects") or []
+        _dev_rd = dev_plans_5km.get("road_projects") or []
+        _dev_redev = dev_plans_5km.get("redevelopment_projects") or []
+        has_dev_5km = bool(_dev_rail or _dev_ic or _dev_rd or _dev_redev)
+
+    eum_lines = []
+    if all_zones:
+        eum_lines.append(f"■ <strong>토지이용계획 지정구역</strong>: {', '.join(all_zones[:10])}")
 
     if has_permit_restr:
         restr_str = ", ".join(permit_restr[:4]) if permit_restr else "개발행위허가제한지역"
-        comments.append(f"■ <strong>🚧 개발행위허가제한지역 감지 ({restr_str}) 및 보상·개발 전략</strong>")
-        comments.append(
+        eum_lines.append(f"■ <strong>🚧 개발행위허가제한지역 감지 ({restr_str}) 및 보상·개발 전략</strong>")
+        eum_lines.append(
             "└ <strong>[제도 해석]</strong> 국토계획법 제63조에 따른 개발행위허가제한지역 지정은 통상 도시개발구역·공공주택지구·산업단지·정비구역 지정이나 기반시설(도로·공원) 편입을 앞두고 무분별한 난개발과 보상투기를 막기 위해 고시하는 <strong>공익사업 수용·대규모 개발의 강력한 선행 시그널</strong>입니다."
         )
-        comments.append(
+        eum_lines.append(
             "└ <strong>[토지보상 & 투자 전략]</strong> ① 제한 고시일 및 지구지정 공람공고일(권리산정기준일) 이전 적법 건축물·토지 지분 요건을 충족하는지 확인하십시오. "
             "② 향후 사업인정고시 및 수용재결 시 <strong>소유자 추천 감정평가사 선임권(토지보상법 제68조, 과반 동의)</strong>을 행사하여 표준지공시지가 현실화율 대비 5~15% 이상 정당보상 증액을 유도하고, "
-            "<strong>대토보상·협의양도인택지·이주자택지(딱지)</strong> 수급 자격을 선점하는 전략이 유효합니다."
-        )
-    else:
-        comments.append("■ <strong>🚧 개발행위허가제한지역 및 수용 리스크 진단</strong>")
-        comments.append(
-            "└ 현재 본 필지는 토지이음 조회 기준 직접적인 '개발행위허가제한지역'에 해당하지 않아 신축·증축·대수선·용도변경 등 개별 건축행위 허가 제한 리스크가 낮습니다. "
-            "다만 주변 광역 정비·개발사업 확대 시 편입 가능성에 대비해 지자체 도시관리계획 열람공고를 주기적으로 모니터링하십시오."
+            "<strong>대토보상·협의양도인택지</strong> 수급 자격을 선점하는 전략이 유효합니다."
         )
 
-    # (B) 도시계획시설(도로·공원 등) 저촉 및 장기미집행 토지보상 전략
+    # (B) 도시계획시설(도로·공원 등) 저촉 및 장기미집행(10년+) 지목별 토지보상·개발·행정소송 전략 (해당 시에만 표기)
     if has_road_or_park_fac:
-        fac_names = [f"{u.get('type', '시설')}({u.get('name', '')})" for u in db_unexec[:3]]
+        cur_jimok = str(((land_prof or {}).get("land_summary") or {}).get("jimok") or (bldg_prof or {}).get("jimok") or "").strip()
+        is_dae_jimok = (cur_jimok == "대" or cur_jimok == "대지")
+        fac_names = []
+        for u in db_unexec[:3]:
+            gy_txt = f" · {u.get('gosi_year')}년 고시/{u.get('elapsed_years')}년 미집행" if u.get("gosi_year") else ""
+            fac_names.append(f"{u.get('name', '도시계획시설')}({u.get('type', '장기미집행')}{gy_txt})")
         fac_Zone_names = [z for z in all_zones if any(k in z for k in ["도로", "공원", "녹지", "광장", "철도"])][:4]
         merged_fac = ", ".join(fac_names + fac_Zone_names)
-        comments.append(f"■ <strong>🛣️ 도시계획시설({merged_fac}) 저촉·접합 및 토지보상 전략</strong>")
-        comments.append(
-            "└ <strong>[수용·보상 전략]</strong> 필지가 도시계획시설(예정도로·공원 등)에 저촉된 경우 실시계획인가 고시 후 수용보상금(공익사업 토지보상) 수령이 가능하며, "
-            "일부 편입 후 남은 땅이 건축 불가능할 정도로 협소·부정형화되면 <strong>잔여지 매수청구권(토지보상법 제74조)</strong> 및 잔여지 가치하락 손실보상을 청구할 수 있습니다. "
-            "또한 도시계획시설 결정 후 10년 이상 미집행된 지목 '대' 토지는 <strong>매수청구권(국토계획법 제47조)</strong>, 20년 경과 시 <strong>장기미집행 일몰제 해제</strong>에 따른 가치 재평가를 노릴 수 있습니다."
+        eum_lines.append(f"■ <strong>🛣️ 장기미집행 도시계획시설({merged_fac}) 저촉 · 지목별 보상 및 미보상 시 밸류업 전략</strong>")
+        eum_lines.append(
+            f"└ <strong>[현재 필지 지목 판별: '{cur_jimok or '공부 확인 필요'}']</strong> "
+            + (
+                "본 필지는 <strong>지목 '대(垈)'</strong>에 해당하므로 「국토계획법」 제47조에 따라 <strong>① 관할 지자체에 직접 토지 매수청구(현금보상 원칙, 6개월 내 매수결정 · 2년 내 매수)</strong>를 행사할 수 있으며, "
+                "<strong>② 지자체가 보상(매수)하지 않거나 2년 내 미매수 시 제47조 제7항에 따라 3층 이하 단독주택·제1·2종 근린생활시설 건축 등 개발행위허가(건축허가)를 정식 요구</strong>해 꼬마빌딩·근생 신축 밸류업으로 수익화할 수 있습니다."
+                if is_dae_jimok
+                else
+                f"본 필지는 <strong>지목이 '대(垈)'가 아닌 토지({cur_jimok or '전·답·임야·잡종지 등'})</strong>로서 「국토계획법」 제47조 직접 매수청구 대상에서 제외되므로 "
+                "<strong>① 보상 압박(행정소송)</strong>: 제48조의2 해제입안 신청→거부처분 취소 행정소송, 사실상 점유 시 부당이득반환청구소송(과거 5년+장래 차임)·수용재결/보상금증액 행정소송을 병행하고, "
+                "<strong>② 미보상 시 개발행위허가 밸류업</strong>: 20년 일몰(자동실효) 또는 해제 즉시 본래 용도지역 기준 개발행위허가(국토계획법 제56조)·지목변경(전·답·임야→대지/창고용지)·근생/창고 신축(거부 시 개발허가 거부처분 취소 행정소송)으로 부동산 가치를 극대화합니다."
+            )
         )
 
-    # (C) 토지거래허가구역 경매 특례 전략
-    if land_tx_zones or any("토지거래" in n for n in (mark3_notes + all_zones)):
+    # (C) 토지거래허가구역 경매 특례 전략 (해당 시에만 표기)
+    if has_land_tx:
         tx_desc = land_tx_zones[0] if land_tx_zones else "토지거래계약에관한허가구역"
-        comments.append(f"■ <strong>🔑 토지거래허가구역 경매 낙찰 특례 활용</strong>: {tx_desc}")
-        comments.append(
+        eum_lines.append(f"■ <strong>🔑 토지거래허가구역 경매 낙찰 특례 활용</strong>: {tx_desc}")
+        eum_lines.append(
             "└ <strong>[경매 핵심 무기]</strong> 토지거래허가구역 내 일반 매매는 구청장 허가 및 실거주·실경영(2~5년) 의무가 부과되나, "
             "<strong>민사집행법에 따른 법원 경매(및 공매) 낙찰 취득은 토지거래허가 대상에서 면제(부동산거래신고법 제14조)</strong>됩니다. "
-            "따라서 전세를 끼고 매수(갭투자)하거나 즉시 임대·매각이 가능하여 일반 매수자 대비 압도적인 출구전략 우위를 확보할 수 있습니다."
+            "따라서 실거주 의무 없이 즉시 임대·매각이 가능하여 일반 매수자 대비 압도적인 출구전략 우위를 확보할 수 있습니다."
         )
 
-    # (D) 관할 지자체 최신 토지이음 고시 및 반경 5km 광역 개발호재 연계
+    # (D) 관할 지자체 최신 토지이음 고시 및 반경 5km 광역 개발호재 연계 (실제 데이터가 있을 때만 표기)
     if recent_gosi:
-        comments.append("■ <strong>📋 관할 시·군·구 최신 토지이음 도시계획·개발 고시 동향</strong>")
+        eum_lines.append("■ <strong>📋 관할 시·군·구 최신 토지이음 도시계획·개발 고시 동향</strong>")
         for g in recent_gosi[:3]:
-            comments.append(f"└ [{g.get('date', '-')}] {g.get('type', '고시')} ({g.get('no', '')}): <strong>{g.get('title', '')}</strong>")
+            eum_lines.append(f"└ [{g.get('date', '-')}] {g.get('type', '고시')} ({g.get('no', '')}): <strong>{g.get('title', '')}</strong>")
 
-    if dev_plans_5km and dev_plans_5km.get("status") == "success":
-        dp_sum = dev_plans_5km.get("summary")
-        if dp_sum:
-            comments.append(f"■ <strong>🚄 반경 5km 광역 개발호재 요약</strong>: {dp_sum}")
+    if has_dev_5km and dev_plans_5km.get("summary"):
+        eum_lines.append(f"■ <strong>🚄 반경 5km 광역 개발호재 요약</strong>: {dev_plans_5km.get('summary')}")
+
+    if eum_lines:
+        comments.append("\n🗺️ <strong>[토지이음(eum.go.kr) 규제·고시 기반 개발계획 및 토지보상 전략]</strong>")
+        comments.extend(eum_lines)
 
     return "\n".join(comments)
+
+
+def build_unexecuted_facility_analysis(
+    db_unexec: list,
+    all_zones: list,
+    jimok: str,
+    zoning: str,
+    property_type: str = "",
+    area_size: Optional[float] = None,
+    auction_unexec_info: str = "",
+) -> Optional[dict]:
+    """
+    장기미집행(10년+) 도시계획시설에 실제로 저촉된 물건에 한해
+    ① 구체적 미집행 히스토리, ② 보상가능성 정밀 진단, ③ 보상받기 위한 전략,
+    ④ 보상하지 않을 때 개발행위허가 전략을 통한 부동산 밸류업 전략을 구조화하여 반환합니다.
+    (장기미집행 해당 조건이 아니면 None을 반환해 불필요한 섹션 노출을 원천 차단합니다.)
+    """
+    cur_yr = datetime.now().year
+    raw_items = list(db_unexec or [])
+
+    # DB auctions.unexecuted_info 문자열 파싱 보조 (예: "노외주차장 (2015년 고시 · 11년 미집행)")
+    if not raw_items and auction_unexec_info:
+        import re as _re_u
+        m_yr = _re_u.search(r"(19\d{2}|20\d{2})\s*년", str(auction_unexec_info))
+        g_yr = int(m_yr.group(1)) if m_yr else 0
+        clean_nm = _re_u.sub(r"\s*\([^)]*고시[^)]*\)", "", str(auction_unexec_info)).strip() or str(auction_unexec_info).strip()
+        raw_items.append({
+            "name": clean_nm,
+            "type": "10년+ 장기미집행",
+            "gosi_year": g_yr,
+            "elapsed_years": (cur_yr - g_yr) if g_yr else 10,
+            "status": str(auction_unexec_info).strip(),
+        })
+
+    # 토지이음 지정구역 내 도시계획시설(도로·공원·녹지·광장·주차장 등) 보조 감지
+    if not raw_items:
+        fac_from_zones = [z for z in (all_zones or []) if any(k in z for k in ["도시계획시설", "장기미집행"])]
+        for fz in fac_from_zones[:3]:
+            raw_items.append({
+                "name": fz,
+                "type": "도시계획시설 저촉",
+                "gosi_year": 0,
+                "elapsed_years": 0,
+                "status": "토지이음 도시계획시설 저촉",
+            })
+
+    if not raw_items:
+        return None
+
+    clean_jimok = str(jimok or "").strip() or "공부 확인 필요"
+    is_dae = clean_jimok in ("대", "대지")
+    clean_zoning = str(zoning or "").strip() or "용도지역 확인 필요"
+
+    def _classify_fac(name: str) -> tuple:
+        nm = str(name or "")
+        if any(k in nm for k in ["도로", "대로", "중로", "소로", "광로", "교차로", "교통", "철도", "역사"]):
+            return ("도로·교통시설", "essential")
+        if any(k in nm for k in ["주차장", "광장", "터미널", "유통", "시장"]):
+            return ("주차장·광장/유통시설", "essential")
+        if any(k in nm for k in ["청사", "학교", "도서관", "문화", "체육", "병원", "공공", "사회복지", "지구대", "소방"]):
+            return ("공공청사·학교·문화시설", "essential")
+        if any(k in nm for k in ["공원", "녹지", "유원지", "수변", "완충", "경관"]):
+            return ("공원·녹지시설", "park")
+        return ("도시계획시설", "general")
+
+    history_list = []
+    max_elapsed = 0
+    has_essential = False
+    has_park = False
+
+    seen_keys = set()
+    for item in raw_items[:5]:
+        nm = str(item.get("name") or "도시계획시설").strip()
+        gy = int(item.get("gosi_year") or 0)
+        el = int(item.get("elapsed_years") or ((cur_yr - gy) if (1950 <= gy <= cur_yr) else 0))
+        dedup_k = (nm, gy)
+        if dedup_k in seen_keys:
+            continue
+        seen_keys.add(dedup_k)
+
+        cat_label, cat_kind = _classify_fac(nm)
+        if cat_kind == "essential":
+            has_essential = True
+        elif cat_kind == "park":
+            has_park = True
+        if el > max_elapsed:
+            max_elapsed = el
+
+        if 1950 <= gy <= cur_yr:
+            ten_yr = gy + 10
+            sunset_yr = gy + 20
+            remain_sunset = sunset_yr - cur_yr
+            if remain_sunset <= 0:
+                stage_label = f"{gy}년 결정고시 → {el}년 경과 (20년 일몰제 자동실효 도래 · 실효/실시계획인가 여부 즉시 확인)"
+                timeline_badge = f"일몰 도래 ({el}년)"
+                timeline_color = "#7c3aed"
+            elif remain_sunset <= 3:
+                stage_label = f"{gy}년 결정고시 → {el}년 경과 ({ten_yr}년 매수청구권 도래 / {sunset_yr}년 일몰까지 약 {remain_sunset}년 임박)"
+                timeline_badge = f"일몰 {remain_sunset}년 임박"
+                timeline_color = "#dc2626"
+            else:
+                stage_label = f"{gy}년 결정고시 → {el}년 경과 ({ten_yr}년 매수청구권 도래 / {sunset_yr}년 일몰까지 약 {remain_sunset}년 잔여)"
+                timeline_badge = f"{el}년 미집행"
+                timeline_color = "#d97706"
+        else:
+            ten_yr = None
+            sunset_yr = None
+            remain_sunset = None
+            stage_label = f"{item.get('status') or '10년+ 장기미집행 도시계획시설'} (최초 결정고시일 지자체 도시계획과 확인 권장)"
+            timeline_badge = "장기미집행"
+            timeline_color = "#d97706"
+
+        history_list.append({
+            "name": nm,
+            "category": cat_label,
+            "gosi_year": gy if gy >= 1950 else None,
+            "elapsed_years": el if el > 0 else None,
+            "ten_year_year": ten_yr,
+            "sunset_year": sunset_yr,
+            "years_to_sunset": remain_sunset,
+            "stage_label": stage_label,
+            "timeline_badge": timeline_badge,
+            "timeline_color": timeline_color,
+        })
+
+    # 2) 보상가능성 정밀 진단
+    reasons = []
+    if is_dae and has_essential and max_elapsed < 20:
+        grade = "높음 (현금보상 우선 유망)"
+        badge_color = "#dc2626"
+        reasons.append(f"공부상 지목이 '대(垈)'로서 「국토계획법」 제47조에 따른 지자체 직접 매수청구권(현금보상 원칙) 행사 요건을 충족합니다.")
+        reasons.append("저촉 시설이 도로·주차장·공공청사 등 도시 필수 기반시설에 해당하여 지자체의 사업 집행·협의수용 필요성이 높습니다.")
+    elif is_dae:
+        grade = "보통~높음 (매수청구 또는 건축허가 양면 유리)"
+        badge_color = "#ea580c"
+        reasons.append("공부상 지목이 '대(垈)'이므로 매수청구권 행사가 가능하며, 지자체가 예산 부족으로 매수를 거부하더라도 3층 이하 건축·근생 개발행위허가로 전환할 수 있는 법적 안전장치가 확보되어 있습니다.")
+        if max_elapsed >= 17:
+            reasons.append(f"고시 후 {max_elapsed}년 경과로 20년 일몰(자동실효) 시점이 임박·도래하여, 지자체가 실시계획인가(보상 착수) 또는 시설 해제 중 하나를 조속히 결정해야 하는 구간입니다.")
+    elif max_elapsed >= 18 or (has_park and not has_essential):
+        grade = "해제·실효 우세 (개발행위허가 밸류업 유망)"
+        badge_color = "#2563eb"
+        reasons.append(f"공부상 지목이 '{clean_jimok}'으로 제47조 직접 매수청구 대상이 아니며, 고시 후 {max_elapsed or '10+'}년 경과·공원/녹지 성격상 지자체가 예산 투입 대신 일몰 실효(해제)를 선택할 비중이 높습니다.")
+        reasons.append("따라서 보상만 기다리기보다 해제입안·일몰 실효를 기점으로 본래 용도지역 개발행위허가 및 지목변경을 통한 시세 차익(밸류업) 전략을 병행하는 것이 유리합니다.")
+    else:
+        grade = "보통 (지목 '대' 이외 — 행정소송·실효 압박 병행)"
+        badge_color = "#d97706"
+        reasons.append(f"공부상 지목이 '{clean_jimok}'으로 제47조 직접 매수청구 대상에서는 제외되나, 도로·주차장·청사 등 필수 기반시설인 경우 단계별 집행계획 수립·실시계획인가 시 공익사업 수용보상 대상이 됩니다.")
+        reasons.append("지자체가 이미 사실상 도로·주차장 등으로 점유 중이거나 장기간 집행을 지연할 경우, 행정소송(해제입안 거부처분 취소)·부당이득반환청구소송으로 보상 협상을 앞당길 수 있습니다.")
+
+    # 3) 보상받기 위한 전략 (지목별 맞춤)
+    if is_dae:
+        comp_strategies = [
+            "① [국토계획법 제47조 토지 매수청구권 행사]: 낙찰·소유권 취득 즉시 관할 시·군·구청에 매수청구서를 정식 제출하십시오. 지자체는 6개월 내 매수 여부를 통지하고, 매수 결정 시 2년 이내 현금보상(원칙)으로 매수해야 합니다.",
+            "② [소유자 추천 감정평가사 선임(토지보상법 제68조)]: 보상계획 열람공고 시 토지소유자 1/2 이상 동의로 소유자 추천 감정평가사를 선임하여, 인근 정상 대지 실거래·표준지 공시지가 현실화율을 반영한 5~15% 보상금 증액을 유도하십시오.",
+            "③ [수용재결·이의재결·보상금증액 행정소송]: 협의보상가가 시세 대비 현저히 낮으면 협의 거절 후 수용재결·이의재결을 거쳐 보상금증액청구소송을 제기하며, 공탁금은 반드시 '이의유보' 표시 후 수령합니다.",
+            "④ [잔여지 매수청구(토지보상법 제74조)]: 필지 일부만 시설에 저촉되어 잔여지가 협소·부정형·맹지로 전락하는 경우 수용재결 기간 내 잔여지 전체 일괄 매수청구를 병행하십시오."
+        ]
+    else:
+        comp_strategies = [
+            f"① [국토계획법 제48조의2 해제입안 신청 → 거부처분 취소 행정소송]: 현재 지목({clean_jimok})은 제47조 직접 매수청구 대상이 아니므로, 10년 이상 미집행·단계별 집행계획 미수립 사유로 지자체에 '도시계획시설 결정 해제입안 신청'을 제출하고, 부당 거부 시 '해제신청 거부처분 취소 행정소송'으로 압박하십시오.",
+            "② [사실상 점유 시 부당이득반환청구소송(과거 5년+장래 차임)]: 지자체가 보상 없이 본 필지를 사실상 도로·주차장·공원 등으로 점유·사용 중이라면, 민법 제741조 부당이득반환청구소송을 제기해 과거 5년치+장래 차임 상당액을 회수하며 지자체의 예산 편성·협의매수를 강하게 유도합니다.",
+            "③ [실시계획인가·수용 착수 시 보상금증액 3단계 대응]: 지자체가 일몰 전 실시계획인가로 수용에 돌입하면 소유자 추천 감정평가사 선임(토지보상법 제68조) → 수용재결 의견서(현황 이용가치·개발제한 감가 배제 주장) → 이의재결·보상금증액 행정소송으로 정당보상을 확보합니다.",
+            "④ [잔여지 매수청구 및 지목 현실화 입증]: 일부 저촉 시 잔여지 일괄 매수청구(제74조)를 병행하고, 형질변경·건축물 존재 등 사실상 대지화 현황이 있다면 '현황평가 원칙'을 입증해 평가단가를 끌어올립니다."
+        ]
+
+    # 4) 보상하지 않을 때 개발행위허가 전략을 통한 부동산 밸류업 전략
+    if is_dae:
+        valup_strategies = [
+            "① [국토계획법 제47조 제7항 — 미매수·거부 시 건축허가 정식 요구]: 지자체가 매수청구를 거부하거나 매수결정 후 2년 내 매수하지 않으면, 「국토계획법」 제47조 제7항(시행령 제41조)에 따라 3층 이하 단독주택, 제1·2종 근린생활시설(소매점·카페·사무소·의원 등), 공작물 설치에 대한 개발행위허가(건축허가)를 정식 요구할 수 있습니다.",
+            f"② [저가 낙찰 대지 → 3층 근생·꼬마빌딩 신축 밸류업]: 장기미집행 규제로 감정가·낙찰가가 주변 정상 대지 대비 30~50% 할인된 상태에서 3층 이하 1·2종 근린생활시설(1층 카페/편의점 + 2~3층 사무소·스튜디오)을 신축하면, 인근 정상 상가·꼬마빌딩 시세 수준으로 즉각 재평가되어 높은 임대수익률(Cap Rate)과 시세차익을 동시에 확보할 수 있습니다.",
+            "③ [허가 거부 시 행정심판·거부처분 취소 행정소송]: 법정 요건(지목 '대'·10년 경과·미매수)을 충족했음에도 지자체가 부당하게 건축허가를 반려하면 즉시 '건축·개발행위허가 거부처분 취소 행정소송'으로 인허가를 관철하고, 향후 재수용 시 적법 신축 건물 지장물 보상까지 추가로 확보합니다."
+        ]
+    else:
+        valup_strategies = [
+            f"① [20년 일몰(자동실효) · 해제 직후 개발행위허가(국토계획법 제56조) 선점]: 지자체가 보상·실시계획인가를 포기하여 결정고시 후 20년 경과로 자동 실효되거나 해제입안으로 시설이 해제되면, 즉시 본래 용도지역({clean_zoning}) 기준 개발행위허가·건축허가를 신청하십시오. (지자체 부당 반려 시 '개발행위허가 거부처분 취소 행정소송' 제기)",
+            f"② [지목변경({clean_jimok} → 대지·창고용지·근생부지)을 통한 평당가 30~80% 밸류업]: 장기미집행 규제로 저평가된 {clean_jimok}를 낙찰받아 실효·해제 후 진입도로(폭 4m 이상) 확보, 배수·토목 성토 및 농지/산지전용·건축 준공을 거쳐 대지 또는 창고·근린생활시설 부지로 지목변경을 완료하면 토지 담보가치와 매각 평당가가 급격히 상승합니다.",
+            "③ [입지 맞춤형 수익형 건축·분할 출구전략]: 도심·역세권·주거배후 인접 필지는 제1·2종 근린생활시설(무인카페·드라이브스루·근생상가)·소형 주차장/셀프스토리지 부지로, 외곽·IC 인접 필지는 물류창고·근생부지 소규모 필지 분할(타운하우스/창고단지)로 상품화하여 실수요 법인·시행사에 고가 매각 또는 장기 임대 수익화합니다."
+        ]
+
+    return {
+        "is_unexecuted": True,
+        "jimok": clean_jimok,
+        "is_dae": is_dae,
+        "zoning": clean_zoning,
+        "property_type": property_type or "",
+        "history": history_list,
+        "compensation_likelihood": {
+            "grade": grade,
+            "badge_color": badge_color,
+            "reasons": reasons,
+        },
+        "compensation_strategies": comp_strategies,
+        "non_compensation_valueup_strategies": valup_strategies,
+        "vworld_notice": "※ 본 구역은 국토부 V-World(UPIS) 공부상 미집행(EMA0002) 기준이며, 지자체 준공·집행완료 갱신 지연 가능성이 있으므로 토지이음(eum.go.kr) 및 현장 현황을 반드시 교차 확인하시기 바랍니다.",
+    }
 
 
 @app.get("/api/map/demographics")
@@ -3960,7 +5986,8 @@ def get_map_demographics(
     property_type: Optional[str] = None,
     floor: Optional[str] = None,
     parking_count: Optional[str] = None,
-    radius: Optional[int] = 500
+    radius: Optional[int] = 500,
+    official_land_price: Optional[float] = None
 ):
     """
     물건지 클릭 시 선택 반경(500m / 1km / 2km) 내 배후수요 및 연령별 가구소득 분석 데이터를 반환합니다.
@@ -3991,9 +6018,17 @@ def get_map_demographics(
     cursor = conn.cursor()
     
     # Resolve case specifications from auctions database if case_no is provided
+    auction_unexec_info = ""
+    resolved_official_price = float(official_land_price or 0)
+    resolved_official_source = "manual" if resolved_official_price > 0 else "unknown"
+    resolved_appraisal_price = 0.0
     if case_no:
         try:
-            cursor.execute("SELECT property_type, area_size, address FROM auctions WHERE case_no = ?", (case_no,))
+            cursor.execute(
+                "SELECT property_type, area_size, address, is_unexecuted, unexecuted_info, official_land_price, appraisal_price "
+                "FROM auctions WHERE case_no = ?",
+                (case_no,),
+            )
             row = cursor.fetchone()
             if row:
                 if not property_type:
@@ -4002,6 +6037,13 @@ def get_map_demographics(
                     area_size = row["area_size"]
                 if not address:
                     address = row["address"]
+                if row["is_unexecuted"] and row["unexecuted_info"]:
+                    auction_unexec_info = str(row["unexecuted_info"]).strip()
+                if row["official_land_price"] and float(row["official_land_price"]) > 0:
+                    resolved_official_price = float(row["official_land_price"])
+                    resolved_official_source = "db"
+                if row["appraisal_price"] and float(row["appraisal_price"]) > 0:
+                    resolved_appraisal_price = float(row["appraisal_price"])
         except Exception as e:
             print(f"Error querying auctions table for specs: {e}")
     
@@ -4630,11 +6672,25 @@ def get_map_demographics(
                     bldg_prof["zoning"] = "제2종일반주거지역"
 
             if not bldg_prof.get("jimok"):
-                pt_str = f"{property_type or ''} {bldg_prof.get('main_use', '')}"
-                if any(k in pt_str for k in ["공장", "지식", "지산", "산업", "제조"]):
+                pt_str = f"{property_type or ''} {address or ''} {bldg_prof.get('main_use', '')}"
+                if "잡종지" in pt_str:
+                    bldg_prof["jimok"] = "잡종지"
+                elif "임야" in pt_str:
+                    bldg_prof["jimok"] = "임야"
+                elif "과수원" in pt_str:
+                    bldg_prof["jimok"] = "과수원"
+                elif "구거" in pt_str:
+                    bldg_prof["jimok"] = "구거"
+                elif "하천" in pt_str:
+                    bldg_prof["jimok"] = "하천"
+                elif any(k in pt_str for k in ["공장용지", "공장", "지식", "지산", "산업", "제조"]):
                     bldg_prof["jimok"] = "공장용지"
                 elif "창고" in pt_str:
                     bldg_prof["jimok"] = "창고용지"
+                elif "전" in (property_type or "").split() or (address and address.strip().endswith(" 전")):
+                    bldg_prof["jimok"] = "전"
+                elif "답" in (property_type or "").split() or (address and address.strip().endswith(" 답")):
+                    bldg_prof["jimok"] = "답"
                 else:
                     bldg_prof["jimok"] = "대"
 
@@ -4654,12 +6710,46 @@ def get_map_demographics(
                     eum_context["db_deregulation_zones"].append({"name": r_nm or "", "category": r_cat or "규제완화/제한지구", "detail": r_dt or ""})
             sp_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='unexecuted_facilities'")
             if sp_cur.fetchone():
+                cur_yr_u = datetime.now().year
+                u_deg = 0.0005  # 약 50m 반경 후보 조회 후 정밀 포함/인접 판정
                 sp_cur.execute(
-                    "SELECT facility_name, facility_type, status FROM unexecuted_facilities WHERE min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ? LIMIT 5",
-                    (lat + d_deg, lat - d_deg, lng + d_deg, lng - d_deg)
+                    "SELECT name, gosi_year, geojson FROM unexecuted_facilities "
+                    "WHERE gosi_year BETWEEN 1950 AND ? AND min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ? LIMIT 20",
+                    (cur_yr_u - 10, lat + u_deg, lat - u_deg, lng + u_deg, lng - u_deg)
                 )
-                for f_nm, f_tp, f_st in sp_cur.fetchall():
-                    eum_context["db_unexecuted_facilities"].append({"name": f_nm or "", "type": f_tp or "도시계획시설", "status": f_st or ""})
+                u_rows = sp_cur.fetchall()
+                exact_hits = []
+                near_hits = []
+                try:
+                    from shapely.geometry import shape as _u_shape, Point as _u_Point
+                    _u_pt = _u_Point(lng, lat)
+                    for u_nm, u_gy, u_gj in u_rows:
+                        item_u = {
+                            "name": u_nm or "도시계획시설",
+                            "type": "10년+ 장기미집행",
+                            "gosi_year": int(u_gy or 0),
+                            "elapsed_years": cur_yr_u - int(u_gy or cur_yr_u),
+                            "status": f"{u_gy}년 고시 ({cur_yr_u - int(u_gy)}년 미집행)" if u_gy else "장기미집행",
+                        }
+                        try:
+                            g_u = _u_shape(json.loads(u_gj))
+                            if g_u.contains(_u_pt) or g_u.distance(_u_pt) <= 0.00015:
+                                exact_hits.append(item_u)
+                            else:
+                                near_hits.append(item_u)
+                        except Exception:
+                            near_hits.append(item_u)
+                except Exception:
+                    for u_nm, u_gy, _ in u_rows[:5]:
+                        near_hits.append({
+                            "name": u_nm or "도시계획시설",
+                            "type": "10년+ 장기미집행",
+                            "gosi_year": int(u_gy or 0),
+                            "elapsed_years": cur_yr_u - int(u_gy or cur_yr_u),
+                            "status": f"{u_gy}년 고시 ({cur_yr_u - int(u_gy)}년 미집행)" if u_gy else "장기미집행",
+                        })
+                for hit_u in (exact_hits if exact_hits else near_hits[:3])[:5]:
+                    eum_context["db_unexecuted_facilities"].append(hit_u)
             sp_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='redevelopment_zones'")
             if sp_cur.fetchone():
                 r_deg = 0.0008  # 구역 내부 및 경계 직접(약 80m) 감지
@@ -4735,11 +6825,79 @@ def get_map_demographics(
         eum_context=eum_context
     )
 
+    # 장기미집행 도시계획시설 정밀 분석 (해당 조건 충족 시에만 생성, 미해당 시 None)
+    _resolved_jimok = (
+        ((land_prof or {}).get("land_summary") or {}).get("jimok")
+        or (bldg_prof or {}).get("jimok")
+        or ""
+    )
+    if (not _resolved_jimok or _resolved_jimok == "대") and address:
+        for _jk in ["잡종지", "임야", "과수원", "구거", "하천", "도로", "공장용지", "창고용지", "주차장", "묘지"]:
+            if _jk in address:
+                _resolved_jimok = _jk
+                break
+    _resolved_zoning = (
+        ((land_prof or {}).get("land_summary") or {}).get("zoning")
+        or (bldg_prof or {}).get("zoning")
+        or ""
+    )
+    _eum_all_zones = list(((eum_context.get("use_info") or {}).get("all_zones") or []))
+    unexecuted_analysis = build_unexecuted_facility_analysis(
+        db_unexec=eum_context.get("db_unexecuted_facilities") or [],
+        all_zones=_eum_all_zones,
+        jimok=_resolved_jimok,
+        zoning=_resolved_zoning,
+        property_type=norm_property_type,
+        area_size=norm_area_size,
+        auction_unexec_info=auction_unexec_info,
+    )
+
+    # 시가표준액 최종 보완 및 다주택자 취득세·양도세 중과 면제 판정 (동적 레지스트리 기준)
+    if resolved_official_price <= 0:
+        if land_prof and isinstance(land_prof.get("land_summary"), dict):
+            lp_tot = float(land_prof["land_summary"].get("official_price_total") or 0)
+            if lp_tot > 0:
+                resolved_official_price = lp_tot
+                resolved_official_source = "vworld"
+        if resolved_official_price <= 0 and bldg_prof and is_land:
+            off_sqm = float(bldg_prof.get("official_price_sqm") or 0)
+            l_sqm = float(bldg_prof.get("land_area_sqm") or 0)
+            if off_sqm > 0 and l_sqm > 0:
+                resolved_official_price = off_sqm * l_sqm
+                resolved_official_source = "vworld"
+        if resolved_official_price <= 0 and resolved_appraisal_price > 0:
+            est_ratio = 0.70 if "아파트" in str(norm_property_type) else (0.68 if any(k in str(norm_property_type) for k in ("다세대", "연립", "빌라", "단독", "다가구", "주택")) else 0.65)
+            resolved_official_price = round(resolved_appraisal_price * est_ratio, -4)
+            resolved_official_source = "estimated"
+
+    in_redev_zone = bool(eum_context.get("db_redevelopment_zones"))
+    official_price_tax_info = None
+    try:
+        from legal_tax_config_registry import evaluate_low_price_house_tax_exemption
+        official_price_tax_info = evaluate_low_price_house_tax_exemption(
+            address=address or "",
+            official_land_price_krw=resolved_official_price,
+            property_type=norm_property_type,
+            in_redevelopment_zone=in_redev_zone,
+            price_source=resolved_official_source,
+        )
+        assessment_detail += (
+            f"\n\n[💰 시가표준액 및 다주택자 취득세·양도세 중과 면제 판정]\n"
+            f"- 시가표준액: {official_price_tax_info['official_land_price_display']} ({official_price_tax_info['price_source_label']})\n"
+            f"- 규제지역 구분: {official_price_tax_info['regulated_label']} (적용 기준: {official_price_tax_info['acq_threshold_display']})\n"
+            f"- 판정 결과: {official_price_tax_info['status_badge']}\n"
+            f"- 취득세: {official_price_tax_info['acq_detail']}\n"
+            f"- 양도세: {official_price_tax_info['cgt_detail']}"
+        )
+    except Exception as tax_e:
+        logging.warning(f"Official price tax exemption evaluation error: {tax_e}")
+
     return {
         "status": "success",
         "is_land": is_land,
         "land_profile": land_prof,
         "building_profile": bldg_prof,
+        "official_price_tax_info": official_price_tax_info,
         "subway_proximity": {
             "grade": station_grade,
             "closest_station": closest_subway,
@@ -4752,6 +6910,7 @@ def get_map_demographics(
         "development_plans_5km": dev_plans_5km,
         "usage_change_guide": usage_change_guide,
         "redevelopment_rights_judgment": eum_context.get("redevelopment_rights_judgment"),
+        "unexecuted_analysis": unexecuted_analysis,
         "assessment": {
             "class": demand_assessment,
             "detail": assessment_detail,
@@ -5791,16 +7950,20 @@ class NaverPriceRequest(BaseModel):
     lon: float
     type: str
     area_pyeong: float
-    floor: str
-    total_floor: str
-    build_year: str
-    appraised_price: float
-    min_price: float
-    senior_debt: float
+    floor: Optional[str] = "auto"
+    total_floor: Optional[str] = "auto"
+    build_year: Optional[str] = "auto"
+    appraised_price: float = 0
+    min_price: float = 0
+    senior_debt: float = 0
     radius: Optional[int] = 1000
     commercial_zone_only: Optional[bool] = False
     single_zone_geojson: Optional[Dict[str, Any]] = None
     area_group: Optional[str] = None
+    floor_group: Optional[str] = None
+    age_group: Optional[str] = None
+    address: Optional[str] = ""
+    case_no: Optional[str] = ""
 
 class CommercialZoneAnalysisRequest(BaseModel):
     polygon_id: Optional[int] = None
@@ -5821,9 +7984,9 @@ async def naver_price_analysis(req: NaverPriceRequest):
             target_lon=req.lon,
             target_type=req.type,
             target_area_pyeong=req.area_pyeong,
-            target_floor=req.floor,
-            target_total_floor=req.total_floor,
-            target_build_year=req.build_year,
+            target_floor=req.floor or "auto",
+            target_total_floor=req.total_floor or "auto",
+            target_build_year=req.build_year or "auto",
             target_appraised_price=req.appraised_price,
             target_min_price=req.min_price,
             target_senior_debt=req.senior_debt,
@@ -5831,6 +7994,10 @@ async def naver_price_analysis(req: NaverPriceRequest):
             commercial_zone_only=bool(req.commercial_zone_only),
             single_zone_geojson=req.single_zone_geojson,
             area_group_override=req.area_group,
+            target_address=req.address or "",
+            target_case_no=req.case_no or "",
+            floor_group_override=req.floor_group,
+            age_group_override=req.age_group,
         )
         return {"status": "success", "data": result}
     except Exception as e:
@@ -6207,6 +8374,16 @@ class UserRightsAccessToggleRequest(BaseModel):
 @app.get("/api/analysis_access_config")
 async def api_get_analysis_access_config(user_pin: Optional[str] = ""):
     state = get_rights_analysis_access_state(user_pin=user_pin or "")
+    try:
+        import ai_analyzer
+        state["ai_model_policy"] = ai_analyzer.get_ai_model_policy()
+    except Exception:
+        state["ai_model_policy"] = {
+            "member_ai_mode": "flash",
+            "admin_ai_mode": "flash",
+            "allowed_member_modes": ["flash", "flash_search"],
+            "allowed_admin_modes": ["flash", "flash_search", "pro", "deep_research"],
+        }
     return {"status": "success", **state}
 
 
@@ -6457,6 +8634,7 @@ async def api_admin_gemini_keys_status(admin_key: str):
         "active_keys": active_cnt,
         "depleted_keys": depleted_cnt,
         "keys": health,
+        "ai_model_policy": ai_analyzer.get_ai_model_policy(),
     }
 
 
@@ -6526,17 +8704,25 @@ async def api_admin_gemini_keys_update(req: AdminGeminiKeysUpdateRequest):
                 updated_lines = []
                 replaced_flag = False
                 for el in env_lines:
-                    if el.strip().startswith("OPENAI_API_KEY="):
+                    st = el.strip()
+                    if st.startswith("OPENAI_API_KEY="):
                         updated_lines.append(f"OPENAI_API_KEY={','.join(valid_new)}")
                         replaced_flag = True
+                    elif req.replace_existing and st.startswith(("GEMINI_API_KEY=", "GEMINI_API_KEY_1=", "GEMINI_API_KEY_2=", "GEMINI_API_KEY_3=", "GEMINI_API_KEY_4=")):
+                        continue
                     else:
                         updated_lines.append(el)
                 if not replaced_flag:
                     updated_lines.append(f"OPENAI_API_KEY={','.join(valid_new)}")
                 with open(env_path, "w", encoding="utf-8") as ef:
                     ef.write("\n".join(updated_lines) + "\n")
+                try:
+                    os.chmod(env_path, 0o600)
+                except Exception:
+                    pass
             except Exception as env_err:
                 print(f"[Security] .env sync warning ({env_path}): {env_err}")
+    os.environ["OPENAI_API_KEY"] = ",".join(valid_new)
 
     health = await run_in_threadpool(ai_analyzer.check_gemini_keys_health)
     active_cnt = sum(1 for h in health if h.get("status") == "active")
@@ -6549,6 +8735,109 @@ async def api_admin_gemini_keys_update(req: AdminGeminiKeysUpdateRequest):
         "total_keys": len(health),
         "active_keys": active_cnt,
         "keys": health,
+        "ai_model_policy": ai_analyzer.get_ai_model_policy(),
+    }
+
+
+class AdminAiModelPolicyUpdateRequest(BaseModel):
+    admin_key: str
+    member_ai_mode: str = "flash"
+    admin_ai_mode: str = "flash"
+
+
+@app.get("/api/admin/ai_model_policy")
+async def api_admin_get_ai_model_policy(admin_key: str):
+    if not verify_admin_key(admin_key):
+        return {"status": "error", "message": "관리자 인증키가 올바르지 않습니다."}
+    import ai_analyzer
+    return {"status": "success", **ai_analyzer.get_ai_model_policy()}
+
+
+@app.post("/api/admin/ai_model_policy")
+async def api_admin_update_ai_model_policy(req: AdminAiModelPolicyUpdateRequest):
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 인증키가 올바르지 않습니다."}
+    import ai_analyzer
+    policy_defaults = ai_analyzer.get_ai_model_policy()
+    allowed_member = set(policy_defaults.get("allowed_member_modes", ["flash", "flash_search"]))
+    allowed_admin = set(policy_defaults.get("allowed_admin_modes", ["flash", "flash_search", "pro", "deep_research"]))
+
+    m_mode = str(req.member_ai_mode or "flash").strip().lower()
+    a_mode = str(req.admin_ai_mode or "flash").strip().lower()
+    if m_mode not in allowed_member:
+        return {"status": "error", "message": "일반 회원은 비용 보호 정책상 Flash 계열(flash / flash_search)만 설정할 수 있습니다."}
+    if a_mode not in allowed_admin:
+        return {"status": "error", "message": f"지원하지 않는 관리자 AI 모델 모드입니다: {a_mode}"}
+
+    kst = timezone(timedelta(hours=9))
+    now_str = datetime.now(kst).strftime("%Y-%m-%d %H:%M:%S")
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS system_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT NOT NULL,
+            updated_at TEXT
+        )
+    """)
+    cur.execute(
+        "INSERT OR REPLACE INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)",
+        ("rights_ai_mode_member", m_mode, now_str),
+    )
+    cur.execute(
+        "INSERT OR REPLACE INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)",
+        ("rights_ai_mode_admin", a_mode, now_str),
+    )
+    conn.commit()
+    conn.close()
+
+    updated_policy = ai_analyzer.get_ai_model_policy()
+    return {
+        "status": "success",
+        "summary": (
+            f"권리분석 AI 모델 정책이 저장되었습니다. "
+            f"[일반회원: {ai_analyzer.AI_MODEL_MODE_META[m_mode]['short_label']} / "
+            f"관리자 기본: {ai_analyzer.AI_MODEL_MODE_META[a_mode]['short_label']}]"
+        ),
+        **updated_policy,
+    }
+
+
+class AdminRegulatedAreasUpdateRequest(BaseModel):
+    admin_key: str
+    effective_date: str = "2026년 7월"
+    seoul_all: bool = True
+    seoul_keywords: List[str] = []
+    gyeonggi_keywords: List[str] = []
+    notes: Optional[str] = ""
+
+
+@app.get("/api/config/regulated_areas")
+async def api_get_regulated_areas_config():
+    from legal_tax_config_registry import get_legal_tax_config
+    reg = get_legal_tax_config().get("regulated_areas", {})
+    return {"status": "success", "regulated_areas": reg}
+
+
+@app.post("/api/admin/regulated_areas")
+async def api_admin_update_regulated_areas(req: AdminRegulatedAreasUpdateRequest):
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 인증키가 올바르지 않습니다."}
+    from legal_tax_config_registry import save_regulated_areas_config
+    updated = save_regulated_areas_config(
+        effective_date=req.effective_date,
+        seoul_all=req.seoul_all,
+        seoul_keywords=req.seoul_keywords,
+        gyeonggi_keywords=req.gyeonggi_keywords,
+        notes=req.notes or "",
+    )
+    seoul_cnt_txt = f"서울 전 지역({len(updated.get('seoul_keywords') or [])}개구)" if updated.get("seoul_all") else f"서울 {len(updated.get('seoul_keywords') or [])}개구"
+    gg_cnt = len(updated.get("gyeonggi_keywords") or [])
+    return {
+        "status": "success",
+        "summary": f"조정대상지역 동적 설정이 즉시 반영되었습니다. ({updated.get('effective_date')} 기준 · {seoul_cnt_txt} / 경기 {gg_cnt}개 지역)",
+        "regulated_areas": updated,
     }
 
 class SendEmailCodeRequest(BaseModel):
@@ -6683,95 +8972,336 @@ async def get_inquiries(page: int = 1, limit: int = 20, admin_key: Optional[str]
         
     return {"status": "success", "data": {"items": items, "total": total_count, "page": page, "limit": limit}}
 
-import random
+import secrets
 import smtplib
+import time as _time
 from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from email.utils import formataddr
+
+
+def _ensure_smtp_and_verify_tables(conn: sqlite3.Connection):
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS smtp_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT,
+            updated_at TEXT
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS email_verifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            code TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            is_verified INTEGER DEFAULT 0,
+            created_at TEXT
+        )
+    """)
+    cur.execute("PRAGMA table_info(email_verifications)")
+    cols = {r[1] for r in cur.fetchall()}
+    if "attempts" not in cols:
+        cur.execute("ALTER TABLE email_verifications ADD COLUMN attempts INTEGER DEFAULT 0")
+    if "sent_at_epoch" not in cols:
+        cur.execute("ALTER TABLE email_verifications ADD COLUMN sent_at_epoch INTEGER DEFAULT 0")
+    conn.commit()
+
+
+def _get_auction_smtp_config() -> dict:
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    conn = sqlite3.connect(db_path, timeout=15)
+    _ensure_smtp_and_verify_tables(conn)
+    cur = conn.cursor()
+    cur.execute("SELECT setting_key, setting_value FROM smtp_settings WHERE setting_key LIKE 'smtp_%'")
+    db_vals = {r[0]: (r[1] or "").strip() for r in cur.fetchall()}
+    conn.close()
+
+    host = db_vals.get("smtp_host") or os.environ.get("SMTP_HOST", "smtp.gmail.com").strip() or "smtp.gmail.com"
+    port_raw = db_vals.get("smtp_port") or os.environ.get("SMTP_PORT", "465").strip() or "465"
+    user = db_vals.get("smtp_user") or os.environ.get("SMTP_USER", "").strip()
+    password = db_vals.get("smtp_pass") or os.environ.get("SMTP_PASS", "").strip() or os.environ.get("SMTP_PASSWORD", "").strip()
+    sender_name = db_vals.get("smtp_sender_name") or os.environ.get("SMTP_SENDER_NAME", "AI Auction Expert").strip() or "AI Auction Expert"
+    try:
+        port = int(port_raw)
+    except Exception:
+        port = 465
+    return {
+        "smtp_host": host,
+        "smtp_port": port,
+        "smtp_user": user,
+        "smtp_pass": password,
+        "smtp_sender_name": sender_name,
+        "is_configured": bool(host and user and password),
+    }
+
+
+def _save_auction_smtp_config(smtp_host: str, smtp_port: int, smtp_user: str, smtp_pass: str = "", smtp_sender_name: str = "AI Auction Expert") -> dict:
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    kst = timezone(timedelta(hours=9))
+    now_str = datetime.now(kst).strftime("%Y-%m-%d %H:%M:%S")
+    conn = sqlite3.connect(db_path, timeout=15)
+    _ensure_smtp_and_verify_tables(conn)
+    cur = conn.cursor()
+    pairs = [
+        ("smtp_host", (smtp_host or "smtp.gmail.com").strip()),
+        ("smtp_port", str(int(smtp_port or 465))),
+        ("smtp_user", (smtp_user or "").strip()),
+        ("smtp_sender_name", (smtp_sender_name or "AI Auction Expert").strip()),
+    ]
+    clean_pw = (smtp_pass or "").strip()
+    if clean_pw and not clean_pw.startswith("••••"):
+        pairs.append(("smtp_pass", clean_pw))
+    for k, v in pairs:
+        cur.execute(
+            "INSERT INTO smtp_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value, updated_at=excluded.updated_at",
+            (k, v, now_str),
+        )
+    conn.commit()
+    conn.close()
+    return _get_auction_smtp_config()
+
+
+def _send_real_smtp_email(to_email: str, subject: str, plain_body: str, html_body: str) -> None:
+    cfg = _get_auction_smtp_config()
+    if not cfg["is_configured"]:
+        raise RuntimeError("SMTP 발송 계정이 설정되지 않았습니다. 관리자 센터에서 Gmail/Naver SMTP 계정을 먼저 등록해주세요.")
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = formataddr((cfg["smtp_sender_name"], cfg["smtp_user"]))
+    msg["To"] = to_email
+    msg.attach(MIMEText(plain_body, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+
+    port = int(cfg["smtp_port"])
+    if port == 465:
+        with smtplib.SMTP_SSL(cfg["smtp_host"], port, timeout=12) as server:
+            server.login(cfg["smtp_user"], cfg["smtp_pass"])
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(cfg["smtp_host"], port, timeout=12) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(cfg["smtp_user"], cfg["smtp_pass"])
+            server.send_message(msg)
+
+
+class AdminSmtpGetRequest(BaseModel):
+    admin_key: str
+
+
+class AdminSmtpSaveRequest(BaseModel):
+    admin_key: str
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
+    smtp_user: str
+    smtp_pass: Optional[str] = ""
+    smtp_sender_name: Optional[str] = "AI Auction Expert"
+
+
+class AdminSmtpTestRequest(BaseModel):
+    admin_key: str
+    test_email: str
+
+
+@app.post("/api/admin/smtp_config/get")
+async def api_admin_get_smtp_config(req: AdminSmtpGetRequest):
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 인증번호가 일치하지 않습니다."}
+    cfg = _get_auction_smtp_config()
+    return {
+        "status": "success",
+        "data": {
+            "smtp_host": cfg["smtp_host"],
+            "smtp_port": cfg["smtp_port"],
+            "smtp_user": cfg["smtp_user"],
+            "smtp_pass_masked": "••••••••••••" if cfg["smtp_pass"] else "",
+            "smtp_sender_name": cfg["smtp_sender_name"],
+            "is_configured": cfg["is_configured"],
+        },
+    }
+
+
+@app.post("/api/admin/smtp_config/save")
+async def api_admin_save_smtp_config(req: AdminSmtpSaveRequest):
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 인증번호가 일치하지 않습니다."}
+    if not (req.smtp_user or "").strip() or "@" not in req.smtp_user:
+        return {"status": "error", "message": "올바른 발신 이메일 주소를 입력해주세요."}
+    cfg = _save_auction_smtp_config(req.smtp_host, req.smtp_port, req.smtp_user, req.smtp_pass or "", req.smtp_sender_name or "AI Auction Expert")
+    return {
+        "status": "success",
+        "message": "✅ 회원가입 본인인증용 SMTP 발송 설정이 저장되었습니다.",
+        "is_configured": cfg["is_configured"],
+    }
+
+
+@app.post("/api/admin/smtp_config/test")
+async def api_admin_test_smtp_config(req: AdminSmtpTestRequest):
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 인증번호가 일치하지 않습니다."}
+    to_email = (req.test_email or "").strip().lower()
+    if not to_email or "@" not in to_email:
+        return {"status": "error", "message": "테스트 메일을 받을 올바른 이메일 주소를 입력해주세요."}
+    try:
+        _send_real_smtp_email(
+            to_email=to_email,
+            subject="[AI Auction Expert] 이메일 본인인증 SMTP 발송 테스트 성공",
+            plain_body="AI Auction Expert 회원가입 본인인증 SMTP 발송 테스트가 정상적으로 완료되었습니다.",
+            html_body="<div style='font-family:Malgun Gothic,sans-serif;padding:20px;background:#0f172a;color:#e2e8f0;border-radius:12px;'><h3 style='color:#38bdf8;'>✅ AI Auction Expert SMTP 테스트 성공</h3><p>회원가입 실명 본인인증 이메일 발송 서버가 정상 연동되었습니다.</p></div>",
+        )
+        return {"status": "success", "message": f"✅ '{to_email}' 주소로 테스트 메일이 정상 발송되었습니다. 받은편지함을 확인해주세요."}
+    except Exception as e:
+        return {"status": "error", "message": f"SMTP 테스트 발송 실패: {str(e)}"}
+
 
 @app.post("/api/auth/send_verification_code")
 async def send_verification_code(req: SendEmailCodeRequest):
-    email = req.email.strip().lower()
-    if not email or "@" not in email or "." not in email:
+    email = (req.email or "").strip().lower()
+    if not email or not re.match(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$", email):
         return {"status": "error", "message": "올바른 이메일 주소를 입력해주세요."}
 
-    code = f"{random.randint(100000, 999999)}"
-    
+    cfg = _get_auction_smtp_config()
+    if not cfg["is_configured"]:
+        return {
+            "status": "error",
+            "message": "이메일 발송 서버(SMTP)가 아직 설정되지 않아 본인인증 메일을 보낼 수 없습니다. 관리자에게 SMTP 설정을 요청해주세요.",
+        }
+
     kst = timezone(timedelta(hours=9))
     now = datetime.now(kst)
+    now_epoch = int(_time.time())
     expires_at = (now + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S")
     now_str = now.strftime("%Y-%m-%d %H:%M:%S")
 
     db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=15)
+    _ensure_smtp_and_verify_tables(conn)
     cursor = conn.cursor()
+
+    # 60초 재발송 쿨다운 체크 (남발 방지)
+    cursor.execute("SELECT sent_at_epoch FROM email_verifications WHERE email = ? ORDER BY id DESC LIMIT 1", (email,))
+    prev = cursor.fetchone()
+    if prev and prev[0] and (now_epoch - int(prev[0])) < 60:
+        remain = 60 - (now_epoch - int(prev[0]))
+        conn.close()
+        return {"status": "error", "message": f"인증번호는 1분에 한 번만 요청할 수 있습니다. ({remain}초 후 재시도)"}
+
+    # 암호학적 난수 6자리 인증코드 생성 (실제 SMTP 전송 성공 시에만 DB 저장!)
+    code = f"{secrets.randbelow(900000) + 100000}"
+
+    plain_body = (
+        f"안녕하세요, AI Auction Expert 회원가입 본인확인 인증번호입니다.\n\n"
+        f"인증번호 6자리: {code}\n\n"
+        f"본 인증번호는 10분간 유효합니다. 가입 화면에 직접 입력하여 본인인증을 완료해주세요.\n"
+        f"본인이 요청하지 않은 경우 이 메일을 무시하셔도 됩니다."
+    )
+    html_body = f"""
+    <div style="font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0f172a;color:#f1f5f9;border-radius:14px;border:1px solid #334155;">
+      <h2 style="color:#38bdf8;margin-top:0;">AI Auction Expert 본인확인 이메일 인증</h2>
+      <p style="font-size:14px;color:#cbd5e1;line-height:1.6;">
+        회원가입을 위한 6자리 이메일 본인확인 인증번호입니다.<br/>
+        아래 인증번호를 가입 화면에 직접 입력해 주세요. (유효시간 10분)
+      </p>
+      <div style="margin:20px 0;padding:18px;background:#1e293b;border:1px solid #38bdf8;border-radius:12px;text-align:center;">
+        <span style="font-size:30px;font-weight:900;letter-spacing:8px;color:#ffffff;font-family:monospace;">{code}</span>
+      </div>
+      <p style="font-size:12px;color:#94a3b8;">본인이 요청하지 않은 경우 이 메일을 무시하셔도 됩니다.</p>
+    </div>
+    """
+
+    try:
+        _send_real_smtp_email(
+            to_email=email,
+            subject="[AI Auction Expert] 회원가입 본인확인 이메일 인증번호 안내",
+            plain_body=plain_body,
+            html_body=html_body,
+        )
+    except Exception as e:
+        conn.close()
+        logging.error(f"SMTP send failed ({email}): {e}")
+        return {
+            "status": "error",
+            "message": f"인증 이메일 실제 발송에 실패했습니다. 이메일 주소를 다시 확인하거나 관리자에게 문의해주세요. (사유: {str(e)[:80]})",
+        }
+
+    # 실제 메일 발송 성공 후에만 DB에 저장 (절대 demo_code 반환 금지!)
     cursor.execute("DELETE FROM email_verifications WHERE email = ?", (email,))
     cursor.execute("""
-        INSERT INTO email_verifications (email, code, expires_at, is_verified, created_at)
-        VALUES (?, ?, ?, 0, ?)
-    """, (email, code, expires_at, now_str))
+        INSERT INTO email_verifications (email, code, expires_at, is_verified, created_at, attempts, sent_at_epoch)
+        VALUES (?, ?, ?, 0, ?, 0, ?)
+    """, (email, code, expires_at, now_str, now_epoch))
     conn.commit()
     conn.close()
 
-    email_sent = False
-    try:
-        smtp_user = os.environ.get("SMTP_USER")
-        smtp_pw = os.environ.get("SMTP_PASS")
-        smtp_host = os.environ.get("SMTP_HOST", "smtp.naver.com")
-        smtp_port = int(os.environ.get("SMTP_PORT", 465))
-        
-        if smtp_user and smtp_pw:
-            msg = MIMEText(f"""안녕하세요, AI Auction Expert 가입 인증번호입니다.
-
-인증번호 6자리: [{code}]
-
-본 인증번호는 10분간 유효합니다. 가입 화면에 입력하여 인증을 완료해주세요.
-감사합니다.""", 'plain', 'utf-8')
-            msg['Subject'] = f"[AI Auction Expert] 이메일 인증번호 안내 ({code})"
-            msg['From'] = smtp_user
-            msg['To'] = email
-
-            with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=5) as server:
-                server.login(smtp_user, smtp_pw)
-                server.send_message(msg)
-            email_sent = True
-    except Exception as e:
-        print(f"SMTP send warning ({email}): {e}")
-
-    print(f"📧 [Email Verification] To: {email} | Code: {code} | Sent: {email_sent}")
+    logging.info(f"📧 [Email Verification] Real SMTP sent to {email}")
     return {
         "status": "success",
-        "message": f"'{email}'(으)로 6자리 인증번호가 발송되었습니다. (유효시간 10분)",
-        "demo_code": code if not email_sent else None
+        "email_sent": True,
+        "message": f"'{email}' 메일함으로 6자리 인증번호가 발송되었습니다. 받은편지함(또는 스팸함)을 확인해 직접 입력해주세요. (유효시간 10분)",
     }
+
 
 @app.post("/api/auth/verify_code")
 async def verify_code(req: VerifyEmailCodeRequest):
-    email = req.email.strip().lower()
-    code = req.code.strip()
-    if not email or not code:
-        return {"status": "error", "message": "이메일과 인증번호를 모두 입력해주세요."}
+    email = (req.email or "").strip().lower()
+    code = (req.code or "").strip()
+    if not email or not code or len(code) != 6 or not code.isdigit():
+        return {"status": "error", "message": "이메일과 6자리 숫자 인증번호를 정확히 입력해주세요."}
 
     kst = timezone(timedelta(hours=9))
     now_str = datetime.now(kst).strftime("%Y-%m-%d %H:%M:%S")
 
     db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=15)
+    _ensure_smtp_and_verify_tables(conn)
     cursor = conn.cursor()
     cursor.execute("""
-        SELECT * FROM email_verifications 
-        WHERE email = ? AND code = ? AND expires_at >= ?
+        SELECT id, code, expires_at, is_verified, COALESCE(attempts, 0)
+        FROM email_verifications
+        WHERE email = ?
         ORDER BY id DESC LIMIT 1
-    """, (email, code, now_str))
+    """, (email,))
     row = cursor.fetchone()
 
     if not row:
         conn.close()
-        return {"status": "error", "message": "인증번호가 일치하지 않거나 유효시간(10분)이 만료되었습니다."}
+        return {"status": "error", "message": "이메일로 발송된 인증번호 내역이 없습니다. [인증번호 받기]를 먼저 진행해주세요."}
 
-    cursor.execute("UPDATE email_verifications SET is_verified = 1 WHERE email = ?", (email,))
+    rec_id, saved_code, exp_at, is_ver, attempts = row
+    if exp_at < now_str:
+        cursor.execute("DELETE FROM email_verifications WHERE id = ?", (rec_id,))
+        conn.commit()
+        conn.close()
+        return {"status": "error", "message": "인증번호 유효시간(10분)이 만료되었습니다. [인증번호 받기]를 다시 진행해주세요."}
+
+    if int(attempts) >= 5:
+        cursor.execute("DELETE FROM email_verifications WHERE id = ?", (rec_id,))
+        conn.commit()
+        conn.close()
+        return {"status": "error", "message": "인증번호 오입력 횟수(5회)를 초과하여 기존 코드가 폐기되었습니다. 인증번호를 다시 발송해주세요."}
+
+    if not secrets.compare_digest(str(saved_code).strip(), code):
+        new_att = int(attempts) + 1
+        if new_att >= 5:
+            cursor.execute("DELETE FROM email_verifications WHERE id = ?", (rec_id,))
+            conn.commit()
+            conn.close()
+            return {"status": "error", "message": "인증번호 5회 불일치로 코드가 폐기되었습니다. 다시 발송해주세요."}
+        cursor.execute("UPDATE email_verifications SET attempts = ? WHERE id = ?", (new_att, rec_id))
+        conn.commit()
+        conn.close()
+        return {"status": "error", "message": f"인증번호가 일치하지 않습니다. (남은 시도 {5 - new_att}회)"}
+
+    # 인증 완료 후 30분간 가입 제출 허용
+    verified_exp = (datetime.now(kst) + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S")
+    cursor.execute("UPDATE email_verifications SET is_verified = 1, expires_at = ? WHERE id = ?", (verified_exp, rec_id))
     conn.commit()
     conn.close()
 
-    return {"status": "success", "message": "이메일 실명 인증이 성공적으로 완료되었습니다!"}
+    return {"status": "success", "message": "✅ 이메일 실명 본인인증이 완료되었습니다!"}
 
 @app.post("/api/board/inquiries")
 async def create_inquiry(req: InquiryCreateRequest):
@@ -6783,25 +9313,29 @@ async def create_inquiry(req: InquiryCreateRequest):
     if not req.title.strip() or not req.content.strip() or not req.author.strip():
         return {"status": "error", "message": "작성자(이름), 제목, 내용을 모두 입력해주세요."}
 
-    # 2. 이메일 및 연락처 분리 파싱 후 이메일 실명 인증 여부 검증
+    # 2. 이메일 필수 검증 + 실제 이메일 본인인증 완료 여부 엄격 확인
     email_val, phone_val, combined_contact = parse_contact_email_phone(req.contact, req.email, req.phone)
-    if email_val:
-        db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
-        conn = sqlite3.connect(db_path)
-        cursor = conn.cursor()
-        cursor.execute("SELECT is_verified FROM email_verifications WHERE email = ? AND is_verified = 1", (email_val,))
-        ver_row = cursor.fetchone()
-        conn.close()
-        if not ver_row:
-            return {"status": "error", "message": "이메일 인증이 완료되지 않았습니다. [인증 확인] 버튼을 먼저 진행해주세요."}
-        
+    email_val = (email_val or "").strip().lower()
+    if not email_val or "@" not in email_val:
+        return {"status": "error", "message": "본인 확인용 이메일 주소를 입력하고 이메일 인증을 먼저 완료해주세요."}
+
     kst = timezone(timedelta(hours=9))
     now_str = datetime.now(kst).strftime("%Y-%m-%d %H:%M:%S")
-    pin_h = hash_pin(req.pin)
-    
+
     db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(db_path, timeout=15)
+    _ensure_smtp_and_verify_tables(conn)
     cursor = conn.cursor()
+    cursor.execute(
+        "SELECT id FROM email_verifications WHERE email = ? AND is_verified = 1 AND expires_at >= ? ORDER BY id DESC LIMIT 1",
+        (email_val, now_str),
+    )
+    ver_row = cursor.fetchone()
+    if not ver_row:
+        conn.close()
+        return {"status": "error", "message": "이메일 본인인증이 완료되지 않았거나 만료되었습니다. [인증번호 받기] → 메일 확인 → [인증 확인]을 먼저 완료해주세요."}
+
+    pin_h = hash_pin(req.pin)
     cursor.execute("""
         INSERT INTO board_inquiries (title, content, author, pin_hash, is_secret, contact, email, phone, status, is_approved, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)
@@ -6817,9 +9351,11 @@ async def create_inquiry(req: InquiryCreateRequest):
         now_str
     ))
     new_id = cursor.lastrowid
+    # 사용 완료된 본인인증 토큰 즉시 소비(재사용 차단)
+    cursor.execute("DELETE FROM email_verifications WHERE email = ?", (email_val,))
     conn.commit()
     conn.close()
-    
+
     return {"status": "success", "message": "가입/문의 신청이 성공적으로 접수되었습니다. 관리자 승인 후 본인 비밀번호로 로그인하실 수 있습니다.", "id": new_id}
 
 @app.post("/api/board/inquiries/{inquiry_id}/view")
@@ -7044,7 +9580,7 @@ async def check_admin_login(req: AdminLoginRequest):
 
 # ----------------- 관리자 회원 관리 API (Admin User Management) -----------------
 @app.post("/api/admin/inquiries")
-async def get_admin_inquiries(req: AdminLoginRequest):
+def get_admin_inquiries(req: AdminLoginRequest):
     if not verify_admin_key(req.admin_key):
         return {"status": "error", "message": "관리자 인증 실패"}
 
@@ -7088,7 +9624,7 @@ async def get_admin_inquiries(req: AdminLoginRequest):
     return {"status": "success", "data": items}
 
 @app.post("/api/admin/users")
-async def get_admin_users(req: AdminLoginRequest):
+def get_admin_users(req: AdminLoginRequest):
     if not verify_admin_key(req.admin_key):
         return {"status": "error", "message": "관리자 인증 실패"}
 
@@ -7262,7 +9798,7 @@ async def reset_admin_user_pw(user_id: int, req: AdminUserResetPwRequest):
     return {"status": "success", "message": f"'{row['username']}' 회원의 비밀번호가 성공적으로 재설정되었습니다."}
 
 @app.post("/api/admin/users/all")
-async def get_all_users_combined(req: AdminLoginRequest):
+def get_all_users_combined(req: AdminLoginRequest):
     if not verify_admin_key(req.admin_key):
         return {"status": "error", "message": "관리자 인증 실패"}
 
@@ -7376,7 +9912,7 @@ class AdminNoticeToggleRequest(BaseModel):
     is_active: bool
 
 @app.get("/api/notice")
-async def get_active_notice():
+def get_active_notice():
     db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
     if not os.path.exists(db_path):
         return {"status": "success", "notice": None}
@@ -7998,6 +10534,8 @@ async def api_npl_analyze_documents(
     address: str = Form(""),
     categories: List[str] = Form(default=[]),
     files: List[UploadFile] = File(default=[]),
+    user_pin: str = Form(""),
+    admin_key: str = Form(""),
 ):
     """
     NPL 사전 자료(PDF, PNG, JPG 등 다중 파일) 업로드 시:
@@ -8005,6 +10543,13 @@ async def api_npl_analyze_documents(
     2) 신탁대출/일반대출 여부, 1·2·3금융권 및 채권최고액 비율(120/130/140%), 채권최고액·원금,
        감정가, 유치권 신고액, 미납관리비, 수리비 등 자동 추출 및 문서별 요약 생성
     """
+    access_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+    if not access_st.get("user_can_analyze"):
+        raise HTTPException(
+            status_code=403,
+            detail=access_st.get("message") or "권리분석 및 NPL 관련 기능은 관리자 또는 관리자가 지정한 허용 회원만 이용할 수 있습니다."
+        )
+
     import base64
     import io
 
@@ -8105,7 +10650,11 @@ async def api_npl_analyze_documents(
     ai_synthesis = ""
     try:
         from ai_analyzer import _load_gemini_keys
-        g_keys = [k for k in _load_gemini_keys() if k.startswith("AIza")]
+        from legal_tax_config_registry import get_legal_tax_config
+        g_keys = [k for k in _load_gemini_keys() if k.startswith(("AIza", "AQ."))]
+        npl_flash_models = get_legal_tax_config().get("ai_models", {}).get(
+            "flash_priority", ["gemini-3-flash-preview", "gemini-3.1-flash-lite"]
+        )
         if g_keys and gemini_parts:
             prompt_instruction = f"""
 당신은 대한민국 최고 수준의 NPL(부실채권) 및 부동산 경·공매 권리분석·채권협상 전문 AI입니다.
@@ -8147,39 +10696,46 @@ async def api_npl_analyze_documents(
             if combined_texts:
                 req_parts.append({"text": "추출된 텍스트 참고:\n" + "\n\n".join(combined_texts)[:12000]})
 
+            npl_ok = False
             for gk in g_keys[:2]:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gk}"
-                payload = {
-                    "contents": [{"parts": req_parts}],
-                    "generationConfig": {
-                        "temperature": 0.15,
-                        "responseMimeType": "application/json"
+                if npl_ok:
+                    break
+                for npl_m in npl_flash_models[:3]:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{npl_m}:generateContent?key={gk}"
+                    payload = {
+                        "contents": [{"parts": req_parts}],
+                        "generationConfig": {
+                            "temperature": 0.15,
+                            "responseMimeType": "application/json"
+                        }
                     }
-                }
-                resp = requests.post(url, json=payload, timeout=35)
-                if resp.status_code == 200:
-                    rjson = resp.json()
-                    cand_text = (
-                        rjson.get("candidates", [{}])[0]
-                        .get("content", {})
-                        .get("parts", [{}])[0]
-                        .get("text", "")
-                    )
-                    if cand_text:
-                        parsed = json.loads(cand_text)
-                        if isinstance(parsed.get("extracted_fields"), dict):
-                            for k, v in parsed["extracted_fields"].items():
-                                if v is not None and v != "":
-                                    extracted_fields[k] = v
-                        if isinstance(parsed.get("document_summaries"), list) and len(parsed["document_summaries"]) > 0:
-                            for idx_s, s_item in enumerate(parsed["document_summaries"]):
-                                if idx_s < len(doc_summaries) and isinstance(s_item, dict):
-                                    if s_item.get("key_findings"):
-                                        doc_summaries[idx_s]["key_findings"] = s_item["key_findings"]
-                                    if s_item.get("doc_category"):
-                                        doc_summaries[idx_s]["doc_category"] = s_item["doc_category"]
-                        if parsed.get("comprehensive_synthesis"):
-                            ai_synthesis = str(parsed["comprehensive_synthesis"])
+                    resp = requests.post(url, json=payload, timeout=35)
+                    if resp.status_code == 200:
+                        rjson = resp.json()
+                        cand_text = (
+                            rjson.get("candidates", [{}])[0]
+                            .get("content", {})
+                            .get("parts", [{}])[0]
+                            .get("text", "")
+                        )
+                        if cand_text:
+                            parsed = json.loads(cand_text)
+                            if isinstance(parsed.get("extracted_fields"), dict):
+                                for k, v in parsed["extracted_fields"].items():
+                                    if v is not None and v != "":
+                                        extracted_fields[k] = v
+                            if isinstance(parsed.get("document_summaries"), list) and len(parsed["document_summaries"]) > 0:
+                                for idx_s, s_item in enumerate(parsed["document_summaries"]):
+                                    if idx_s < len(doc_summaries) and isinstance(s_item, dict):
+                                        if s_item.get("key_findings"):
+                                            doc_summaries[idx_s]["key_findings"] = s_item["key_findings"]
+                                        if s_item.get("doc_category"):
+                                            doc_summaries[idx_s]["doc_category"] = s_item["doc_category"]
+                            if parsed.get("comprehensive_synthesis"):
+                                ai_synthesis = str(parsed["comprehensive_synthesis"])
+                            npl_ok = True
+                            break
+                    elif resp.status_code in (402, 403):
                         break
     except Exception as ai_err:
         logging.warning(f"NPL document AI multimodal fallback: {ai_err}")
@@ -8455,7 +11011,7 @@ def record_visitor_heartbeat(
 
 
 @app.get("/api/ping")
-async def api_ping(
+def api_ping(
     request: Request,
     sid: Optional[str] = "",
     user_name: Optional[str] = "",
@@ -8487,26 +11043,34 @@ class AdminVisitorAnalyticsRequest(BaseModel):
     admin_key: str
 
 
+_VISITOR_TABLE_INITED = False
+
+
 @app.post("/api/admin/visitor_analytics")
-async def api_admin_visitor_analytics(req: AdminVisitorAnalyticsRequest, request: Request):
+def api_admin_visitor_analytics(req: AdminVisitorAnalyticsRequest, request: Request):
     """
     [관리자 전용 비밀 모니터]
     현재 실시간 이용 중인 회원(Online), 당일 접속 회원별 접속횟수·체류시간, 전체 승인 정회원 최근 로그인 이력을 반환합니다.
+    (동기 def로 실행하여 SQLite 조회가 FastAPI asyncio 이벤트 루프를 절대 블로킹하지 않도록 보장)
     """
+    global _VISITOR_TABLE_INITED
     if not verify_admin_key(req.admin_key):
         return {"status": "error", "message": "관리자 전용 비밀 기능입니다. 관리자 로그인 ID가 올바르지 않습니다."}
 
     # 관리자가 관리자 센터를 조회할 때 현재 이용 화면을 '관리자 센터(통합관제)'로 즉시 반영
     client_ip = _extract_client_ip(request)
-    record_visitor_heartbeat(
-        client_ip=client_ip,
-        session_id="admin_center",
-        user_name="👑 관리자",
-        user_type="admin",
-        current_page="관리자 센터(접속자 관제)",
-        is_new_visit=False,
-        is_active_tab=True,
-    )
+    try:
+        record_visitor_heartbeat(
+            client_ip=client_ip,
+            session_id="admin_center",
+            user_name="👑 관리자",
+            user_type="admin",
+            current_page="관리자 센터(접속자 관제)",
+            is_new_visit=False,
+            is_active_tab=True,
+        )
+    except Exception:
+        pass
 
     import time
     kst = timezone(timedelta(hours=9))
@@ -8517,14 +11081,12 @@ async def api_admin_visitor_analytics(req: AdminVisitorAnalyticsRequest, request
     online_cutoff = now_epoch - 95  # 최근 95초 이내 하트비트 활성 세션을 현재 실시간 접속 회원으로 판정
 
     db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
-    conn = sqlite3.connect(db_path, timeout=10.0)
+    conn = sqlite3.connect(db_path, timeout=20.0)
     conn.row_factory = sqlite3.Row
-    _init_visitor_analytics_table(conn)
+    if not _VISITOR_TABLE_INITED:
+        _init_visitor_analytics_table(conn)
+        _VISITOR_TABLE_INITED = True
     cur = conn.cursor()
-
-    # 미인증 외부 봇/게스트 및 테스트 더미 레코드 자동 정리
-    cur.execute("DELETE FROM visitor_access_sessions WHERE user_type = 'guest' OR user_name = 'AdminVerify'")
-    conn.commit()
 
     # 1. 승인된 전체 정회원 명부 로드 (실명 -> 연락처/최종로그인/로그인횟수 매핑)
     cur.execute(
@@ -8720,7 +11282,18 @@ async def serve_admin_domain(request: Request):
 
 @app.get("/map.html")
 async def serve_map_domain(request: Request):
-    return FileResponse(os.path.join(public_dir, "map.html"))
+    return FileResponse(
+        os.path.join(public_dir, "map.html"),
+        headers={"Cache-Control": "public, max-age=60, must-revalidate"},
+    )
+
+@app.get("/data/taekji.geojson")
+async def serve_taekji_geojson(request: Request):
+    return FileResponse(
+        os.path.join(public_dir, "data", "taekji.geojson"),
+        media_type="application/geo+json",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 if os.path.exists(public_dir):
     app.mount("/", StaticFiles(directory=public_dir, html=True), name="static")

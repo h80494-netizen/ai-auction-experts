@@ -581,7 +581,10 @@
 <body>
 <div class="container">
     <header style="position: relative;">
-        <div class="no-print" style="position: absolute; top: 10px; right: 10px;">
+        <div class="no-print" style="position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; flex-wrap: wrap;">
+            <button onclick="exportAnalysisListToExcel()" class="print-btn" style="background: linear-gradient(135deg, #059669 0%, #047857 100%);">
+                <i class="fa-solid fa-file-excel"></i> 전체 리스트 엑셀 저장 (.xlsx)
+            </button>
             <button onclick="window.print()" class="print-btn">
                 <i class="fa-solid fa-print"></i> PDF 저장 및 인쇄
             </button>
@@ -619,7 +622,12 @@
         <!-- Rendered dynamically -->
     </div>
     <!-- Complete list of matched auctions -->
-    <h2 class="section-title" style="margin-top: 25px;"><i class="fa-solid fa-table-list"></i> 전체 중첩 물건 리스트</h2>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top: 25px;">
+        <h2 class="section-title" style="margin-top: 0;"><i class="fa-solid fa-table-list"></i> 전체 중첩 물건 리스트</h2>
+        <button onclick="exportAnalysisListToExcel()" class="print-btn no-print" style="background: linear-gradient(135deg, #059669 0%, #047857 100%); padding: 7px 14px; font-size: 0.8rem;">
+            <i class="fa-solid fa-file-excel"></i> 엑셀 다운로드 (.xlsx)
+        </button>
+    </div>
     <div class="list-section">
         <table class="analysis-table" id="auctions-table">
             <thead>
@@ -1182,6 +1190,46 @@
         }
         // Run initial render with localStorage local data
         renderBestCardsAndTable(auctions);
+        window.exportAnalysisListToExcel = async function () {
+            if (!auctions || auctions.length === 0) {
+                alert('저장할 중첩 물건 리스트가 없습니다.');
+                return;
+            }
+            let meta = {};
+            try {
+                meta = JSON.parse(localStorage.getItem('highlighter_overlap_meta') || '{}') || {};
+            } catch (e) { meta = {}; }
+            try {
+                const resp = await fetch('/api/map/auctions/export_overlap', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        items: auctions,
+                        mode: meta.mode || 'AND',
+                        include_layers: meta.include_layers || [],
+                        exclude_layers: meta.exclude_layers || [],
+                        filter_summary: meta.filter_summary || 'AI 중첩 분석 보고서',
+                        user_pin: sessionStorage.getItem('user_pin') || localStorage.getItem('user_pin') || '',
+                        admin_key: sessionStorage.getItem('admin_key') || localStorage.getItem('admin_key') || '',
+                    }),
+                });
+                if (!resp.ok) throw new Error(`엑셀 생성 실패 (${resp.status})`);
+                const blob = await resp.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                const now = new Date();
+                const ts = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+                a.href = url;
+                a.download = `형광펜_중첩물건_${auctions.length}건_${ts}.xlsx`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 3000);
+            } catch (err) {
+                console.error(err);
+                alert(err.message || '엑셀 저장 중 오류가 발생했습니다.');
+            }
+        };
         // Build payload data for backend
         const caseNos = auctions.map(a => a.case_no);
         const scores = {};
@@ -1193,6 +1241,9 @@
             matchedLayers[item.case_no] = item.matched_layers;
         });
     } else {
+        window.exportAnalysisListToExcel = function () {
+            alert('저장할 중첩 물건 리스트가 없습니다.');
+        };
         // No data
         document.getElementById('auctions-table').style.display = 'none';
         document.getElementById('no-data-msg').style.display = 'block';

@@ -41,15 +41,23 @@ def haversine(lat1, lon1, lat2, lon2):
 
 def get_floor_category_excel(floor_val, total_floor_val, is_housing=False, address_str=""):
     """
-    엑셀 매물원장(거래사례) 층수대 산식:
-    - 주택: 지하(B1), 저층(층비율 <= 20%), 중층(<= 60%), 고층(> 60%)
-    - 상가: 1층(1층), 지하(B1), 저층(전체층 < 6층 또는 층비율 <= 40%), 중층(<= 70%), 고층(> 70%)
+    층수대 분류 산식 (상가/주택 통합 규칙):
+    - 공통 지하: B1, B2, B3... (지하 별도 분리 비교)
+    - 상가(is_housing=False):
+      * 1층: '1층' (별도 분리 비교)
+      * 지하: 'B1'~ (지하 별도 분리 비교)
+      * 2층 이상: 5층 이하(해당 층 <= 5층 또는 전체 층수 <= 5층)는 모두 '저',
+        6층 이상은 전체층수 대비 비율로 저(<= 40%) / 중(<= 70%) / 고(> 70%)
+    - 주택(is_housing=True):
+      * 지하: 'B1'~ (지하/반지하 별도 분리)
+      * 지상: 5층 이하(해당 층 <= 5층 또는 전체 층수 <= 5층)는 모두 '저',
+        6층 이상은 전체층수 대비 비율로 저(<= 35%) / 중(<= 70%) / 고(> 70%)
     """
     try:
-        f_str = str(floor_val).upper().strip()
-        t_str = str(total_floor_val).strip()
-        addr_upper = str(address_str).upper()
-        
+        f_str = str(floor_val or "").upper().strip()
+        t_str = str(total_floor_val or "").strip()
+        addr_upper = str(address_str or "").upper()
+
         # 1. 지하 층수 정밀 판별 (B3, B2, B1, -1, -2, -3 ...)
         m_neg = re.match(r'^-\s*(\d+)', f_str)
         if m_neg:
@@ -66,45 +74,215 @@ def get_floor_category_excel(floor_val, total_floor_val, is_housing=False, addre
             fl_num = b_deep.group(1) or b_deep.group(2)
             if fl_num:
                 return f"B{fl_num}"
-            
-        # 한글 고/중/저 표기 매물 정밀 처리 (예: 고/25층, 중/18층, 저/15층)
+
+        t_match = re.search(r'\d+', t_str)
+        total_floor = int(t_match.group()) if t_match else None
+        if total_floor is not None and total_floor <= 0:
+            total_floor = None
+
+        # 한글 고/중/저 표기 매물 처리 (예: 고/25층, 중/18층, 저/15층)
+        # 단, 전체 층수가 5층 이하인 건물은 모두 저층으로 통일
         if f_str.startswith('고'):
-            return "고"
+            return "저" if (total_floor is not None and total_floor <= 5) else "고"
         if f_str.startswith('중'):
-            return "중"
+            return "저" if (total_floor is not None and total_floor <= 5) else "중"
         if f_str.startswith('저'):
             return "저"
 
         f_match = re.search(r'\d+', f_str)
         floor = int(f_match.group()) if f_match else 1
-        
-        t_match = re.search(r'\d+', t_str)
-        total_floor = int(t_match.group()) if t_match else 5
-        if total_floor <= 0:
-            total_floor = 5
-            
-        ratio = floor / float(total_floor)
-        
-        if is_housing:
-            if ratio <= 0.2:
-                return "저"
-            elif ratio <= 0.6:
-                return "중"
-            else:
-                return "고"
-        else:
-            if floor == 1 or "1층" in f_str:
+
+        if not is_housing:
+            # 상가: 1층 별도 분리
+            if floor == 1 or re.search(r'(?:^|[^\d])1\s*층', f_str):
                 return "1층"
-            if total_floor < 6:
+            # 상가 2층 이상: 5층 이하(해당 층 <= 5층 또는 전체 층수 <= 5층)는 모두 저층
+            if floor <= 5 or (total_floor is not None and total_floor <= 5):
                 return "저"
+            tf_eff = total_floor if total_floor is not None else max(floor, 10)
+            ratio = floor / float(tf_eff)
             if ratio <= 0.4:
                 return "저"
             elif ratio <= 0.7:
                 return "중"
             else:
                 return "고"
+        else:
+            # 주택: 5층 이하(해당 층 <= 5층 또는 전체 층수 <= 5층)는 모두 저층
+            if floor <= 5 or (total_floor is not None and total_floor <= 5):
+                return "저"
+            tf_eff = total_floor if total_floor is not None else max(floor, 15)
+            ratio = floor / float(tf_eff)
+            if ratio <= 0.35:
+                return "저"
+            elif ratio <= 0.70:
+                return "중"
+            else:
+                return "고"
     except Exception:
         return "저"
+
+
+def extract_floor_from_address(address_str: str) -> str:
+    """경공매 소재지 주소 문자열에서 실제 층수(지하1층/B1, 1층, 17층 등)를 정밀 추출합니다."""
+    if not address_str:
+        return ""
+    s = str(address_str).strip()
+    su = s.upper()
+    # 1) 지하 판별 (지하2층, B2, 지2층, B101호 등)
+    m_b = re.search(r'(?:제\s*)?지하\s*(\d+)\s*층?|지\s*(\d+)\s*층', s)
+    if m_b:
+        num = m_b.group(1) or m_b.group(2)
+        return f"B{num}"
+    m_b_en = re.search(r'\bB\s*0?([1-9])\s*(?:층|호|-|\b)', su)
+    if m_b_en:
+        return f"B{m_b_en.group(1)}"
+    if re.search(r'B0?1\d{2}\s*호', su) or any(k in s for k in ("지층", "지하", "반지하")):
+        return "B1"
+    # 2) 지상 층 명시 (예: '17층비-1702호', '제3층 제301호', '1층 102호')
+    m_fl = re.search(r'(?:제\s*)?(\d{1,2})\s*층', s)
+    if m_fl:
+        fl_i = int(m_fl.group(1))
+        if 1 <= fl_i <= 99:
+            return f"{fl_i}층"
+    # 3) 층 표기 없이 호수만 있는 경우 (예: '1702호' -> 17층, '301호' -> 3층, '102호' -> 1층)
+    m_ho = re.search(r'(?:제\s*)?([1-9]\d?)\d{2}\s*호', s)
+    if m_ho:
+        fl_i = int(m_ho.group(1))
+        if 1 <= fl_i <= 80:
+            return f"{fl_i}층"
+    return ""
+
+
+def resolve_target_property_specs(
+    target_lat: float,
+    target_lon: float,
+    target_type: str,
+    target_floor: str,
+    target_total_floor: str,
+    target_build_year: str,
+    target_address: str = "",
+    is_land: bool = False,
+):
+    """
+    경공매/주소 물건의 실제 층수·총층수·건축년도를
+    ① 주소 파싱 -> ② 동일 좌표/단지 naver_real_estate DB -> ③ 건축물대장(ARCHHUB) 순으로
+    정밀 실측하여 디폴트 불일치를 해소합니다.
+    """
+    res_floor = str(target_floor or "").strip()
+    res_total_floor = str(target_total_floor or "").strip()
+    res_build_year = str(target_build_year or "").strip()
+
+    if is_land:
+        return res_floor, res_total_floor, res_build_year
+
+    # 1) 주소에서 실제 층수 추출 (요청 층수가 비었거나 기본 placeholder일 때 우선 반영)
+    addr_floor = extract_floor_from_address(target_address)
+    if addr_floor and (not res_floor or res_floor.lower() in ("auto", "default", "미상", "-")):
+        res_floor = addr_floor
+
+    has_exact_year = bool(re.search(r'(19\d{2}|20\d{2})', res_build_year))
+    has_exact_total = bool(re.search(r'\d+', res_total_floor)) and res_total_floor.lower() not in ("auto", "default")
+
+    # 2) 동일 좌표(반경 ~80m) naver_real_estate DB에서 실제 건축년도(4자리) & 총층수 초고속 조회
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    if (not has_exact_year or not has_exact_total) and target_lat and target_lon and os.path.exists(db_path):
+        try:
+            import sqlite3
+            from collections import Counter
+            conn = sqlite3.connect(db_path)
+            cur = conn.cursor()
+            rows = cur.execute(
+                """
+                SELECT address, floor, age_info, estate_type
+                FROM naver_real_estate
+                WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+                LIMIT 120
+                """,
+                (target_lat - 0.0008, target_lat + 0.0008, target_lon - 0.0009, target_lon + 0.0009),
+            ).fetchall()
+            conn.close()
+
+            if rows:
+                # 주소 번지(예: 1685-3) 또는 단지명 일치 매물에 가중치 부여
+                bunji_m = re.search(r'(\d{1,5}(?:-\d{1,4})?)', str(target_address or ""))
+                bunji_tok = bunji_m.group(1) if bunji_m else ""
+                t_norm = str(target_type or "")
+                want_apt = any(k in t_norm for k in ("아파트", "주상복합"))
+                want_comm = not any(k in t_norm for k in ("아파트", "빌라", "다세대", "연립", "단독", "다가구", "주택", "오피스텔"))
+
+                year_counts = Counter()
+                total_fl_counts = Counter()
+                for r_addr, r_fl, r_age, r_et in rows:
+                    w = 1
+                    et_s = str(r_et or "")
+                    if want_apt and "아파트" in et_s:
+                        w += 3
+                    elif want_comm and ("상가" in et_s or "근린" in et_s):
+                        w += 3
+                    elif (not want_apt and not want_comm) and any(k in et_s for k in ("다세대", "빌라", "오피스텔", "단독")):
+                        w += 3
+                    if bunji_tok and bunji_tok in str(r_addr or ""):
+                        w += 4
+
+                    m_yr = re.search(r'(19\d{2}|20\d{2})', str(r_age or ""))
+                    if m_yr:
+                        yr_v = int(m_yr.group(1))
+                        if 1950 <= yr_v <= datetime.now().year + 1:
+                            year_counts[yr_v] += w
+
+                    fl_s = str(r_fl or "")
+                    if "/" in fl_s:
+                        m_tf = re.search(r'(\d+)', fl_s.split("/", 1)[1])
+                        if m_tf:
+                            tf_v = int(m_tf.group(1))
+                            if 1 <= tf_v <= 100:
+                                total_fl_counts[tf_v] += w
+
+                if not has_exact_year and year_counts:
+                    best_yr = year_counts.most_common(1)[0][0]
+                    res_build_year = f"{best_yr}년"
+                    has_exact_year = True
+                if not has_exact_total and total_fl_counts:
+                    # 실제 대상 층수보다 크거나 같은 총층수 후보 우선 (예: 17층 물건인데 15층 동이 섞인 경우 31~37층 선택)
+                    f_num_m = re.search(r'\d+', res_floor)
+                    f_num = int(f_num_m.group()) if (f_num_m and not res_floor.upper().startswith("B")) else 0
+                    valid_tfs = [(tf, cnt) for tf, cnt in total_fl_counts.most_common() if tf >= f_num]
+                    best_tf = valid_tfs[0][0] if valid_tfs else total_fl_counts.most_common(1)[0][0]
+                    res_total_floor = f"{best_tf}층"
+                    has_exact_total = True
+        except Exception as e:
+            print(f"[resolve_target_property_specs DB warning] {e}")
+
+    # 3) 건축년도 또는 총층수가 여전히 미확정이면 건축물대장(ARCHHUB) 실측 보완
+    if (not has_exact_year or not has_exact_total) and target_address:
+        try:
+            from app import get_building_profile_data
+            bprof = get_building_profile_data(target_address, target_lat, target_lon, property_type=target_type)
+            if isinstance(bprof, dict):
+                if not has_exact_year:
+                    apr_raw = str(bprof.get("use_apr_day") or "")
+                    m_apr = re.search(r'(19\d{2}|20\d{2})', apr_raw)
+                    if m_apr:
+                        res_build_year = f"{m_apr.group(1)}년"
+                        has_exact_year = True
+                if not has_exact_total:
+                    grnd = bprof.get("grnd_flr")
+                    m_gr = re.search(r'\d+', str(grnd or ""))
+                    if m_gr and int(m_gr.group()) > 0:
+                        res_total_floor = f"{m_gr.group()}층"
+                        has_exact_total = True
+        except Exception as e:
+            print(f"[resolve_target_property_specs ARCHHUB warning] {e}")
+
+    if not res_floor or res_floor.lower() in ("auto", "default"):
+        res_floor = "1층" if not any(k in str(target_type or "") for k in ("아파트", "빌라", "다세대", "연립", "단독", "다가구", "주택", "오피스텔")) else "5층"
+    if not res_total_floor or res_total_floor.lower() in ("auto", "default"):
+        res_total_floor = "15층" if "아파트" in str(target_type or "") else "5층"
+    if not res_build_year or res_build_year.lower() in ("auto", "default"):
+        res_build_year = "25년 이내"
+
+    return res_floor, res_total_floor, res_build_year
 
 def get_area_category_excel(area_pyeong, is_commercial=False):
     """
@@ -672,17 +850,48 @@ def _query_bbox_from_db(target_type: str, min_lat: float, max_lat: float, min_lo
         return None
 
 
-def analyze_price(target_lat, target_lon, target_type, target_area_pyeong, target_floor, target_total_floor, target_build_year, target_appraised_price, target_min_price, target_senior_debt, radius_meters=1000, commercial_zone_only=False, single_zone_geojson=None, area_group_override=None):
+def analyze_price(target_lat, target_lon, target_type, target_area_pyeong, target_floor, target_total_floor, target_build_year, target_appraised_price, target_min_price, target_senior_debt, radius_meters=1000, commercial_zone_only=False, single_zone_geojson=None, area_group_override=None, target_address="", target_case_no="", floor_group_override=None, age_group_override=None):
     is_land = any(k in str(target_type) for k in ["토지", "대지", "임야", "잡종지"])
     is_officetel = "오피스텔" in str(target_type)
-    is_housing = (not is_land) and (not is_officetel) and any(k in str(target_type) for k in ["아파트", "빌라", "다세대", "연립", "단독", "다가구", "주택"])
+    is_housing = (not is_land) and (not is_officetel) and any(k in str(target_type) for k in ["아파트", "빌라", "다세대", "연립", "단독", "다가구", "주택", "주상복합"])
     is_commercial = (not is_land) and (not is_housing) and (not is_officetel)
-    
-    # Target property categories
-    target_floor_cat = "-" if is_land else get_floor_category_excel(target_floor, target_total_floor, is_housing=(is_housing or is_officetel), address_str=str(target_floor))
+
+    # 실제 물건 층수·총층수·건축년도 자동 실측 (주소 -> 인근 동일단지 DB -> 건축물대장)
+    resolved_floor, resolved_total_floor, resolved_build_year = resolve_target_property_specs(
+        target_lat=target_lat,
+        target_lon=target_lon,
+        target_type=target_type,
+        target_floor=target_floor,
+        target_total_floor=target_total_floor,
+        target_build_year=target_build_year,
+        target_address=target_address,
+        is_land=is_land,
+    )
+
+    # 사용자가 모달 드롭다운에서 명시적으로 층수/연식을 변경(override)한 경우 우선 적용
+    eff_floor_override = str(floor_group_override or "").strip()
+    if eff_floor_override in ("1층", "지하", "저", "중", "고", "B1", "B2", "B3"):
+        if eff_floor_override == "지하":
+            target_floor_cat = "B1"
+        elif eff_floor_override == "1층" and (is_housing or is_officetel):
+            target_floor_cat = "저"
+        else:
+            target_floor_cat = eff_floor_override
+    else:
+        target_floor_cat = "-" if is_land else get_floor_category_excel(
+            resolved_floor,
+            resolved_total_floor,
+            is_housing=(is_housing or is_officetel),
+            address_str=f"{resolved_floor} {target_address}" if not resolved_floor else str(resolved_floor),
+        )
+
     area_cat_source = area_group_override if (area_group_override and str(area_group_override).strip() not in ("", "전체", "auto")) else target_area_pyeong
     target_area_cat = get_area_category_excel(area_cat_source, is_commercial=is_commercial)
-    target_age_cat = get_age_category_excel(target_build_year)
+
+    eff_age_override = str(age_group_override or "").strip()
+    effective_build_year = eff_age_override if eff_age_override in ("10년 이내", "25년 이내", "25년 이상") else resolved_build_year
+    target_age_cat = get_age_category_excel(effective_build_year)
+    target_build_year = effective_build_year
     
     try:
         target_area_pyeong = float(target_area_pyeong)
@@ -1046,6 +1255,12 @@ def analyze_price(target_lat, target_lon, target_type, target_area_pyeong, targe
         type_label_str = "상가/근린"
     floor_display_cat = "지하" if str(target_floor_cat).startswith("B") else target_floor_cat
     area_display_cat = format_area_category_label(target_area_cat, is_commercial=is_commercial)
+    if is_commercial:
+        area_group_key = "소" if target_area_cat == 15 else ("중" if target_area_cat == 30 else "대")
+    else:
+        area_group_key = f"{target_area_cat}평대"
+    resolved_age_info = calculate_building_age_info(resolved_build_year)
+    floor_detail_str = f"{floor_display_cat} ({resolved_floor}/{resolved_total_floor})" if (not is_land and resolved_floor and resolved_total_floor) else floor_display_cat
 
     # 탐색 범위(반경 또는 상업지역) 내 그룹별(층수 / 건축년도 / 평수 소·중·대 / 복합) 평당가·전월세·환산전세가율 비교 산출
     group_comparison = {"by_floor": [], "by_age": [], "by_area": [], "matrix_3d": []}
@@ -1152,8 +1367,15 @@ def analyze_price(target_lat, target_lon, target_type, target_area_pyeong, targe
         },
         "target_info": {
             "area_pyeong": round(target_area_pyeong, 1),
-            "build_year": target_age_info["year"],
-            "age_years": target_age_info["age_years"],
+            "area_group_key": area_group_key,
+            "floor_raw": resolved_floor,
+            "total_floor_raw": resolved_total_floor,
+            "floor_group": floor_display_cat,
+            "floor_detail": floor_detail_str,
+            "build_year": target_age_info["year"] or resolved_age_info["year"],
+            "resolved_build_year": resolved_age_info["year"],
+            "resolved_age_category": resolved_age_info["category_label"],
+            "age_years": target_age_info["age_years"] if target_age_info["age_years"] is not None else resolved_age_info["age_years"],
             "age_category": target_age_info["category_label"],
             "age_display": target_age_info["display"],
             "min_price_eon": round(target_min_price_val / 10000.0, 2),

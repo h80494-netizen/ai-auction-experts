@@ -15,6 +15,10 @@ from legal_tax_config_registry import (
     compute_acquisition_tax_rate,
     compute_exit_tax_rates,
     get_small_tenant_threshold,
+    evaluate_regulated_area,
+    format_regulated_areas_prompt_block,
+    evaluate_low_price_house_tax_exemption,
+    format_low_price_tax_exemption_prompt_block,
 )
 
 backend_dir = os.path.dirname(os.path.abspath(__file__))
@@ -29,14 +33,16 @@ _BLOCKED_LEAKED_KEY_PREFIXES: Tuple[str, ...] = ("AIzaSyBW5qP7",)
 
 def _load_gemini_keys() -> List[str]:
     """
-    1순위: 관리자 센터(system_settings.gemini_api_keys)에 등록된 최신 키
-    2순위: backend/.env 및 프로젝트 루트 .env 실시간 로드 키
+    1순위: 관리자 센터(system_settings.gemini_api_keys)에 등록된 최신 키 (권위 소스)
+    2순위: DB 미등록 시 backend/.env 및 프로젝트 루트 .env 실시간 로드 키
+    3순위: 프로세스 환경변수 보조
     (유출 차단 이력이 확인된 키 접두사는 자동 배제)
     """
     raw_sources: List[str] = []
 
-    # 1) DB system_settings 조회
+    # 1) DB system_settings 조회 (관리자 센터에서 교체 등록 시 DB를 단일 권위 소스로 사용)
     db_path = os.path.join(backend_dir, "data", "map_data.db")
+    db_has_keys = False
     if os.path.exists(db_path):
         try:
             conn = sqlite3.connect(db_path)
@@ -44,26 +50,27 @@ def _load_gemini_keys() -> List[str]:
             cur.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'gemini_api_keys'")
             row = cur.fetchone()
             conn.close()
-            if row and row[0]:
+            if row and str(row[0] or "").strip():
                 raw_sources.append(str(row[0]))
+                db_has_keys = True
         except Exception:
             pass
 
-    # 2) .env 파일 실시간 재로드 (서버 재시작 없이 반영)
-    for env_path in [os.path.join(backend_dir, ".env"), os.path.join(project_root, ".env")]:
-        if os.path.exists(env_path):
-            try:
-                vals = dotenv_values(env_path)
-                for k_name in ["GEMINI_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4"]:
-                    if vals.get(k_name):
-                        raw_sources.append(str(vals[k_name]))
-            except Exception:
-                pass
+    # 2) DB에 등록된 키가 없을 때만 .env 및 환경변수 폴백 로드 (교체 후 구 키 잔류 방지)
+    if not db_has_keys:
+        for env_path in [os.path.join(backend_dir, ".env"), os.path.join(project_root, ".env")]:
+            if os.path.exists(env_path):
+                try:
+                    vals = dotenv_values(env_path)
+                    for k_name in ["GEMINI_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4"]:
+                        if vals.get(k_name):
+                            raw_sources.append(str(vals[k_name]))
+                except Exception:
+                    pass
 
-    # 3) 프로세스 환경변수 보조
-    for k_name in ["GEMINI_API_KEY", "OPENAI_API_KEY"]:
-        if os.getenv(k_name):
-            raw_sources.append(os.getenv(k_name, ""))
+        for k_name in ["GEMINI_API_KEY", "OPENAI_API_KEY"]:
+            if os.getenv(k_name):
+                raw_sources.append(os.getenv(k_name, ""))
 
     valid: List[str] = []
     for raw in raw_sources:
@@ -79,9 +86,127 @@ def _load_gemini_keys() -> List[str]:
     return valid
 
 
+AI_MODEL_MODE_META: Dict[str, Dict[str, Any]] = {
+    "flash": {
+        "label": "⚡ Flash 저비용 모드 (무료 등급 호환·추천)",
+        "short_label": "Flash 저비용",
+        "admin_only": False,
+        "enable_deep_research": False,
+        "use_grounding": False,
+        "tier": "flash",
+    },
+    "flash_search": {
+        "label": "🔍 Flash + 실시간 웹검색 모드 (중저비용)",
+        "short_label": "Flash+웹검색",
+        "admin_only": False,
+        "enable_deep_research": False,
+        "use_grounding": True,
+        "tier": "flash",
+    },
+    "pro": {
+        "label": "🧠 Pro 정밀 추론 + 웹검색 (관리자 전용·고비용)",
+        "short_label": "Pro 정밀(관리자)",
+        "admin_only": True,
+        "enable_deep_research": False,
+        "use_grounding": True,
+        "tier": "pro",
+    },
+    "deep_research": {
+        "label": "🔬 Deep Research · Pro 초정밀 (관리자 전용·최고비용)",
+        "short_label": "Deep Research(관리자)",
+        "admin_only": True,
+        "enable_deep_research": True,
+        "use_grounding": True,
+        "tier": "deep_research",
+    },
+}
+
+
+def get_ai_model_policy() -> Dict[str, Any]:
+    """
+    DB system_settings에서 일반회원/관리자별 권리분석 AI 모델 정책을 조회합니다.
+    - 일반회원(member_ai_mode): 비용 폭증 방지를 위해 'flash' 또는 'flash_search'만 허용 (기본 'flash')
+    - 관리자(admin_ai_mode): 'flash', 'flash_search', 'pro', 'deep_research' 모두 허용 (기본 'flash')
+    """
+    cfg = get_legal_tax_config()
+    ai_cfg = cfg.get("ai_models", {})
+    allowed_member = tuple(ai_cfg.get("allowed_member_modes", ["flash", "flash_search"]))
+    allowed_admin = tuple(ai_cfg.get("allowed_admin_modes", ["flash", "flash_search", "pro", "deep_research"]))
+
+    member_mode = str(ai_cfg.get("default_member_mode", "flash")).strip().lower()
+    admin_mode = str(ai_cfg.get("default_admin_mode", "flash")).strip().lower()
+    updated_at = ""
+
+    db_path = os.path.join(backend_dir, "data", "map_data.db")
+    if os.path.exists(db_path):
+        try:
+            conn = sqlite3.connect(db_path)
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT setting_key, setting_value, updated_at FROM system_settings "
+                "WHERE setting_key IN ('rights_ai_mode_member', 'rights_ai_mode_admin')"
+            )
+            for k, v, u in cur.fetchall():
+                val = str(v or "").strip().lower()
+                if k == "rights_ai_mode_member" and val in allowed_member:
+                    member_mode = val
+                    if u and u > updated_at:
+                        updated_at = u
+                elif k == "rights_ai_mode_admin" and val in allowed_admin:
+                    admin_mode = val
+                    if u and u > updated_at:
+                        updated_at = u
+            conn.close()
+        except Exception:
+            pass
+
+    if member_mode not in allowed_member:
+        member_mode = "flash"
+    if admin_mode not in allowed_admin:
+        admin_mode = "flash"
+
+    return {
+        "member_ai_mode": member_mode,
+        "admin_ai_mode": admin_mode,
+        "allowed_member_modes": list(allowed_member),
+        "allowed_admin_modes": list(allowed_admin),
+        "member_mode_label": AI_MODEL_MODE_META.get(member_mode, AI_MODEL_MODE_META["flash"])["label"],
+        "admin_mode_label": AI_MODEL_MODE_META.get(admin_mode, AI_MODEL_MODE_META["flash"])["label"],
+        "updated_at": updated_at,
+    }
+
+
+def resolve_effective_ai_mode(requested_mode: Optional[str] = "", is_admin: bool = False) -> Tuple[str, str]:
+    """
+    요청자의 권한(관리자 vs 일반회원)에 따라 최종 실행될 AI 모드를 서버 측에서 강제 판정합니다.
+    Returns: (effective_mode, policy_note)
+    """
+    policy = get_ai_model_policy()
+    req = str(requested_mode or "").strip().lower()
+    if is_admin:
+        if req in policy["allowed_admin_modes"]:
+            return req, f"관리자 직접 선택 ({AI_MODEL_MODE_META[req]['short_label']})"
+        eff = policy["admin_ai_mode"]
+        return eff, f"관리자 기본 정책 ({AI_MODEL_MODE_META[eff]['short_label']})"
+
+    # 일반 회원: Pro / Deep Research 요청이 들어오더라도 서버에서 원천 차단하고 허용된 Flash 모드로 강제 전환
+    member_default = policy["member_ai_mode"]
+    if req in ("pro", "deep_research"):
+        return member_default, f"일반회원 고비용 모델 제한 -> {AI_MODEL_MODE_META[member_default]['short_label']} 강제 적용"
+    if member_default == "flash_search" and req in ("flash", "flash_search"):
+        return req, f"일반회원 선택 ({AI_MODEL_MODE_META[req]['short_label']})"
+    return member_default, f"일반회원 정책 적용 ({AI_MODEL_MODE_META[member_default]['short_label']})"
+
+
 def check_gemini_keys_health() -> List[Dict[str, Any]]:
-    """관리자 센터용 등록 API 키별 실시간 가용성/크레딧 상태를 병렬 점검합니다 (키 원문 마스킹)."""
+    """관리자 센터용 등록 API 키별 실시간 가용성(Flash 무료/저비용 및 Pro·Deep Research 지원 여부)을 병렬 점검합니다."""
     from concurrent.futures import ThreadPoolExecutor
+
+    cfg = get_legal_tax_config()
+    ai_cfg = cfg.get("ai_models", {})
+    base_url = ai_cfg.get("api_base_url", "https://generativelanguage.googleapis.com/v1beta/models")
+    flash_probes = ai_cfg.get("health_check_flash_models", ["gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"])
+    pro_probes = ai_cfg.get("health_check_pro_models", ["gemini-3.1-pro-preview"])
 
     keys = _load_gemini_keys()
 
@@ -91,42 +216,75 @@ def check_gemini_keys_health() -> List[Dict[str, Any]]:
         status_code = 0
         state = "unknown"
         status_alias = "unknown"
+        tier = "none"
+        active_model = ""
         detail = ""
         try:
-            r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key={k}",
-                json={"contents": [{"parts": [{"text": "ping"}]}], "generationConfig": {"maxOutputTokens": 4}},
-                timeout=8,
-            )
-            if r.status_code in (404, 429):
-                r_fb = requests.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={k}",
+            # 1) Flash 모델(무료 등급 및 저비용 모드 기준) 우선 점검
+            flash_ok = False
+            last_resp = None
+            for fm in flash_probes:
+                r = requests.post(
+                    f"{base_url}/{fm}:generateContent?key={k}",
                     json={"contents": [{"parts": [{"text": "ping"}]}], "generationConfig": {"maxOutputTokens": 4}},
                     timeout=8,
                 )
-                if r_fb.status_code == 200:
-                    r = r_fb
-            status_code = r.status_code
-            if status_code == 200:
+                last_resp = r
+                if r.status_code == 200:
+                    flash_ok = True
+                    active_model = fm
+                    status_code = 200
+                    break
+                if r.status_code in (402, 403):
+                    status_code = r.status_code
+                    break
+                if r.status_code in (404, 503):
+                    continue
+                status_code = r.status_code
+
+            if flash_ok:
+                # 2) Pro / Deep Research 가용 여부 보조 점검 (짧은 타임아웃)
+                pro_ok = False
+                for pm in pro_probes:
+                    try:
+                        rp = requests.post(
+                            f"{base_url}/{pm}:generateContent?key={k}",
+                            json={"contents": [{"parts": [{"text": "ping"}]}], "generationConfig": {"maxOutputTokens": 4}},
+                            timeout=5,
+                        )
+                        if rp.status_code == 200:
+                            pro_ok = True
+                            break
+                    except Exception:
+                        pass
+
                 state = "active"
                 status_alias = "active"
-                detail = "정상 가동 가능 (Deep Research / Pro 활성)"
-            elif status_code == 402:
-                state = "depleted"
-                status_alias = "credits_depleted"
-                detail = "선불 크레딧 잔액 소진 (AI Studio 결제/충전 필요)"
-            elif status_code == 429:
-                state = "quota"
-                status_alias = "rate_limited"
-                detail = "분당/일일 요청 할당량 일시 초과 (429)"
-            elif status_code == 403:
-                state = "blocked"
-                status_alias = "blocked_or_invalid"
-                detail = "키 권한 차단 또는 유출 정지 (403)"
+                if pro_ok:
+                    tier = "pro_and_flash"
+                    detail = f"정상 활성 (Pro · Deep Research · Flash 전체 가동 / {active_model})"
+                else:
+                    tier = "flash_free"
+                    detail = f"정상 활성 (Flash 무료·저비용 가동 / {active_model})"
             else:
-                state = f"http_{status_code}"
-                status_alias = state
-                detail = r.text[:100]
+                if status_code == 0 and last_resp is not None:
+                    status_code = last_resp.status_code
+                if status_code == 402:
+                    state = "depleted"
+                    status_alias = "credits_depleted"
+                    detail = "선불 크레딧 잔액 소진 (AI Studio 결제/충전 또는 무료등급 키 전환 필요)"
+                elif status_code == 429:
+                    state = "quota"
+                    status_alias = "rate_limited"
+                    detail = "분당/일일 요청 할당량 일시 초과 (429)"
+                elif status_code == 403:
+                    state = "blocked"
+                    status_alias = "blocked_or_invalid"
+                    detail = "키 권한 차단 또는 유출 정지 (403)"
+                else:
+                    state = f"http_{status_code}"
+                    status_alias = state
+                    detail = (last_resp.text[:100] if last_resp is not None else "응답 없음")
         except Exception as e:
             state = "error"
             status_alias = "error"
@@ -138,6 +296,8 @@ def check_gemini_keys_health() -> List[Dict[str, Any]]:
             "http_status": status_code,
             "status": status_alias,
             "state": state,
+            "tier": tier,
+            "active_model": active_model,
             "detail": detail,
         }
 
@@ -147,24 +307,47 @@ def check_gemini_keys_health() -> List[Dict[str, Any]]:
         return list(ex.map(_probe, enumerate(keys, 1)))
 
 
-def _call_gemini_with_rotation(prompt: str, enable_deep_research: bool = True) -> Tuple[Optional[str], str]:
+def _call_gemini_with_rotation(
+    prompt: str,
+    enable_deep_research: bool = False,
+    ai_mode: Optional[str] = None,
+) -> Tuple[Optional[str], str]:
     """
-    동적 설정 레지스트리 기반 AI 호출 파이프라인:
-      1순위: Google Deep Research Agent (Interactions API 백그라운드 리서치 폴링)
-      2순위: Gemini 3.1 Pro / Pro Latest + Google Search 실시간 웹 검색 Grounding (장문 16,384 토큰)
-      3순위: 상위 모델 미지원 시 Gemini 3.8 / 3.6 Flash + Google Search Grounding
+    동적 설정 레지스트리 및 권한별 모델 정책 기반 AI 호출 파이프라인:
+      - flash (기본·저비용/무료 호환): Deep Research OFF, 웹검색 Grounding OFF, Flash 우선 호출
+      - flash_search: Deep Research OFF, 웹검색 Grounding ON, Flash 우선 호출
+      - pro (관리자 전용): Deep Research OFF, 웹검색 Grounding ON, Pro -> Flash 폴백
+      - deep_research (관리자 전용): Deep Research 에이전트 -> Pro -> Flash 폴백
+    Returns:
+      - 성공 시: (생성 텍스트, 사용된 "mode:model" 문자열)
+      - 실패 시: (None, 오류 사유)
     """
     cfg = get_legal_tax_config()
     ai_cfg = cfg.get("ai_models", {})
     dr_agents = ai_cfg.get("deep_research_agents", ["deep-research-max-preview-04-2026", "deep-research-pro-preview-12-2025"])
-    models = ai_cfg.get("gemini_priority", ["gemini-3.1-pro-preview", "gemini-pro-latest", "gemini-3.8-flash", "gemini-3.6-flash"])
+    flash_models = ai_cfg.get("flash_priority", ["gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash"])
+    pro_models = ai_cfg.get("pro_priority", ["gemini-3.1-pro-preview", "gemini-pro-latest", "gemini-3-flash-preview", "gemini-3.1-flash-lite"])
     base_url = ai_cfg.get("api_base_url", "https://generativelanguage.googleapis.com/v1beta/models")
     interactions_url = ai_cfg.get("interactions_url", "https://generativelanguage.googleapis.com/v1beta/interactions")
     timeout_sec = int(ai_cfg.get("timeout_seconds", 150))
     dr_max_wait = int(ai_cfg.get("deep_research_max_wait_seconds", 240))
     max_tokens = int(ai_cfg.get("max_output_tokens", 16384))
     temp = float(ai_cfg.get("temperature", 0.25))
-    use_grounding = bool(ai_cfg.get("enable_google_search_grounding", True))
+
+    resolved_mode = (ai_mode or ("deep_research" if enable_deep_research else "flash")).strip().lower()
+    if resolved_mode not in AI_MODEL_MODE_META:
+        resolved_mode = "flash"
+
+    meta = AI_MODEL_MODE_META[resolved_mode]
+    run_deep_research = bool(meta["enable_deep_research"])
+    use_grounding = bool(meta["use_grounding"])
+
+    if resolved_mode in ("flash", "flash_search"):
+        models = list(flash_models)
+    elif resolved_mode == "pro":
+        models = list(pro_models) + [m for m in flash_models if m not in pro_models]
+    else:
+        models = list(pro_models) + [m for m in flash_models if m not in pro_models]
 
     keys = _load_gemini_keys()
     if not keys:
@@ -178,8 +361,8 @@ def _call_gemini_with_rotation(prompt: str, enable_deep_research: bool = True) -
             continue
         key_prefix = f"{key[:8]}...{key[-4:]}"
 
-        # [1단계] Deep Research 에이전트 우선 호출 (단일 물건 심층 분석 시)
-        if enable_deep_research and dr_agents:
+        # [1단계] Deep Research 에이전트 호출 (관리자 전용 deep_research 모드에서만 실행)
+        if run_deep_research and dr_agents:
             for agent_name in dr_agents:
                 if key in dead_keys:
                     break
@@ -215,7 +398,7 @@ def _call_gemini_with_rotation(prompt: str, enable_deep_research: bool = True) -
                                     joined = "\n".join(texts).strip()
                                     if joined:
                                         print(f"[{key_prefix}] Deep Research ({agent_name}) 완료! ({len(joined)}자)")
-                                        return joined, ""
+                                        return joined, f"deep_research:{agent_name}"
                                     break
                                 if st in ("failed", "cancelled", "error"):
                                     break
@@ -235,7 +418,7 @@ def _call_gemini_with_rotation(prompt: str, enable_deep_research: bool = True) -
         if key in dead_keys:
             continue
 
-        # [2단계] Gemini 3.1 Pro / Pro Latest + Google Search 실시간 웹 검색 Grounding
+        # [2단계] 선택된 모드(Flash 저비용 / Flash+검색 / Pro)에 따른 모델 순차 호출
         for model_name in models:
             url = f"{base_url}/{model_name}:generateContent?key={key}"
             body: Dict[str, Any] = {
@@ -251,7 +434,7 @@ def _call_gemini_with_rotation(prompt: str, enable_deep_research: bool = True) -
             try:
                 resp = requests.post(url, json=body, timeout=(6, timeout_sec))
                 if resp.status_code == 400 and use_grounding:
-                    # 일부 프리뷰 모델이 google_search 도구를 미지원할 경우 도구 없이 즉시 재시도
+                    # 일부 모델이 google_search 도구를 미지원할 경우 도구 없이 즉시 재시도
                     body.pop("tools", None)
                     resp = requests.post(url, json=body, timeout=(6, timeout_sec))
 
@@ -262,8 +445,8 @@ def _call_gemini_with_rotation(prompt: str, enable_deep_research: bool = True) -
                         parts = candidates[0].get("content", {}).get("parts") or []
                         text = "".join(p.get("text", "") for p in parts).strip()
                         if text:
-                            print(f"[{key_prefix}] {model_name} 심층 보고서 생성 성공! ({len(text)}자)")
-                            return text, ""
+                            print(f"[{key_prefix}] [{resolved_mode}] {model_name} 권리분석 보고서 생성 성공! ({len(text)}자)")
+                            return text, f"{resolved_mode}:{model_name}"
                     last_reason = f"[{model_name}] 빈 응답 반환"
                 elif resp.status_code in (402, 429):
                     msg = resp.text[:180]
@@ -277,14 +460,14 @@ def _call_gemini_with_rotation(prompt: str, enable_deep_research: bool = True) -
                     last_reason = "Gemini API 키 차단됨"
                     dead_keys.add(key)
                     break
-                elif resp.status_code == 404:
+                elif resp.status_code in (404, 503):
                     continue
                 else:
                     last_reason = f"HTTP {resp.status_code}"
             except Exception as e:
                 print(f"[{key_prefix}] {model_name} 호출 예외: {e}")
                 last_reason = str(e)
-                break
+                continue
 
     return None, last_reason
 
@@ -630,6 +813,35 @@ def _query_spatial_and_local_context(address: str, lat: Optional[float], lng: Op
                                 "distance_m": pdist,
                             })
                     ctx["redev_rights_base_info"].sort(key=lambda x: x["distance_m"])
+            except Exception:
+                pass
+
+            # 3-3) 10년 이상 장기미집행 도시계획시설(unexecuted_facilities) 저촉 실측 조회
+            ctx["matched_unexecuted"] = []
+            try:
+                cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='unexecuted_facilities'")
+                if cur.fetchone():
+                    cur_yr_u = datetime.now().year
+                    u_pad = 0.0005
+                    cur.execute(
+                        "SELECT name, gosi_year, geojson FROM unexecuted_facilities "
+                        "WHERE gosi_year BETWEEN 1950 AND ? AND min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ? LIMIT 15",
+                        (cur_yr_u - 10, lat + u_pad, lat - u_pad, lng + u_pad, lng - u_pad),
+                    )
+                    for u_nm, u_gy, u_gj in cur.fetchall():
+                        matched_u = False
+                        try:
+                            g_obj = json.loads(u_gj) if isinstance(u_gj, str) else u_gj
+                            if _point_in_geom(lng, lat, g_obj):
+                                matched_u = True
+                        except Exception:
+                            pass
+                        if matched_u:
+                            ctx["matched_unexecuted"].append({
+                                "name": str(u_nm or "도시계획시설"),
+                                "gosi_year": int(u_gy or 0),
+                                "elapsed_years": cur_yr_u - int(u_gy or cur_yr_u),
+                            })
             except Exception:
                 pass
 
@@ -993,6 +1205,157 @@ def _extract_housing_physical_specs(
     }
 
 
+def _extract_commencement_and_timeline(
+    case_data: Dict[str, Any],
+    combined_text: str,
+    tenants: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """
+    등기부/매각물건명세서/사건내역 텍스트에서 '경매개시기입등기일(압류효력발생일)' 및 '유치권신고일'을
+    자동 추출하고, 임차인 전입일과 선후 관계를 비교하여 유치권·가장임차인 판별 기준 정보를 생성한다.
+    """
+    from datetime import date as _date
+
+    def _parse_date(raw: Any) -> Optional[_date]:
+        s = str(raw or "").strip()
+        if not s:
+            return None
+        m = re.search(r"(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})", s)
+        if not m:
+            return None
+        try:
+            y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if 1970 <= y <= 2100 and 1 <= mo <= 12 and 1 <= d <= 31:
+                return _date(y, mo, d)
+        except Exception:
+            return None
+        return None
+
+    def _fmt_date(dt: Optional[_date]) -> str:
+        return f"{dt.year:04d}.{dt.month:02d}.{dt.day:02d}" if dt else ""
+
+    comm_dt: Optional[_date] = None
+    comm_kind = ""
+
+    # 1) 명시 필드 우선 확인
+    for k in ("commencement_reg_date", "commencement_date", "auction_start_date", "gip_date"):
+        dt = _parse_date(case_data.get(k))
+        if dt:
+            comm_dt = dt
+            comm_kind = "사건기본정보"
+            break
+
+    # 2) 텍스트에서 임의/강제경매개시결정 기입등기일 추출
+    txt = str(combined_text or "")
+    if not comm_dt and txt:
+        patterns = [
+            (r"(임의경매개시결정|강제경매개시결정|경매개시기입등기|경매개시결정\s*기입등기|경매개시결정\s*등기)[^\n]{0,30}?(\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2})", 1, 2),
+            (r"(\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2})[^\n]{0,30}?(임의경매개시결정|강제경매개시결정|경매개시기입등기|경매개시결정\s*기입등기|경매개시결정\s*등기)", 2, 1),
+            (r"(개시결정일|경매개시결정일|경매개시일)\s*[:：]?\s*(\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2})", 1, 2),
+        ]
+        for pat, k_idx, d_idx in patterns:
+            m = re.search(pat, txt)
+            if m:
+                dt = _parse_date(m.group(d_idx))
+                if dt:
+                    comm_dt = dt
+                    comm_kind = re.sub(r"\s+", "", m.group(k_idx))
+                    break
+
+    comm_display = (
+        f"{_fmt_date(comm_dt)} ({comm_kind or '경매개시결정 기입등기'})"
+        if comm_dt
+        else "등기부등본·매각물건명세서 원문 확인 필요 (임의·강제경매개시결정 기입등기일 기준)"
+    )
+
+    # 3) 유치권신고일 추출 및 경매개시기입등기일과 선후 대조 (가장 인접한 날짜만 매칭)
+    lien_dates: List[_date] = []
+    if txt and "유치권" in txt:
+        lien_pats = [
+            r"유치권\s*(?:권리)?신고(?:서|일|일자)?[^\n\d]{0,18}(\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2})",
+            r"(\d{4}\s*[.\-/년]\s*\d{1,2}\s*[.\-/월]\s*\d{1,2})[^\n\d]{0,18}유치권\s*(?:권리)?신고",
+        ]
+        for pat in lien_pats:
+            for m in re.finditer(pat, txt):
+                dt = _parse_date(m.group(1))
+                if dt and dt not in lien_dates:
+                    lien_dates.append(dt)
+    lien_dates.sort()
+
+    lien_dates_str = ", ".join(_fmt_date(d) for d in lien_dates) if lien_dates else ""
+    if "유치권" in txt:
+        if comm_dt and lien_dates:
+            first_lien = lien_dates[0]
+            diff_days = (first_lien - comm_dt).days
+            if diff_days >= 0:
+                lien_note = (
+                    f"경매개시기입등기일(`{_fmt_date(comm_dt)}`) 대비 유치권신고일(`{_fmt_date(first_lien)}`)이 **+{diff_days}일 이후**로 확인됨 → "
+                    "압류 효력 발생 이후 점유를 이전받았거나 채권이 성립된 경우 **대법원 판례(2005다22688, 2011다55214)에 의해 낙찰자에게 대항 불가(유치권 불성립)**하므로 "
+                    "기입등기일 이전 점유 개시 및 계속 점유·공사대금 견련성 입증 여부를 집중 반박해야 함"
+                )
+            else:
+                lien_note = (
+                    f"유치권신고일(`{_fmt_date(first_lien)}`)이 경매개시기입등기일(`{_fmt_date(comm_dt)}`)보다 **{-diff_days}일 이전** → "
+                    "실제 공사대금 계약서·세금계산서·금융거래내역 및 기입등기일 전후 계속점유 여부를 정밀 검증 필요"
+                )
+        else:
+            lien_note = (
+                f"유치권 신고 내역이 포착됨(기준 경매개시기입등기일: `{comm_display}`"
+                + (f", 포착된 유치권신고일: `{lien_dates_str}`" if lien_dates_str else "")
+                + ") — 경매개시기입등기일(압류 효력 발생일) 이후 점유를 이전받은 경우 대법원 판례(2005다22688, 2011다55214)에 의해 낙찰자에게 대항할 수 없으므로 기입등기일 기준 점유 개시 시점·공사대금 견련성·상사유치권 여부를 즉시 검증해야 함"
+            )
+    else:
+        lien_note = f"신고된 유치권 내역 없음 (기준 경매개시기입등기일: `{comm_display}`)"
+
+    # 4) 임차인 전입일 vs 경매개시기입등기일 대조 (가장임차인 판별)
+    suspicious_reasons: List[str] = []
+    tenant_timeline_lines: List[str] = []
+    for t in (tenants or []):
+        t_name = str(t.get("name") or "미상")
+        t_tr_raw = str(t.get("transfer_date") or "").strip()
+        t_tr_dt = _parse_date(t_tr_raw)
+        t_dep_txt = str(t.get("deposit_rent") or t.get("deposit") or "")
+        if comm_dt and t_tr_dt:
+            delta = (t_tr_dt - comm_dt).days
+            if delta >= 0:
+                reason = f"{t_name}: 전입일(`{_fmt_date(t_tr_dt)}`)이 경매개시기입등기일(`{_fmt_date(comm_dt)}`)보다 **+{delta}일 이후** → 압류 후 점유로 대항력·최우선변제권 원천 부인(가장임차인/점유방해 의심)"
+                suspicious_reasons.append(reason)
+                tenant_timeline_lines.append(reason)
+            elif -180 <= delta < 0:
+                reason = f"{t_name}: 경매개시기입등기일(`{_fmt_date(comm_dt)}`) **직전 {-delta}일 전**(`{_fmt_date(t_tr_dt)}`) 급박 전입 → 통정허위·사해행위 가장임차인 정밀 점검 필수"
+                suspicious_reasons.append(reason)
+                tenant_timeline_lines.append(reason)
+            else:
+                tenant_timeline_lines.append(
+                    f"{t_name}: 전입일(`{_fmt_date(t_tr_dt)}`)은 경매개시기입등기일(`{_fmt_date(comm_dt)}`)보다 **{-delta}일 선행** (보증금 이체증빙 및 말소기준권리 선후 대조 필요)"
+                )
+        elif "미상" in t_dep_txt or "미상" in t_tr_raw:
+            suspicious_reasons.append(f"{t_name}: 전입일 또는 보증금 미상 — 실제 임대차계약서·계좌이체 내역 검증 필요")
+
+    is_disguised_suspect = len(suspicious_reasons) > 0
+    if suspicious_reasons:
+        disguised_note = (
+            f"경매개시기입등기일(`{comm_display}`) 기준 이상 징후 포착: "
+            + " / ".join(suspicious_reasons[:3])
+            + " — 금융거래(보증금 이체) 내역 확인, 배당이의 및 인도명령 대응 필수 (`주택임대차보호법 제3조`, 대법원 2000다55631·2001다14733)"
+        )
+    else:
+        disguised_note = (
+            f"경매개시기입등기일(`{comm_display}`) 직전 급박 전입·압류 후 전입 등 명백한 가장임차인 정황은 현재 미포착이나, "
+            "최우선변제 한도 맞춤 소액보증금·소유자 친인척 관계 여부를 배당절차에서 최종 확인 필요 (`주택임대차보호법 제3조 제1항`, 대법원 2000다55631)"
+        )
+
+    return {
+        "commencement_reg_date": _fmt_date(comm_dt),
+        "commencement_date_display": comm_display,
+        "lien_report_dates": lien_dates_str,
+        "lien_comparison_note": lien_note,
+        "is_disguised_suspect": is_disguised_suspect,
+        "disguised_tenant_note": disguised_note,
+        "tenant_timeline_lines": tenant_timeline_lines,
+    }
+
+
 def _build_deterministic_deep_research(
     case_data: Dict[str, Any],
     vworld_info: Dict[str, Any],
@@ -1046,11 +1409,9 @@ def _build_deterministic_deep_research(
     inv_duration = str(case_data.get("investment_duration") or "단기(6개월)")
     target_return_rate = float(case_data.get("target_return_rate") or 20.0)
 
-    reg_cfg = cfg["regulated_areas"]
-    is_regulated = bool(case_data.get("is_regulated_area")) or (
-        "서울" in address and any(gu in address for gu in reg_cfg["seoul_keywords"])
-    )
-    regulated_label = "조정대상지역" if is_regulated else "비조정대상지역"
+    reg_eval = evaluate_regulated_area(address, cfg=cfg)
+    is_regulated = bool(reg_eval["is_regulated"])
+    regulated_label = reg_eval["label"]
 
     # 노후도 및 프롬프트 공식 수리비 산출 (토지 물건은 건축물 수리비 0원)
     yr_m = re.search(r"(19\d{2}|20\d{2})", approval_raw)
@@ -1119,6 +1480,7 @@ def _build_deterministic_deep_research(
     has_unreg_land_right = "대지권미등기" in combined_rights_txt or "대지권 미등기" in combined_rights_txt
     has_share_sale = "지분매각" in combined_rights_txt or "지분경매" in combined_rights_txt
     has_violation = "위반건축물" in combined_rights_txt
+    timeline_ctx = _extract_commencement_and_timeline(case_data, combined_rights_txt, tenants)
 
     sm_thresh = get_small_tenant_threshold(address, is_residential=is_residential, cfg=cfg)
     opposing_tenants = []
@@ -1165,6 +1527,55 @@ def _build_deterministic_deep_research(
 
     unit_py_price = int(round(conservative_sale / max(ref_py, 0.1)))
 
+    # 시가표준액(공시가격) 조회 및 저가주택 다주택자 취득·양도세 중과 면제 판정
+    official_land_price_val = 0.0
+    official_price_src = "unknown"
+    try:
+        raw_olp = case_data.get("official_land_price") or case_data.get("official_price")
+        if raw_olp:
+            official_land_price_val = float(raw_olp)
+            if official_land_price_val > 0:
+                official_price_src = "db"
+    except Exception:
+        official_land_price_val = 0.0
+
+    if official_land_price_val <= 0 and case_number:
+        try:
+            _olp_db = os.path.join(backend_dir, "data", "map_data.db")
+            if os.path.exists(_olp_db):
+                _c_olp = sqlite3.connect(_olp_db)
+                _cur_olp = _c_olp.cursor()
+                _cur_olp.execute("SELECT official_land_price FROM auctions WHERE case_no = ? LIMIT 1", (case_number,))
+                _r_olp = _cur_olp.fetchone()
+                if not _r_olp:
+                    _cn_norm = re.sub(r"\s+", "", str(case_number))
+                    _cur_olp.execute("SELECT official_land_price FROM auctions WHERE REPLACE(case_no, ' ', '') = ? LIMIT 1", (_cn_norm,))
+                    _r_olp = _cur_olp.fetchone()
+                _c_olp.close()
+                if _r_olp and _r_olp[0] and float(_r_olp[0]) > 0:
+                    official_land_price_val = float(_r_olp[0])
+                    official_price_src = "db"
+        except Exception:
+            pass
+
+    if official_land_price_val <= 0 and is_land_only and vw_off_sqm > 0 and land_sqm > 0:
+        official_land_price_val = round(vw_off_sqm * land_sqm, -4)
+        official_price_src = "vworld"
+    elif official_land_price_val <= 0 and appraised > 0:
+        _est_r = 0.70 if "아파트" in str(property_type) else (0.68 if is_residential else 0.65)
+        official_land_price_val = round(appraised * _est_r, -4)
+        official_price_src = "estimated"
+
+    in_redev_zone_for_tax = bool((spatial_ctx or {}).get("matched_redev"))
+    low_price_tax_ev = evaluate_low_price_house_tax_exemption(
+        address=address,
+        official_land_price_krw=official_land_price_val,
+        property_type=property_type,
+        in_redevelopment_zone=in_redev_zone_for_tax,
+        price_source=official_price_src,
+        cfg=cfg,
+    )
+
     # 세무·대출 동적 레지스트리 계산
     acq_rate, acq_desc = compute_acquisition_tax_rate(
         is_residential=is_residential,
@@ -1175,10 +1586,23 @@ def _build_deterministic_deep_research(
         cfg=cfg,
         property_type=property_type,
         address=address,
+        official_land_price_krw=official_land_price_val,
+        in_redevelopment_zone=in_redev_zone_for_tax,
     )
     legal_fee_rate = float(cfg["acquisition_tax"]["legal_and_registration_fee_rate"])
     broker_rate = float(ev_cfg["brokerage_fee_rate"])
-    exit_tax_info = compute_exit_tax_rates(is_residential, investor_type, inv_duration, cfg)
+    exit_tax_info = compute_exit_tax_rates(
+        is_residential,
+        investor_type,
+        inv_duration,
+        cfg,
+        house_count=house_count,
+        is_regulated=is_regulated,
+        official_land_price_krw=official_land_price_val,
+        in_redevelopment_zone=in_redev_zone_for_tax,
+        address=address,
+        property_type=property_type,
+    )
 
     loan_cfg = cfg["loan_policy"]["residential"] if is_residential else cfg["loan_policy"]["non_residential"]
     if is_residential:
@@ -1334,7 +1758,10 @@ def _build_deterministic_deep_research(
                 else f"\n  - 📌 **낙찰자 예상 인수 보증금 산출**: 적법한 배당요구 여부 및 최저가({_fmt_krw(min_bid)}) 배당재원 대조 결과 보수적 예상 인수금액은 **{_fmt_krw(estimated_takeover)}**입니다."
             )
         )
-        disguised_tenant_check = f"  * 가장임차인 의심 여부 [{'O' if (opposing_tenants and not hug_waiver and any('미상' in str(t.get('deposit_rent','')) for t in opposing_tenants)) else 'X'}] — 경매개시결정 직전 전입 또는 시세 대비 이례적 소액보증금 여부를 인도명령/배당절차에서 점검 필요 (`주택임대차보호법 제3조 제1항`, 대법원 2000다55631 판결 참조)"
+        disguised_suspect_flag = timeline_ctx["is_disguised_suspect"] or bool(
+            opposing_tenants and not hug_waiver and any("미상" in str(t.get("deposit_rent", "")) for t in opposing_tenants)
+        )
+        disguised_tenant_check = f"  * 가장임차인 의심 여부 [{'O' if disguised_suspect_flag else 'X'}] — {timeline_ctx['disguised_tenant_note']}"
     else:
         tenant_analysis_block = "- **임차인 및 점유 현황**: 현황조사서 및 수집 데이터상 조사된 임차인 내역이 없는(소유자/채무자 점유 추정) 물건이므로 인도명령(`민사집행법 제136조`, 잔금 납부 후 6개월 이내 신청)을 통한 신속한 명도가 가능합니다."
         disguised_tenant_check = ""
@@ -1370,11 +1797,12 @@ def _build_deterministic_deep_research(
   - **조합원 지위승계 및 양도제한 예외**: 「도시 및 주거환경정비법」 제39조 제2항(투기과열지구 내 재건축 조합설립인가 후 / 재개발 관리처분인가 후 조합원 지위양도 제한 및 1금융권 경매 낙찰 예외 요건)과 제72조 제6항 재당첨 제한을 최우선 확인하십시오.
   - **강제수용 토지보상가(「토지보상법」 제68조·제70조) 및 현금청산(「도시정비법」 제73조)**: 입주권 미취득(권리산정일 이후 사용승인) 또는 분양 미신청 시 관리처분계획 인가 고시일 다음 날부터 **90일 이내 손실보상 협의**, 미합의 시 **60일 이내 수용재결/매도청구**를 통해 시가 감정평가를 받게 되며, 기한 도과 시 **연 최대 15% 이하 지연이자** 청구권이 발생합니다."""
 
-    sec4_md = f"""- **말소기준권리 및 소멸·인수 원칙**: 최선순위 근저당권·압류·가압류·경매개시결정등기 중 가장 앞선 권리가 말소기준권리가 되며, 이후 설정된 후순위 권리는 매각으로 일괄 소멸합니다(`민사집행법 제91조 제2항`).
+    sec4_md = f"""- **경매개시기입등기일(압류효력발생일) 기준 시계열 검증**: `{timeline_ctx['commencement_date_display']}`{(' | 포착된 유치권신고일: `' + timeline_ctx['lien_report_dates'] + '`') if timeline_ctx['lien_report_dates'] else ''} — 이 날짜를 기준으로 **유치권 점유·신고 선후(압류 후 점유 대항 불가)** 및 **임차인 전입 선후(압류 후·직전 급박 전입 가장임차인 판별)**를 판단합니다.
+- **말소기준권리 및 소멸·인수 원칙**: 최선순위 근저당권·압류·가압류·경매개시결정등기 중 가장 앞선 권리가 말소기준권리가 되며, 이후 설정된 후순위 권리는 매각으로 일괄 소멸합니다(`민사집행법 제91조 제2항`).
 - **매각물건명세서 비고/특기사항 원문 검토**: `{precautions if precautions else '별도 인수되는 특수권리 기재사항 없음 (표준 소멸주의 적용)'}`
 {tenant_analysis_block}
 - **8대 특수권리 존재 및 법률·판례 기반 성립 여부 정밀 체크리스트**:
-  * 유치권 존재 및 성립 여부 [{'O' if has_lien else 'X'}] — {'유치권 신고 내역이 포착됨: 경매개시결정기입등기(압류의 효력 발생) 이후 점유를 이전받은 경우 대법원 판례(대법원 2005다22688, 2011다55214)에 의해 낙찰자에게 대항할 수 없으므로 점유 개시 시점·공사대금 견련성·상사유치권 여부를 즉시 검증해야 함' if has_lien else '신고된 유치권 내역 없음'}
+  * 유치권 존재 및 성립 여부 [{'O' if has_lien else 'X'}] — {timeline_ctx['lien_comparison_note']}
   * 법정지상권 존재 및 성립 여부 [{'O' if has_superficies else 'X'}] — {'최초 저당권 설정 당시 토지와 건물의 동일인 소유 여부 및 건물 3요소(기둥·지붕·주벽) 구비 시점(대법원 2002다9660 판결) 정밀 대조 필수' if (has_superficies or bldg_only_sale or land_only_sale) else '토지·건물 일괄매각(또는 대지권 정상 등기)으로 법정지상권 분쟁 없음'}
   * 토지별도등기 여부 [{'O' if has_separate_land_reg else 'X'}] — {'토지 등기부상 선순위 근저당·지상권의 말소/배당 포함 여부를 매각물건명세서로 확인 필수' if has_separate_land_reg else '해당 없음 (대지권 깨끗함)'}
   * 대지권미등기 여부 [{'O' if has_unreg_land_right else 'X'}] — {'감정평가액에 대지권 가액이 포함되었는지(대법원 2004다25338) 및 분양대금 완납 여부를 입찰 전 반드시 확인해야 함' if has_unreg_land_right else '해당 없음 (대지권 소유권 등기 완료)'}
@@ -1449,11 +1877,37 @@ def _build_deterministic_deep_research(
             f"  - **입지·보상 가치 평가**: {redev_judgment['detail_explanation']}"
         )
 
+    unexec_loc_block = ""
+    matched_unexec = spatial_ctx.get("matched_unexecuted") or []
+    if matched_unexec:
+        u_desc = ", ".join([
+            f"{u['name']} ({u['gosi_year']}년 고시 · {u['elapsed_years']}년 미집행)"
+            for u in matched_unexec[:3]
+        ])
+        is_dae_jimok = str(vw_jimok or "").strip() in ("대", "대지")
+        if is_dae_jimok:
+            u_detail = (
+                "공부상 지목이 **'대(垈)'**에 해당하므로 「국토계획법」 제47조에 따라 ① 관할 지자체에 **토지 매수청구권(현금보상 원칙 · 6개월 내 매수결정, 2년 내 매수)**을 행사하고, "
+                "② 매수 거부 또는 2년 내 미매수 시 동법 제47조 제7항에 따라 **3층 이하 단독주택·제1·2종 근린생활시설 건축 등 개발행위허가(건축허가)를 요구**하여 보상 또는 수익화 출구를 확보할 수 있습니다."
+            )
+        else:
+            u_detail = (
+                f"공부상 지목이 **'{vw_jimok or '대 이외 지목(전·답·임야·잡종지 등)'}'**으로 제47조 직접 매수청구 대상이 아니므로 **행정소송 3단계 전략**으로 대응합니다: "
+                "① 「국토계획법」 제48조의2 **도시계획시설 해제입안 신청** 및 거부 시 **해제신청 거부처분 취소 행정소송**, "
+                "② 20년 경과 시 **자동 실효(일몰제) 확인 및 개발행위허가 거부처분 취소 행정소송**, "
+                "③ 지자체 사실상 점유·사용 시 **부당이득반환청구소송(과거 5년+장래 차임) 및 수용재결·보상금증액 행정소송**."
+            )
+        unexec_loc_block = (
+            f"\n- **🚩 [10년 이상 장기미집행 도시계획시설 저촉 및 지목별 보상·행정소송 전략]**:\n"
+            f"  - **저촉 시설**: `{u_desc}` | **공부상 지목**: `{vw_jimok}`\n"
+            f"  - **지목별 대응 전략**: {u_detail}"
+        )
+
     sec6_md = f"""- **기본 스펙 및 토지이용계획**: 공식 지목 **{vw_jimok}** | 국토계획법상 용도지역 **{vw_zoning}** | 토지면적 **{land_area_fmt}** | 건물(전유)면적 **{bldg_area_fmt}**
 - **지하철 및 학교 거리**: {spatial_ctx['subway_summary']} / 도보 통학권 내 초·중·고 학군 및 생활편의 인프라 형성
 - **상권 및 배후수요 요약**: {hinterland_txt}
 - **반경 5km 이내 개발계획 및 랜드마크**:
-{dev_plans_txt}{redev_loc_block}
+{dev_plans_txt}{redev_loc_block}{unexec_loc_block}
 - **토지이음 산업단지·공공택지·도시계획시설 및 토지보상전략**: {comp_status}
   - *실전 3단계 보상금 증액 로드맵*: ① **협의평가 단계**에서 토지소유자 과반수 동의로 소유자 추천 감정평가사 선임(`토지보상법 제68조 제2항`) → ② **수용재결 단계**에서 비교표준지 선정 적정성·개별요인(접도·형상) 감가 반박 의견서 제출로 5~7% 증액 유도 → ③ **이의재결 및 보상금증액청구소송**(공탁금은 반드시 '이의유보' 의사표시 후 수령, 잔여지 가치 하락 시 `제74조 잔여지 매수청구권` 병행).
 - **추천업종 및 사유**: {rec_sectors_txt}
@@ -1489,15 +1943,22 @@ def _build_deterministic_deep_research(
   4. **매물 등록 및 중개 전략**: 잔금 납부 직후 반경 1km 내 핵심 중개업소 **10곳 이상에 공동중개 브리핑 시트(수익률표·도면 포함)**를 배포하고, 목표가 이상 조기 성사 시 **법정 중개보수 외 별도 성과 인센티브(100만~300만 원)**를 제시하여 최우선 브리핑 매물로 유도합니다.
   5. **타겟팅 전략 (임대/매매)**: {'인근 역세권 직장인·전문직 1~2인 가구 및 안정적 월세 현금흐름(연 5.5~6.5%)을 선호하는 은퇴 자산가·법인 매수자' if is_commercial else ('인근 통근 직장인·신혼부부 실수요자 및 전세 레버리지 투자자' if is_residential else '인근 사옥·창고 부지 실수요 법인 및 중소형 디벨로퍼')}를 핵심 타겟으로 설정합니다.{kic_warning}"""
 
-    # 9. 대출절세전략 (취득세/양도세 + 무주택/1주택/다주택/법인 3대 맞춤형 컨설팅 + 대출한도)
+    # 9. 대출절세전략 (취득세/양도세 + 저가주택 중과 면제 + 무주택/1주택/다주택/법인 3대 맞춤형 컨설팅 + 대출한도)
     officetel_note = "\n  - *(오피스텔 특례 체크)* 전용 40㎡ 이하·기준시가 1억 원 이하 등 일정 요건 충족 시 주거용 외 업무용 등록을 통해 다주택 양도세 중과 배제 전략을 병행 검토하십시오." if "오피스텔" in property_type else ""
+    low_price_tax_md = (
+        f"\n- **시가표준액 기준 다주택자 취득세·양도세 중과 판정 (`{low_price_tax_ev['region_zone_label']}` · 2026년 현행 법령)**:\n"
+        f"  - **본 건 시가표준액**: **{low_price_tax_ev['official_land_price_display']}** ({low_price_tax_ev['price_source_label']}) | **통합 판정**: **{low_price_tax_ev['status_badge']}**\n"
+        f"  - **취득세 (`지방세법 시행령 제28조의2·4`)**: {low_price_tax_ev['acq_detail']}\n"
+        f"  - **양도소득세 (`소득세법 제104조⑦ · 시행령 제167조의3·10`)**: {low_price_tax_ev['cgt_detail']}\n"
+        f"  - **법령 유의사항**: {low_price_tax_ev['caveat_text']}"
+    )
     sec9_md = f"""- **현재 투자 조건(`{investor_type}`, `{house_count}주택`, `{regulated_label}`) 기준 세금 시뮬레이션**:
   - **취득세 및 등기부대비용**: {acq_desc} → 최저가 낙찰 시 취득세·법무비 합계 약 **{_fmt_krw(sim_step1['acq_leg'])}** *(과밀억제권역 내 설립 5년 이내 법인이 상가·부동산 취득 시 9.6% 중과 여부 사전 확인 필수)*
-  - **양도소득세 / 법인세**: {exit_tax_info['label']} → 예상 세액 약 **{_fmt_krw(sim_step1['cg_tax'])}** (샤시·방수·설비 교체 등 자본적 지출 세금계산서 및 명도 합의금 계좌이체 증빙 확보로 필요경비 공제 극대화){officetel_note}
+  - **양도소득세 / 법인세**: {exit_tax_info['label']} → 예상 세액 약 **{_fmt_krw(sim_step1['cg_tax'])}** (샤시·방수·설비 교체 등 자본적 지출 세금계산서 및 명도 합의금 계좌이체 증빙 확보로 필요경비 공제 극대화){officetel_note}{low_price_tax_md}
 - **주택 수·투자 주체별 맞춤형 대출·절세 시나리오 컨설팅**:
   1. **무주택자**: 생애최초 주택 구입 시 취득세 감면(최대 200만 원 한도) 및 정책 모기지(보금자리론·디딤돌, LTV 최대 70~80%) 활용으로 초기 자기자본 부담을 최소화하고, 2년 보유(조정지역은 2년 거주 병행) 후 **12억 원 이하 1세대 1주택 양도세 비과세**로 세후 수익을 100% 보전할 수 있습니다.
   2. **1주택자**: 비조정지역 취득 시 기본 취득세율(1~3%)이 적용되며, 종전 주택이 있는 상태에서 신규 주택 취득 후 **3년 이내 종전 주택 양도 시 일시적 1세대 2주택 비과세 특례**(`소득세법 시행령 제155조`) 및 처분조건부 경락잔금대출을 활용할 수 있습니다.
-  3. **다주택자 / 법인**: 개인 다주택 중과(조정 2주택 8.4%, 3주택 12.4%) 및 가계 DSR(40%) 한도 제약 시 **부동산 매매사업자(단기 매도 시 종합소득세 기본세율 6~45% 적용, 명도·수리비 폭넓은 경비 처리)** 또는 **설립 5년 경과 일반 법인 명의 시설자금대출(가계 DSR 미적용, 임대업이자상환비율 RTI {loan_cfg.get('rti_commercial_min', 1.25)}배 기준 심사)** 활용이 절대적으로 유리합니다.
+  3. **다주택자 / 법인**: **취득세**는 **수도권 시가표준액 {low_price_tax_ev['regulated_max_display']} 이하 / 비수도권 시가표준액 {low_price_tax_ev['non_regulated_max_display']} 이하 주택(정비구역 제외)**에 해당할 때 다주택자 중과가 면제(일반 **{low_price_tax_ev['exempt_rate_pct']:.1f}%** · 취득세 주택수 제외)됩니다. 반면 **양도소득세(2026.05.09 중과 유예 종료 현행)**는 **조정대상지역 2주택자만 기준시가 {low_price_tax_ev['regulated_max_display']} 이하 본 주택 양도 시 중과 배제**(3주택 이상자 중과 적용·타 주택 양도 시 주택수 포함), **비조정지역은 원래 양도세 중과 비대상**, **수도권·광역시(군 제외)·세종 외 지방 {low_price_tax_ev['provincial_cgt_max_display']} 이하**만 타 조정주택 양도 시 중과 주택수에서 제외됩니다. 중과 대상 구간은 **부동산 매매사업자(종합소득세 기본세율 6~45%)** 또는 **설립 5년 경과 일반 법인 시설자금대출(RTI {loan_cfg.get('rti_commercial_min', 1.25)}배 심사)** 활용을 검토하십시오.
 - **경락잔금대출 가능 한도 산출**:
   - 적용 LTV **{int(ltv*100)}%** {f'(고가주택 구간별 캡 {_fmt_krw(cap_limit)} 및 DSR 40% 반영)' if (is_residential and cap_limit > 0 and '법인' not in investor_type) else '(감정가·낙찰가 중 낮은 금액 및 RTI 심사 기준)'} → **실제 예상 대출 가능액 약 {_fmt_krw(sim_step1['loan'])}** (예상 금리 연 {annual_rate*100:.2f}%, 월 이자 약 {_fmt_krw(int(sim_step1['loan'] * annual_rate / 12))}, 필요 실투자 자기자본 약 **{_fmt_krw(sim_step1['equity'])}**)"""
 
@@ -1560,7 +2021,9 @@ def _build_deterministic_deep_research(
 - **부동산종류**: {property_type} (공부상 지목: {vw_jimok} / 용도지역: {vw_zoning})
 - **대지면적 / 건물면적**: 대지 **{land_area_fmt}** / 건물(전유) **{bldg_area_fmt}**
 - **감정가 / 최저가**: 감정가 **{_fmt_krw(appraised)}** / 현재 최저가 **{_fmt_krw(min_bid)} ({min_bid_rate:.1f}%)**
+- **시가표준액(공시가격) 및 중과 면제 판정**: **{low_price_tax_ev['official_land_price_display']}** ({low_price_tax_ev['price_source_label']}) | {low_price_tax_ev['status_badge']}
 - **매각기일 / 진행상태**: `{auction_date}` ({status}) | **사용승인일자**: `{approval_display}`
+- **경매개시기입등기일(압류효력발생일)**: `{timeline_ctx['commencement_date_display']}` *(유치권신고일·점유개시일 및 가장임차인 전입 선후 판별 기준일)*
 - **기일 진행 이력**:
 {hist_md}
 - **유찰·변경 사유 분석**: {fail_reason_txt}
@@ -1658,7 +2121,64 @@ def generate_deep_research(case_data: dict) -> str:
             investor_type = str(case_data.get("investor_type") or "개인")
             investment_duration = str(case_data.get("investment_duration") or "단기(6개월)")
             target_return = str(case_data.get("target_return_rate") or case_data.get("target_return") or "20")
-            regulated_str = "조정대상지역" if case_data.get("is_regulated_area") else "비조정대상지역"
+            reg_cfg_live = get_legal_tax_config()
+            reg_eval_live = evaluate_regulated_area(address, cfg=reg_cfg_live)
+            case_data["is_regulated_area"] = bool(reg_eval_live["is_regulated"])
+            regulated_str = reg_eval_live["label"]
+            regulated_areas_notice = format_regulated_areas_prompt_block(address, cfg=reg_cfg_live)
+
+            # 시가표준액 조회 및 다주택자 취득세·양도세 중과 면제 프롬프트 블록 생성
+            prompt_olp_val = 0.0
+            prompt_olp_src = "unknown"
+            try:
+                _raw_p_olp = case_data.get("official_land_price") or case_data.get("official_price")
+                if _raw_p_olp and float(_raw_p_olp) > 0:
+                    prompt_olp_val = float(_raw_p_olp)
+                    prompt_olp_src = "db"
+            except Exception:
+                prompt_olp_val = 0.0
+            if prompt_olp_val <= 0 and case_number:
+                try:
+                    _p_db = os.path.join(backend_dir, "data", "map_data.db")
+                    if os.path.exists(_p_db):
+                        _pc = sqlite3.connect(_p_db)
+                        _pcur = _pc.cursor()
+                        _pcur.execute("SELECT official_land_price FROM auctions WHERE case_no = ? LIMIT 1", (case_number,))
+                        _pr = _pcur.fetchone()
+                        if not _pr:
+                            _cn_n = re.sub(r"\s+", "", str(case_number))
+                            _pcur.execute("SELECT official_land_price FROM auctions WHERE REPLACE(case_no, ' ', '') = ? LIMIT 1", (_cn_n,))
+                            _pr = _pcur.fetchone()
+                        _pc.close()
+                        if _pr and _pr[0] and float(_pr[0]) > 0:
+                            prompt_olp_val = float(_pr[0])
+                            prompt_olp_src = "db"
+                except Exception:
+                    pass
+            if prompt_olp_val <= 0 and appraised_int > 0:
+                _p_is_res = any(k in str(property_type) for k in ("아파트", "다세대", "연립", "빌라", "단독", "다가구", "주택", "주상복합"))
+                _p_ratio = 0.70 if "아파트" in str(property_type) else (0.68 if _p_is_res else 0.65)
+                prompt_olp_val = round(appraised_int * _p_ratio, -4)
+                prompt_olp_src = "estimated"
+
+            prompt_in_redev = bool((spatial_ctx or {}).get("matched_redev"))
+            prompt_low_tax_ev = evaluate_low_price_house_tax_exemption(
+                address=address,
+                official_land_price_krw=prompt_olp_val,
+                property_type=property_type,
+                in_redevelopment_zone=prompt_in_redev,
+                price_source=prompt_olp_src,
+                cfg=reg_cfg_live,
+            )
+            official_land_price_str = f"{prompt_low_tax_ev['official_land_price_display']} ({prompt_low_tax_ev['price_source_label']})"
+            low_price_tax_notice = format_low_price_tax_exemption_prompt_block(
+                address=address,
+                official_land_price_krw=prompt_olp_val,
+                property_type=property_type,
+                in_redevelopment_zone=prompt_in_redev,
+                price_source=prompt_olp_src,
+                cfg=reg_cfg_live,
+            )
 
             status = str(case_data.get("status") or "진행중")
             is_ended = bool(case_data.get("is_ended", False))
@@ -1735,6 +2255,12 @@ def generate_deep_research(case_data: dict) -> str:
                 if is_gongmae else ""
             )
 
+            timeline_prompt_ctx = _extract_commencement_and_timeline(
+                case_data,
+                f"{str(case_data.get('precautions') or '')}\n{mulgun_pdf_raw[:8000]}\n{extracted_doc_text[:12000]}",
+                tenants_list,
+            )
+
             exact_replacements = {
                 "{gongmae_instructions}": gongmae_instructions,
                 "{current_year}": str(current_year),
@@ -1743,7 +2269,9 @@ def generate_deep_research(case_data: dict) -> str:
                 "{property_type}": property_type,
                 "{appraised_value}": f"{appraised_int:,}",
                 "{minimum_value}": f"{minimum_int:,}",
+                "{official_land_price}": official_land_price_str,
                 "{auction_date}": auction_date,
+                "{commencement_reg_date}": timeline_prompt_ctx["commencement_date_display"],
                 "{approval_date}": approval_date,
                 "{land_area}": land_fmt,
                 "{building_area}": bldg_fmt,
@@ -1753,6 +2281,8 @@ def generate_deep_research(case_data: dict) -> str:
                 "{suspended_warning}": "",
                 "{ended_warning}": ended_warning,
                 "{regulated_str}": regulated_str,
+                "{regulated_areas_notice}": regulated_areas_notice,
+                "{low_price_tax_notice}": low_price_tax_notice,
                 "{house_count}": house_count_str,
                 "{investor_type}": investor_type,
                 "{investment_duration}": investment_duration,
@@ -1769,6 +2299,18 @@ def generate_deep_research(case_data: dict) -> str:
             prompt = prompt_template
             for k, v in exact_replacements.items():
                 prompt = prompt.replace(k, v)
+            prompt += (
+                f"\n\n### ⏱️ [경매개시기입등기일 기준 유치권신고일·가장임차인 시계열 자동 대조 (섹션 2·4 필수 반영)]\n"
+                f"- 경매개시기입등기일(압류효력발생일): {timeline_prompt_ctx['commencement_date_display']}\n"
+                + (f"- 문서상 포착된 유치권신고일: {timeline_prompt_ctx['lien_report_dates']}\n" if timeline_prompt_ctx["lien_report_dates"] else "")
+                + f"- 유치권 시계열 판정 메모: {timeline_prompt_ctx['lien_comparison_note']}\n"
+                + f"- 가장임차인 시계열 판정 메모: {timeline_prompt_ctx['disguised_tenant_note']}\n"
+                + (
+                    "- 임차인별 전입일 vs 경매개시기입등기일 대조:\n  * " + "\n  * ".join(timeline_prompt_ctx["tenant_timeline_lines"][:5]) + "\n"
+                    if timeline_prompt_ctx["tenant_timeline_lines"] else ""
+                )
+                + "반드시 `# 2. 기본정보`에 **경매개시기입등기일**을 명시하고(미추출 시 첨부 등기부/매각물건명세서에서 직접 확인해 기재), `# 4. 권리분석`에서 이 날짜를 기준으로 **유치권신고일·점유개시 시점의 압류 전후 여부** 및 **가장임차인(개시결정 직전·이후 급박 전입, 최우선변제 한도 맞춤 소액보증금 등) 여부**를 정밀 판별하십시오.\n"
+            )
             if land_context:
                 prompt += land_context
             if spatial_ctx["matched_taekji"] or spatial_ctx["matched_redev"] or spatial_ctx.get("redev_rights_base_info"):
@@ -1788,19 +2330,58 @@ def generate_deep_research(case_data: dict) -> str:
                     f"- 판정 근거: {rj_ctx['detail_explanation']}\n"
                     "반드시 `# 4. 권리분석`, `# 6. 입지분석`, `# 8. 출구전략`에서 위 [권리산정기준일 vs 사용승인일자 전후 비교에 따른 조합원 입주권 취득 적격 vs 현금청산 대상 여부 판정]을 명시하고, 현금청산(도시정비법 제73조) 및 토지보상법 수용재결 증액 전략을 수치와 함께 제시하십시오.\n"
                 )
+            if spatial_ctx.get("matched_unexecuted"):
+                u_jimok = str((vworld_info or {}).get("jimok") or "").strip()
+                is_dae = u_jimok in ("대", "대지")
+                u_desc = ", ".join([
+                    f"{u['name']} ({u['gosi_year']}년 고시 · {u['elapsed_years']}년 미집행)"
+                    for u in spatial_ctx["matched_unexecuted"][:3]
+                ])
+                if is_dae:
+                    u_strat = (
+                        "본 건은 공부상 지목이 **'대(垈)'**이므로 「국토계획법」 제47조에 따라 "
+                        "(1) 관할 지자체에 **토지 매수청구권(현금보상 원칙 · 6개월 내 매수결정, 2년 내 매수)**을 행사하거나, "
+                        "(2) 매수 거부 또는 2년 내 미매수 시 **제47조 제7항에 따라 3층 이하 단독주택·제1·2종 근린생활시설 건축 등 개발행위허가(건축허가)를 요구**하는 전략을 구체적 수치와 함께 제시하십시오."
+                    )
+                else:
+                    u_strat = (
+                        f"본 건은 공부상 지목이 **'{u_jimok or '대 이외 지목(전·답·임야·잡종지 등)'}'**으로 제47조 직접 매수청구 대상이 아니므로 "
+                        "**행정소송을 통한 3단계 보상·해제 전략**을 반드시 상세히 제시하십시오: "
+                        "(1) 「국토계획법」 제48조의2 **도시계획시설 해제입안 신청** 및 거부 시 **해제신청 거부처분 취소 행정소송**, "
+                        "(2) 20년 경과 시 **자동 실효(일몰제) 확인 및 개발행위허가 거부처분 취소 행정소송**, "
+                        "(3) 지자체 사실상 점유·사용 시 **부당이득반환청구소송(과거 5년+장래 차임) 및 수용재결 신청·보상금증액 행정소송**."
+                    )
+                prompt += (
+                    f"\n\n### 🚩 [10년 이상 장기미집행 도시계획시설 실측 저촉 및 지목별 보상·행정소송 전략 (필수 반영)]\n"
+                    f"- 실측 저촉 장기미집행 시설: {u_desc}\n"
+                    f"- 공부상 지목: {u_jimok or '공부 확인 필요'}\n"
+                    f"- 필수 작성 지침: {u_strat}\n"
+                    "반드시 `# 4. 권리분석`, `# 6. 입지분석`, `# 8. 출구전략`에 위 지목별 장기미집행 대응 전략(지목 '대'→현금보상/개발허가 요구 vs 지목 '대' 이외→행정소송 보상전략)을 명시하십시오.\n"
+                )
             prompt += (
                 "\n\n**[필수 출력 체크]**: 반드시 `# 1. 요약`부터 `# 10. 최종 결론`까지 10개 헤딩을 빠짐없이 상세히 작성하고, "
                 "`# 7. 추천입찰가` 하단에 `예상시세: 숫자(만원단위)`, `예상인수금액: 숫자(만원단위)`, `목표입찰가: 숫자(만원단위)` 3줄과 "
                 "맨 마지막 `chart_data` JSON 코드블록을 포함하십시오.\n"
             )
 
-            ai_text, err_reason = _call_gemini_with_rotation(prompt, enable_deep_research=True)
+            effective_ai_mode = str(case_data.get("effective_ai_mode") or "").strip().lower()
+            if effective_ai_mode not in AI_MODEL_MODE_META:
+                effective_ai_mode = get_ai_model_policy().get("member_ai_mode", "flash")
+            ai_text, model_or_err = _call_gemini_with_rotation(
+                prompt,
+                enable_deep_research=(effective_ai_mode == "deep_research"),
+                ai_mode=effective_ai_mode,
+            )
             if ai_text and ("# 1" in ai_text or "1." in ai_text):
+                case_data["ai_mode_used"] = effective_ai_mode
+                case_data["ai_model_used"] = model_or_err
                 return ai_text
-            print(f"[{case_number}] AI API 미실행 ({err_reason}) -> deep_research_prompt 100% 규격 정밀 심층 엔진 가동")
+            print(f"[{case_number}] AI API 미실행 ({effective_ai_mode} / {model_or_err}) -> deep_research_prompt 100% 규격 정밀 심층 엔진 가동")
         except Exception as e:
             print(f"[{case_number}] 프롬프트 조립 예외 ({e}) -> 정밀 심층 엔진 가동")
 
+    case_data["ai_mode_used"] = "deterministic_fallback"
+    case_data["ai_model_used"] = "local_engine"
     return _build_deterministic_deep_research(
         case_data=case_data,
         vworld_info=vworld_info,
@@ -1843,7 +2424,7 @@ def analyze_overlap_cases(items: list) -> str:
         f"{joined_context}"
     )
 
-    ai_text, _ = _call_gemini_with_rotation(overlap_prompt, enable_deep_research=False)
+    ai_text, _ = _call_gemini_with_rotation(overlap_prompt, enable_deep_research=False, ai_mode="flash")
     if ai_text:
         return ai_text
 

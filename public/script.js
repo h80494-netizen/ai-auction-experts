@@ -28,6 +28,19 @@ document.addEventListener('DOMContentLoaded', () => {
         sessionStorage.setItem('is_admin_verified', '1');
         adminAuthKey = sessionStorage.getItem('admin_board_key') || '';
     }
+    try {
+        if (typeof BroadcastChannel !== 'undefined') {
+            const _idxAdmCh = new BroadcastChannel('agy_admin_sync');
+            _idxAdmCh.onmessage = (ev) => {
+                if (ev && ev.data && ev.data.type === 'REQUEST_ADMIN_SESSION') {
+                    const k = adminAuthKey || sessionStorage.getItem('admin_board_key') || '';
+                    if (k && (sessionStorage.getItem('is_admin_verified') === '1' || sessionStorage.getItem('agy_admin_session_v2') === 'active')) {
+                        _idxAdmCh.postMessage({ type: 'ADMIN_SESSION_ACTIVE', key: k });
+                    }
+                }
+            };
+        }
+    } catch (e) {}
 
     // Fetch and display daily visitor count
     fetch('/api/visitor_count')
@@ -68,6 +81,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     sessionStorage.removeItem('member_auth_pin');
                     sessionStorage.setItem('member_can_analyze', '1');
                     adminAuthKey = pwd;
+                    try {
+                        if (typeof BroadcastChannel !== 'undefined') {
+                            const ch = new BroadcastChannel('agy_admin_sync');
+                            ch.postMessage({ type: 'ADMIN_SESSION_ACTIVE', key: pwd });
+                            ch.close();
+                        }
+                    } catch (e) {}
                     if (typeof updateAdminUI === 'function') updateAdminUI();
                 } else {
                     sessionStorage.removeItem('admin_board_key');
@@ -421,31 +441,103 @@ function renderAddressList(results, meta = {}) {
     });
 }
 
-// 자동 산출 로직 (규제지역 & 노후도)
+// 동적 설정 레지스트리 기반 조정대상지역 캐시 (서버 /api/config/regulated_areas 실시간 동기화)
+window.regulatedAreasConfig = {
+    effective_date: "2026년 7월",
+    seoul_all: true,
+    seoul_keywords: [
+        "강남구", "강동구", "강북구", "강서구", "관악구", "광진구", "구로구", "금천구", "노원구", "도봉구",
+        "동대문구", "동작구", "마포구", "서대문구", "서초구", "성동구", "성북구", "송파구", "양천구", "영등포구",
+        "용산구", "은평구", "종로구", "중구", "중랑구"
+    ],
+    gyeonggi_keywords: [
+        "과천시", "광명시", "구리시",
+        "성남시 분당구", "성남시 수정구", "성남시 중원구",
+        "수원시 영통구", "수원시 장안구", "수원시 팔달구",
+        "안양시 동안구", "용인시 기흥구", "용인시 수지구",
+        "의왕시", "하남시", "화성시 동탄구"
+    ],
+    dongtan_aliases: [
+        "동탄구", "동탄", "반송동", "석우동", "능동", "청계동", "영천동",
+        "오산동", "목동", "산척동", "신동", "송동", "장지동", "방교동", "금곡동", "여울동", "중동"
+    ]
+};
+
+(async function fetchRegulatedAreasConfigOnBoot() {
+    try {
+        const res = await fetch('/api/config/regulated_areas', { cache: 'no-store' });
+        const json = await res.json();
+        if (json && json.status === 'success' && json.regulated_areas) {
+            window.regulatedAreasConfig = json.regulated_areas;
+        }
+    } catch (e) {
+        console.warn('동적 조정대상지역 설정 로드 실패 (기본 2026년 7월 기준 사용):', e);
+    }
+})();
+
+// 자동 산출 로직 (동적 설정 레지스트리 기반 규제지역 & 노후도)
 function calculateAutoFields(address, approvalDate) {
-    // 1. 규제지역 여부 (서울 전역, 경기 12개 지역: 수원 팔달/장안/영통, 안양 동안, 분당 등)
+    const regCfg = window.regulatedAreasConfig || {};
+    const effDate = regCfg.effective_date || "2026년 7월";
+    const seoulAll = Boolean(regCfg.seoul_all);
+    const seoulKws = Array.isArray(regCfg.seoul_keywords) ? regCfg.seoul_keywords : [];
+    const ggKws = Array.isArray(regCfg.gyeonggi_keywords) ? regCfg.gyeonggi_keywords : [];
+    const dongtanAliases = Array.isArray(regCfg.dongtan_aliases) ? regCfg.dongtan_aliases : [];
+
     let isRegulated = false;
-    const addr = address || "";
-    
-    if (addr.includes("서울")) {
-        isRegulated = true;
-    } else if (addr.includes("경기")) {
-        const regulatedGyeonggi = ["과천시", "광명시", "하남시", "의왕시", "분당구", "수정구", "중원구", "영통구", "장안구", "팔달구", "수지구", "동안구"];
-        for (let r of regulatedGyeonggi) {
-            if (addr.includes(r)) {
+    let matchedRegion = "";
+    const addr = String(address || "").trim();
+
+    if (addr.includes("서울특별시") || addr.includes("서울시") || addr.includes("서울 ")) {
+        if (seoulAll) {
+            const matchedGu = seoulKws.find(gu => addr.includes(gu)) || "";
+            isRegulated = true;
+            matchedRegion = matchedGu ? `서울 ${matchedGu}` : "서울 전 지역";
+        } else {
+            const matchedGu = seoulKws.find(gu => addr.includes(gu));
+            if (matchedGu) {
                 isRegulated = true;
-                break;
+                matchedRegion = `서울 ${matchedGu}`;
+            }
+        }
+    } else if (addr.includes("경기도") || addr.includes("경기 ")) {
+        for (const rule of ggKws) {
+            const parts = String(rule || "").trim().split(/\s+/);
+            if (parts.length >= 2) {
+                const cityTok = parts[0];
+                const guTok = parts[1];
+                const cityStem = cityTok.endsWith("시") ? cityTok.slice(0, -1) : cityTok;
+                if ((addr.includes(cityTok) || addr.includes(cityStem)) && addr.includes(guTok)) {
+                    isRegulated = true;
+                    matchedRegion = `경기 ${rule}`;
+                    break;
+                }
+                if (cityStem === "화성" && guTok.includes("동탄") && (addr.includes("화성시") || addr.includes("화성 "))) {
+                    if (dongtanAliases.some(alias => addr.includes(alias))) {
+                        isRegulated = true;
+                        matchedRegion = `경기 ${rule}`;
+                        break;
+                    }
+                }
+            } else if (parts[0]) {
+                const cityTok = parts[0];
+                const cityStem = cityTok.endsWith("시") ? cityTok.slice(0, -1) : cityTok;
+                if (addr.includes(cityTok) || addr.includes(`경기 ${cityStem}`) || addr.includes(`경기도 ${cityStem}`)) {
+                    isRegulated = true;
+                    matchedRegion = `경기 ${rule}`;
+                    break;
+                }
             }
         }
     }
-    
+
     isRegulatedAreaInput.value = isRegulated ? "true" : "false";
     if (isRegulated) {
-        isRegulatedAreaDisplay.innerHTML = '<span style="color:var(--danger);"><i class="fa-solid fa-triangle-exclamation"></i> 조정대상지역 (취득세/양도세 중과)</span>';
+        isRegulatedAreaDisplay.innerHTML = `<span style="color:var(--danger);"><i class="fa-solid fa-triangle-exclamation"></i> 조정대상지역·투기과열지구 (${effDate} 기준${matchedRegion ? ': ' + matchedRegion : ''})</span>`;
         isRegulatedAreaDisplay.style.background = 'rgba(248, 81, 73, 0.1)';
         isRegulatedAreaDisplay.style.borderColor = 'var(--danger)';
     } else {
-        isRegulatedAreaDisplay.innerHTML = '<span style="color:var(--success);"><i class="fa-solid fa-check"></i> 비조정대상지역</span>';
+        isRegulatedAreaDisplay.innerHTML = `<span style="color:var(--success);"><i class="fa-solid fa-check"></i> 비조정대상지역 (${effDate} 기준)</span>`;
         isRegulatedAreaDisplay.style.background = 'rgba(46, 160, 67, 0.1)';
         isRegulatedAreaDisplay.style.borderColor = 'var(--success)';
     }
@@ -502,6 +594,8 @@ startBtn.addEventListener('click', async () => {
     }
 
     const madangsUrlEl = document.getElementById('madangsUrl');
+    const aiModelModeEl = document.getElementById('aiModelModeSelect');
+    const selectedAiMode = aiModelModeEl ? aiModelModeEl.value : "flash";
     const requestData = {
         ...currentCaseData,
         case_number: (currentCaseData.case_no_full || caseNumberInput.value).trim(),
@@ -517,9 +611,19 @@ startBtn.addEventListener('click', async () => {
         is_regulated_area: document.getElementById('isRegulatedArea').value === 'true',
         calculated_aging: agingDisplay.innerText,
         madangs_url: madangsUrlEl ? madangsUrlEl.value.trim() : "",
+        ai_model_mode: selectedAiMode,
         admin_key: getEffectiveAdminKey(),
         user_pin: getEffectiveMemberPin()
     };
+    const loadingTextEl = document.getElementById('loadingText');
+    if (loadingTextEl) {
+        const modeTxt = selectedAiMode === 'deep_research'
+            ? '🔬 Deep Research · Pro 초정밀 모드(관리자 전용)'
+            : (selectedAiMode === 'pro'
+                ? '🧠 Pro 정밀 추론 모드(관리자 전용)'
+                : (selectedAiMode === 'flash_search' ? '🔍 Flash + 웹검색 모드' : '⚡ Flash 저비용 고속 모드'));
+        loadingTextEl.innerText = `${modeTxt}로 관련 문서(PDF)와 권리관계를 분석 중입니다...`;
+    }
 
     try {
         let response = await fetch('/api/analyze', {
@@ -1370,8 +1474,27 @@ function initInquiryBoard() {
     // Email verification listeners
     const sendCodeBtn = document.getElementById('sendEmailCodeBtn');
     const verifyCodeBtn = document.getElementById('verifyEmailCodeBtn');
+    const inqEmailInput = document.getElementById('inqEmail');
     if (sendCodeBtn) sendCodeBtn.addEventListener('click', handleSendEmailCode);
     if (verifyCodeBtn) verifyCodeBtn.addEventListener('click', handleVerifyEmailCode);
+    if (inqEmailInput) {
+        inqEmailInput.addEventListener('input', () => {
+            if (isEmailVerified || document.getElementById('emailCodeBox')?.style.display === 'block') {
+                isEmailVerified = false;
+                if (emailVerifyCountdown) clearInterval(emailVerifyCountdown);
+                const box = document.getElementById('emailCodeBox');
+                if (box) box.style.display = 'none';
+                const codeEl = document.getElementById('inqEmailCode');
+                if (codeEl) codeEl.value = '';
+                const badge = document.getElementById('emailVerifySuccessBadge');
+                if (badge) badge.style.display = 'none';
+                if (sendCodeBtn) {
+                    sendCodeBtn.style.display = 'inline-flex';
+                    sendCodeBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> 인증번호 받기';
+                }
+            }
+        });
+    }
 
     // Password validation real-time listener
     const inqPinInput = document.getElementById('inqPin');
@@ -1721,14 +1844,12 @@ async function handleSendEmailCode() {
         });
         const json = await res.json();
 
-        if (json.status === 'success') {
+        if (json.status === 'success' && json.email_sent) {
             alert(json.message);
+            const codeInput = document.getElementById('inqEmailCode');
+            if (codeInput) codeInput.value = '';
             document.getElementById('emailCodeBox').style.display = 'block';
-            document.getElementById('inqEmailCode').focus();
-            
-            if (json.demo_code) {
-                document.getElementById('inqEmailCode').value = json.demo_code;
-            }
+            if (codeInput) codeInput.focus();
 
             let timeLeft = 600;
             const timerEl = document.getElementById('emailVerifyTimer');
@@ -1745,7 +1866,8 @@ async function handleSendEmailCode() {
                 }
             }, 1000);
         } else {
-            alert("발송 실패: " + json.message);
+            document.getElementById('emailCodeBox').style.display = 'none';
+            alert("발송 실패: " + (json.message || "실제 인증 이메일 발송에 실패했습니다."));
         }
     } catch (e) {
         alert("인증번호 발송 중 네트워크 오류가 발생했습니다.");
@@ -2326,7 +2448,13 @@ async function fetchAnalysisAccessConfig() {
                 allowed_count: json.allowed_count || 0,
                 member_allowed: Boolean(json.member_allowed),
                 message: json.message || '현재 권리분석은 관리자 및 지정 허용 회원만 이용할 수 있습니다.',
-                updated_at: json.updated_at || ''
+                updated_at: json.updated_at || '',
+                ai_model_policy: json.ai_model_policy || {
+                    member_ai_mode: 'flash',
+                    admin_ai_mode: 'flash',
+                    allowed_member_modes: ['flash', 'flash_search'],
+                    allowed_admin_modes: ['flash', 'flash_search', 'pro', 'deep_research']
+                }
             };
             if (memberPin && typeof json.member_allowed === 'boolean') {
                 sessionStorage.setItem('member_can_analyze', json.member_allowed ? '1' : '0');
@@ -2338,11 +2466,77 @@ async function fetchAnalysisAccessConfig() {
     applyAnalysisAccessState();
 }
 
+function syncAiModelModeUI() {
+    const sel = document.getElementById('aiModelModeSelect');
+    const badge = document.getElementById('aiModelModeBadge');
+    const note = document.getElementById('aiModelModeNote');
+    if (!sel) return;
+
+    const isAdmin = isAdminSessionActive();
+    const policy = (window.analysisAccessState && window.analysisAccessState.ai_model_policy) || {
+        member_ai_mode: 'flash',
+        admin_ai_mode: 'flash'
+    };
+    const prevVal = sel.value;
+
+    if (isAdmin) {
+        const adminDefault = policy.admin_ai_mode || 'flash';
+        sel.innerHTML = `
+            <option value="flash">⚡ Flash 저비용 모드 (빠른 분석 · 무료 등급 호환 · 추천)</option>
+            <option value="flash_search">🔍 Flash + 실시간 웹검색 모드 (중저비용)</option>
+            <option value="pro">🧠 Pro 정밀 추론 + 웹검색 (관리자 전용 · 고비용)</option>
+            <option value="deep_research">🔬 Deep Research · Pro 초정밀 (관리자 전용 · 최고비용)</option>
+        `;
+        sel.disabled = false;
+        const validAdminVals = ['flash', 'flash_search', 'pro', 'deep_research'];
+        sel.value = validAdminVals.includes(prevVal) && sel.dataset.userTouched === '1' ? prevVal : adminDefault;
+        if (badge) {
+            badge.innerText = '👑 관리자 전체 모델 선택 가능';
+            badge.style.background = 'rgba(168, 85, 247, 0.2)';
+            badge.style.color = '#d8b4fe';
+            badge.style.borderColor = '#a855f7';
+        }
+        if (note) {
+            note.innerText = '관리자 권한으로 로그인되어 Flash(저비용)와 Pro · Deep Research(고비용 초정밀) 중 사건별로 선택할 수 있습니다.';
+        }
+    } else {
+        const memberMode = policy.member_ai_mode === 'flash_search' ? 'flash_search' : 'flash';
+        if (memberMode === 'flash_search') {
+            sel.innerHTML = `
+                <option value="flash">⚡ Flash 저비용 모드 (빠른 분석 · 기본)</option>
+                <option value="flash_search">🔍 Flash + 실시간 웹검색 모드</option>
+            `;
+            sel.disabled = false;
+            sel.value = (prevVal === 'flash' || prevVal === 'flash_search') && sel.dataset.userTouched === '1' ? prevVal : 'flash_search';
+        } else {
+            sel.innerHTML = `
+                <option value="flash">⚡ Flash 저비용 모드 (일반회원 전용 · 고속/무료 호환)</option>
+            `;
+            sel.disabled = true;
+            sel.value = 'flash';
+        }
+        if (badge) {
+            badge.innerText = memberMode === 'flash_search' ? '🔍 일반회원: Flash 계열 전용' : '⚡ 일반회원: Flash 전용';
+            badge.style.background = 'rgba(16, 185, 129, 0.18)';
+            badge.style.color = '#6ee7b7';
+            badge.style.borderColor = '#10b981';
+        }
+        if (note) {
+            note.innerText = '일반 회원은 비용 최적화 정책에 따라 Flash 모델만 이용 가능합니다. (Pro · Deep Research는 관리자 전용)';
+        }
+    }
+    if (!sel.dataset.boundChange) {
+        sel.addEventListener('change', () => { sel.dataset.userTouched = '1'; });
+        sel.dataset.boundChange = '1';
+    }
+}
+
 function applyAnalysisAccessState() {
     const state = window.analysisAccessState || { access_mode: 'all', admin_only: false, message: '' };
     const mode = state.access_mode || (state.admin_only ? 'admin_only' : 'all');
     const isAdmin = isAdminSessionActive();
     const isAllowed = isUserAllowedForRightsAnalysis();
+    syncAiModelModeUI();
     const restrictBanner = document.getElementById('analysisRestrictionBanner');
     const restrictText = document.getElementById('analysisRestrictionText');
     const adminBanner = document.getElementById('adminModeActiveBanner');

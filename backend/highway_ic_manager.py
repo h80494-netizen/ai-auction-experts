@@ -623,9 +623,22 @@ def add_or_update_highway_ic(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     conn.commit()
     conn.close()
+
+    # 예정IC 좌표 수정 시 고속·광역도로 사업노선(road_project_segments) 선형 좌표도 자동 보정 연동
+    road_synced = 0
+    try:
+        try:
+            from road_project_manager import sync_ic_coord_to_road_segments
+        except ImportError:
+            from backend.road_project_manager import sync_ic_coord_to_road_segments
+        road_synced = sync_ic_coord_to_road_segments(ic_name, lat_f, lng_f, dong_name)
+    except Exception:
+        pass
+
     return {
         "status": "success",
         "id": new_id,
+        "road_segments_synced": road_synced,
         "item": {
             "id": new_id,
             "ic_name": ic_name,
@@ -655,6 +668,107 @@ def delete_highway_ic(ic_id: int) -> Dict[str, Any]:
     conn.commit()
     conn.close()
     return {"status": "success", "deleted": deleted}
+
+
+def sync_2026_planned_ics_and_dedup() -> Dict[str, Any]:
+    """
+    1) highway_ic_locations 내 중복 IC 정리 (동일 정규화 명칭 + 반경 ~1km 이내 중복 제거)
+    2) 2026.12.17 국토부 도로망 확충계획 예상 고속예정IC를 중복 없이 적재
+    """
+    ensure_highway_ic_table()
+    conn = _connect_db()
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+
+    def _norm_ic(name: str) -> str:
+        s = str(name or "").strip()
+        s = re.sub(r"\([^)]*\)", "", s)
+        s = re.sub(r"\s+", "", s)
+        return s.lower()
+
+    # 1) 기존 중복 정리
+    rows = [dict(r) for r in cur.execute("SELECT * FROM highway_ic_locations ORDER BY id ASC").fetchall()]
+    kept = []
+    removed_ids = []
+    for r in rows:
+        nk = _norm_ic(r["ic_name"])
+        rlat, rlng = float(r["lat"] or 0), float(r["lng"] or 0)
+        dup_idx = None
+        for idx, k in enumerate(kept):
+            if _norm_ic(k["ic_name"]) == nk and k["ic_type"] == r["ic_type"]:
+                if abs(float(k["lat"] or 0) - rlat) < 0.015 and abs(float(k["lng"] or 0) - rlng) < 0.015:
+                    dup_idx = idx
+                    break
+        if dup_idx is not None:
+            # road_name/notes가 더 상세한 레코드 유지
+            old = kept[dup_idx]
+            old_score = len(str(old.get("road_name") or "")) + len(str(old.get("notes") or ""))
+            new_score = len(str(r.get("road_name") or "")) + len(str(r.get("notes") or ""))
+            if new_score > old_score:
+                removed_ids.append(old["id"])
+                kept[dup_idx] = r
+            else:
+                removed_ids.append(r["id"])
+        else:
+            kept.append(r)
+
+    if removed_ids:
+        cur.executemany("DELETE FROM highway_ic_locations WHERE id = ?", [(i,) for i in removed_ids])
+
+    # 2) 2026 계획 예상 IC 적재 (기존 IC와 이름·위치 중복 스킵)
+    try:
+        try:
+            from national_road_plan_2026 import build_planned_ics_from_2026_plan
+        except ImportError:
+            from backend.national_road_plan_2026 import build_planned_ics_from_2026_plan
+        new_ics = build_planned_ics_from_2026_plan()
+    except Exception:
+        new_ics = []
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    inserted = 0
+    skipped = 0
+    for item in new_ics:
+        nk = _norm_ic(item["ic_name"])
+        ilat, ilng = float(item["lat"]), float(item["lng"])
+        exists = False
+        for k in kept:
+            if _norm_ic(k["ic_name"]) == nk and abs(float(k["lat"] or 0) - ilat) < 0.03 and abs(float(k["lng"] or 0) - ilng) < 0.03:
+                exists = True
+                break
+        if exists:
+            skipped += 1
+            continue
+        x5, y5 = wgs84_to_epsg5186(ilat, ilng)
+        cur.execute(
+            """
+            INSERT INTO highway_ic_locations (
+                ic_name, tentative_name, road_name, ic_type, stage_detail,
+                dong_name, sta_info, completion_year, lat, lng, x_5186, y_5186,
+                ramp_geojson, notes, source, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?)
+            """,
+            (
+                item["ic_name"], item["tentative_name"], item["road_name"],
+                item["ic_type"], item["stage_detail"], item["dong_name"],
+                item["sta_info"], item["completion_year"], ilat, ilng, x5, y5,
+                item["notes"], item["source"], now_str,
+            ),
+        )
+        kept.append({"ic_name": item["ic_name"], "ic_type": item["ic_type"], "lat": ilat, "lng": ilng})
+        inserted += 1
+
+    conn.commit()
+    total_planned = cur.execute("SELECT COUNT(*) FROM highway_ic_locations WHERE ic_type='예정'").fetchone()[0]
+    total_all = cur.execute("SELECT COUNT(*) FROM highway_ic_locations").fetchone()[0]
+    conn.close()
+    return {
+        "dedup_removed": len(removed_ids),
+        "inserted_2026_ics": inserted,
+        "skipped_existing": skipped,
+        "total_planned_ics": total_planned,
+        "total_ics": total_all,
+    }
 
 
 def _extract_point_from_geometry(geom: Optional[Dict[str, Any]]) -> Optional[Tuple[float, float, str]]:

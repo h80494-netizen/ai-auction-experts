@@ -34,7 +34,17 @@ def clean_detected_issues_db():
         new_url = url_raw if (url_raw and str(url_raw).strip() not in ("", "None", "null")) else gov_info.get("portal_url", "https://www.eum.go.kr")
 
         new_region = region_raw
-        if region_raw and not any(x in region_raw for x in ("구", "시", "군", "전국")) and gov_info.get("full_region"):
+        # '공시 (양평고속도로)', '복합개발지구 (양평고속도로)', '서울특별시 용산구 (광주공항)', '서울특별시 용산구 (양촌읍)' 등 오매핑된 지역명 교정
+        m_paren = __import__("re").search(r"\(([^)]+)\)", region_raw)
+        inner_kw = m_paren.group(1).strip() if m_paren else region_raw.strip()
+        kw_gov = resolve_local_gov_info(inner_kw, title_raw)
+        if kw_gov.get("full_region"):
+            full_reg = kw_gov["full_region"]
+            if inner_kw and inner_kw not in full_reg:
+                new_region = f"{full_reg} ({inner_kw})"
+            else:
+                new_region = full_reg
+        elif region_raw and not any(x in region_raw for x in ("구", "시", "군", "전국")) and gov_info.get("full_region"):
             new_region = f"{gov_info['full_region']} ({region_raw})"
 
         if (

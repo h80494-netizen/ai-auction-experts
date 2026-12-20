@@ -20,11 +20,13 @@ ENV/
 env.bak/
 venv.bak/
 
-# Database temp/backup files (Main runtime DB map_data.db is tracked via Git LFS)
+# Database temp/backup/runtime files (Runtime DBs excluded to prevent Git LFS cache bloat)
 *.db-wal
 *.db-shm
 *.db.bak*
 data/map_data.db
+backend/data/map_data.db
+backend/data/subways_5th_sync.db
 backend/auction_data.db
 backend/data/small_business.db
 
@@ -79,7 +81,25 @@ Thumbs.db
 
 # Ignored large GIS/raw files
 data/*.dbf
+data/*.shp
+data/*.shx
+data/*.prj
+data/*.cpg
+data/*.qmd
 data/*.zip
+data/500격자주거직장인구/
+data/buildings_35y/
+data/경공매업데이트/
+data/네이버부동산/
+data/산업단지/
+data/소상공인/
+data/실거래가/
+data/아파트단지/
+data/재개발/
+data/택지정보시스템/
+data/토지/
+*.xls
+*.xlsm
 *.gpkg
 *.zip
 

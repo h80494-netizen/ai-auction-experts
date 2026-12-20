@@ -595,6 +595,18 @@
                             <label for="madangsUrl"><i class="fa-solid fa-link"></i> 마당스 팝업 URL (입력 시 해당 사진으로 완전 교체)</label>
                             <input type="text" id="madangsUrl" class="setting-select" placeholder="예: https://madangs.com/popup/detail_report?link=photo..." value="" style="width: 100%;">
                         </div>
+                        <div class="setting-item setting-item-full" id="aiModelModeSettingWrap" style="grid-column: 1 / -1; background: rgba(15, 23, 42, 0.55); padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(56, 189, 248, 0.3);">
+                            <label for="aiModelModeSelect" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                                <span><i class="fa-solid fa-microchip" style="color: #38bdf8;"></i> AI 권리분석 엔진 선택</span>
+                                <span id="aiModelModeBadge" style="font-size: 0.76rem; padding: 2px 9px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid #10b981; font-weight: 700;">⚡ Flash 저비용 모드</span>
+                            </label>
+                            <select id="aiModelModeSelect" class="setting-select" style="width: 100%; margin-top: 6px;">
+                                <option value="flash">⚡ Flash 저비용 모드 (빠른 분석 · 무료/최저비용 · 기본)</option>
+                            </select>
+                            <div id="aiModelModeNote" style="margin-top: 5px; font-size: 0.78rem; color: #94a3b8;">
+                                일반 회원은 비용 최적화 정책에 따라 Flash 모델로 자동 실행됩니다. (Pro · Deep Research는 관리자 전용)
+                            </div>
+                        </div>
                     </div>
 
                     <div style="margin-top: 20px; padding: 15px; background: rgba(0, 0, 0, 0.4); border-radius: 8px; border: 1px dashed var(--glass-border);">

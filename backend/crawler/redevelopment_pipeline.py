@@ -356,6 +356,12 @@ REGION_CENTER_COORDS: Dict[str, Tuple[float, float]] = {
     "장성군": (35.3019, 126.7848),
     "나주시": (35.0157, 126.7107),
     "해남군": (34.5735, 126.5992),
+    "솔라시도": (34.6450, 126.4320),
+    "양촌읍": (37.6380, 126.6310),
+    "양평고속도로": (37.5150, 127.3200),
+    "서울양평고속도로": (37.5150, 127.3200),
+    "광주공항": (35.1398, 126.8108),
+    "인천연수구송도": (37.3885, 126.6535),
     "전라남도": (34.8161, 126.4629),
     "울산": (35.5384, 129.3114),
     "세종": (36.4800, 127.2890),
@@ -773,8 +779,33 @@ DONG_TO_SIGUNGU_MAP: Dict[str, Tuple[str, str, str, str, str]] = {
     "운정": ("경기도", "파주시", "파주시청", "파주시의회", "https://www.paju.go.kr"),
     "김포": ("경기도", "김포시", "김포시청", "김포시의회", "https://www.gimpo.go.kr"),
     "김포시": ("경기도", "김포시", "김포시청", "김포시의회", "https://www.gimpo.go.kr"),
+    "양촌": ("경기도", "김포시", "김포시청", "김포시의회", "https://www.gimpo.go.kr"),
+    "양촌읍": ("경기도", "김포시", "김포시청", "김포시의회", "https://www.gimpo.go.kr"),
     "평택": ("경기도", "평택시", "평택시청", "평택시의회", "https://www.pyeongtaek.go.kr"),
     "평택시": ("경기도", "평택시", "평택시청", "평택시의회", "https://www.pyeongtaek.go.kr"),
+    "양평": ("경기도", "양평군", "양평군청", "양평군의회", "https://www.yp21.go.kr"),
+    "양평군": ("경기도", "양평군", "양평군청", "양평군의회", "https://www.yp21.go.kr"),
+    "양평고속도로": ("경기도", "하남시·양평군", "하남시청 · 양평군청", "하남시의회 · 양평군의회", "https://www.hanam.go.kr"),
+    "서울양평고속도로": ("경기도", "하남시·양평군", "하남시청 · 양평군청", "하남시의회 · 양평군의회", "https://www.hanam.go.kr"),
+    "오산": ("경기도", "오산시", "오산시청", "오산시의회", "https://www.osan.go.kr"),
+    "오산시": ("경기도", "오산시", "오산시청", "오산시의회", "https://www.osan.go.kr"),
+    "이천": ("경기도", "이천시", "이천시청", "이천시의회", "https://www.icheon.go.kr"),
+    "이천시": ("경기도", "이천시", "이천시청", "이천시의회", "https://www.icheon.go.kr"),
+    "안성": ("경기도", "안성시", "안성시청", "안성시의회", "https://www.anseong.go.kr"),
+    "안성시": ("경기도", "안성시", "안성시청", "안성시의회", "https://www.anseong.go.kr"),
+    "양주": ("경기도", "양주시", "양주시청", "양주시의회", "https://www.yangju.go.kr"),
+    "양주시": ("경기도", "양주시", "양주시청", "양주시의회", "https://www.yangju.go.kr"),
+    "포천": ("경기도", "포천시", "포천시청", "포천시의회", "https://www.pocheon.go.kr"),
+    "포천시": ("경기도", "포천시", "포천시청", "포천시의회", "https://www.pocheon.go.kr"),
+    "동두천": ("경기도", "동두천시", "동두천시청", "동두천시의회", "https://www.ddc.go.kr"),
+    "동두천시": ("경기도", "동두천시", "동두천시청", "동두천시의회", "https://www.ddc.go.kr"),
+    "여주": ("경기도", "여주시", "여주시청", "여주시의회", "https://www.yeoju.go.kr"),
+    "여주시": ("경기도", "여주시", "여주시청", "여주시의회", "https://www.yeoju.go.kr"),
+    "가평": ("경기도", "가평군", "가평군청", "가평군의회", "https://www.gp.go.kr"),
+    "가평군": ("경기도", "가평군", "가평군청", "가평군의회", "https://www.gp.go.kr"),
+    "연천": ("경기도", "연천군", "연천군청", "연천군의회", "https://www.yeoncheon.go.kr"),
+    "연천군": ("경기도", "연천군", "연천군청", "연천군의회", "https://www.yeoncheon.go.kr"),
+    "광주시": ("경기도", "광주시", "경기 광주시청", "경기 광주시의회", "https://www.gjcity.go.kr"),
     # 인천광역시
     "연수": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
     "연수동": ("인천광역시", "연수구", "인천 연수구청", "연수구의회", "https://www.yeonsu.go.kr"),
@@ -823,7 +854,97 @@ DONG_TO_SIGUNGU_MAP: Dict[str, Tuple[str, str, str, str, str]] = {
     "서구": ("인천광역시", "서구", "인천 서구청", "인천 서구의회", "https://www.seo.incheon.kr"),
     "영종": ("인천광역시", "중구", "인천 중구청", "인천 중구의회", "https://www.icjg.go.kr"),
     "동인천": ("인천광역시", "중구", "인천 중구청", "인천 중구의회", "https://www.icjg.go.kr"),
+    "인천연수구송도": ("인천광역시", "연수구", "인천 연수구청 · 인천경제자유구역청", "인천 연수구의회", "https://www.yeonsu.go.kr"),
+    # 지방 주요 시군구 및 특화지구
+    "솔라시도": ("전라남도", "해남군", "해남군청 · 전남도청", "해남군의회", "https://www.haenam.go.kr"),
+    "해남": ("전라남도", "해남군", "해남군청", "해남군의회", "https://www.haenam.go.kr"),
+    "해남군": ("전라남도", "해남군", "해남군청", "해남군의회", "https://www.haenam.go.kr"),
+    "장성군": ("전라남도", "장성군", "장성군청", "장성군의회", "https://www.jangseong.go.kr"),
+    "나주시": ("전라남도", "나주시", "나주시청", "나주시의회", "https://www.naju.go.kr"),
+    "광주공항": ("광주광역시", "광산구", "광주광역시청 · 광산구청", "광주광역시의회 · 광산구의회", "https://www.gwangju.go.kr"),
+    "광산구": ("광주광역시", "광산구", "광주 광산구청", "광주 광산구의회", "https://www.gwangsan.go.kr"),
+    "광주광역시": ("광주광역시", "광산구", "광주광역시청", "광주광역시의회", "https://www.gwangju.go.kr"),
+    "해운대구": ("부산광역시", "해운대구", "해운대구청", "해운대구의회", "https://www.haeundae.go.kr"),
+    "수성구": ("대구광역시", "수성구", "수성구청", "수성구의회", "https://www.suseong.kr"),
+    "유성구": ("대전광역시", "유성구", "유성구청", "유성구의회", "https://www.yuseong.go.kr"),
 }
+
+
+# 대한민국 공식 중앙행정기관·특별지방행정기관·경제자유구역청 중 '~청'으로 끝나는 유효 기관 화이트리스트
+VALID_CENTRAL_OR_SPECIAL_AGENCIES = {
+    "조달청", "국세청", "관세청", "통계청", "기상청", "산림청", "소방청", "경찰청", "검찰청",
+    "해양경찰청", "방위사업청", "병무청", "국가보훈청", "문화재청", "국가유산청", "농촌진흥청",
+    "질병관리청", "식품의약품안전청", "특허청", "새만금개발청", "행정중심복합도시건설청",
+    "우주항공청", "재외동포청", "중소벤처기업청", "고용노동청", "지방고용노동청",
+    "국토관리청", "지방국토관리청", "서울지방국토관리청", "원주지방국토관리청",
+    "대전지방국토관리청", "익산지방국토관리청", "부산지방국토관리청",
+    "환경청", "유역환경청", "지방환경청", "한강유역환경청", "낙동강유역환경청",
+    "금강유역환경청", "영산강유역환경청", "해양수산청", "지방해양수산청",
+    "인천경제자유구역청", "부산진해경제자유구역청", "광양만권경제자유구역청",
+    "경기경제자유구역청", "대구경북경제자유구역청", "동해안권경제자유구역청",
+    "충북경제자유구역청", "울산경제자유구역청", "교육청", "시도교육청", "시청", "군청", "구청", "도청",
+}
+
+
+def _is_valid_official_office_token(base_word: str) -> bool:
+    """
+    '<base_word>청'이 실제 존재하는 대한민국 행정기관(지자체 시청/군청/구청/도청 또는 중앙·특별행정기관)인지 검증합니다.
+    예: '하남시' -> True ('하남시청'), '양평군' -> True ('양평군청'), '조달' -> True ('조달청')
+    반면 '양평고속도로' -> False ('양평고속도로청'은 존재하지 않음), '솔라시도' -> False ('솔라시도청'은 존재하지 않음), '광주공항' -> False
+    """
+    w = (base_word or "").strip()
+    if not w:
+        return False
+    full_word = f"{w}청"
+    if full_word in VALID_CENTRAL_OR_SPECIAL_AGENCIES:
+        return True
+    if any(full_word.endswith(valid_ag) for valid_ag in VALID_CENTRAL_OR_SPECIAL_AGENCIES if len(valid_ag) >= 3):
+        return True
+    # '솔라시도'처럼 끝글자가 우연히 '도'이지만 지자체(도)가 아닌 비지자체 명칭 제외
+    NON_GOV_BLACKLIST = {
+        "솔라시도", "양평고속도로", "서울양평고속도로", "광주공항", "인천연수구송도",
+        "여의도", "송도", "영종도", "거제도", "완도", "진도", "울릉도", "독도", "백령도", "대부도", "선유도", "강화도",
+    }
+    if w in NON_GOV_BLACKLIST:
+        return False
+    # 실제 광역/기초 지자체 단위 접미사: ~특별시, ~광역시, ~특별자치시, ~특별자치도, ~도, ~시, ~군, ~구
+    VALID_PROVINCES = {"경기도", "강원도", "강원특별자치도", "충청북도", "충청남도", "전라북도", "전북특별자치도", "전라남도", "경상북도", "경상남도", "제주도", "제주특별자치도", "전남도", "경북도", "경남도", "충북도", "충남도"}
+    if w in VALID_PROVINCES:
+        return True
+    if w.endswith(("특별시", "광역시", "특별자치시", "특별자치도", "특례시", "시", "군", "구")):
+        # 단, '~지구', '~구역', '~가구', '~입구', '~출구', '~교구', '~학구', '~공구' 등은 지자체 '구'가 아님!
+        if w.endswith(("지구", "구역", "가구", "입구", "출구", "교구", "학구", "공구", "축구", "야구", "농구", "배구", "청구", "연구", "기구", "도구")):
+            return False
+        # '~고시', '~공시', '~도시', '~신도시', '~택지' 등은 지자체 '시'가 아님!
+        if w.endswith(("고시", "공시", "도시", "신도시", "임시", "동시", "즉시", "상시", "일시", "전시", "표시", "지시", "출시", "감시")):
+            return False
+        return True
+    return False
+
+
+def _is_valid_official_council_token(base_word: str) -> bool:
+    """
+    '<base_word> 의회' 또는 '<base_word>의회'가 실제 존재하는 지방의회(~시의회, ~군의회, ~구의회, ~도의회) 또는 국회인지 검증합니다.
+    예: '하남시' -> True, '동작구' -> True
+    반면 '양평고속도로' -> False, '솔라시도' -> False, '광주공항' -> False, '상도동' -> False
+    """
+    w = (base_word or "").strip()
+    if not w:
+        return False
+    NON_GOV_BLACKLIST = {
+        "솔라시도", "양평고속도로", "서울양평고속도로", "광주공항", "인천연수구송도",
+        "여의도", "송도", "영종도",
+    }
+    if w in NON_GOV_BLACKLIST:
+        return False
+    VALID_PROVINCES = {"경기도", "강원도", "강원특별자치도", "충청북도", "충청남도", "전라북도", "전북특별자치도", "전라남도", "경상북도", "경상남도", "제주도", "제주특별자치도"}
+    if w in VALID_PROVINCES:
+        return True
+    if w.endswith(("특별시", "광역시", "특별자치시", "특별자치도", "특례시", "시", "군", "구")):
+        if w.endswith(("지구", "구역", "가구", "입구", "출구", "교구", "학구", "공구", "청구", "연구", "기구", "고시", "공시", "도시", "신도시")):
+            return False
+        return True
+    return False
 
 
 def resolve_local_gov_info(*texts: str) -> Dict[str, str]:
@@ -916,34 +1037,95 @@ def resolve_local_gov_info(*texts: str) -> Dict[str, str]:
 
 def sanitize_agency_and_text(text: str, region_hint: str = "") -> str:
     """
-    기존 DB 레코드나 문자열에 남아 있는 '상도동청', '불광동청', '노량진청', '목동청' 등의
-    잘못된 '~동청 / ~리청 / ~읍청 / ~면청' 및 'None' 표기를 관할 시·군·구청 명칭으로 즉시 교정합니다.
+    기존 DB 레코드나 문자열에 남아 있는 '양평고속도로청', '양평고속도로 의회', '솔라시도청', '광주공항청',
+    '인천연수구송도청', '상도동청', '불광동청', '노량진청', '목동청', '금천구 금천구청' 등의
+    모든 비(非)지자체 '~청 / ~의회 / ~ 관내 / ~ 구도심' 및 'None' 표기를 실제 관할 시·군·구청 및 의회 명칭으로 교정합니다.
     """
     if not text:
         return text
     out = str(text)
 
-    def _replace_bad_office(match: re.Match) -> str:
+    # 1) DONG_TO_SIGUNGU_MAP에 등재된 모든 비지자체 키(동/도로/사업지구/공항 등)에 붙은 '~청', '~의회', '~ 관내', '~ 구도심' 교정
+    for dong_key, (sido, sigungu, office, council, url) in sorted(
+        DONG_TO_SIGUNGU_MAP.items(), key=lambda x: len(x[0]), reverse=True
+    ):
+        if not _is_valid_official_office_token(dong_key):
+            out = out.replace(f"{dong_key}청", office)
+            out = out.replace(f"{dong_key} 의회의사록", f"{council} 회의록")
+            out = out.replace(f"{dong_key}의회의사록", f"{council} 회의록")
+            out = out.replace(f"{dong_key} 의회", council)
+            out = out.replace(f"{dong_key}의회", council)
+        # 도로/공항/특화사업명 등 행정구역이 아닌 키워드에 '관내' 또는 '구도심'이 붙은 경우 관할 시군구로 자연스럽게 교정
+        if dong_key.endswith(("도로", "고속도로", "공항", "솔라시도", "철도", "선", "역")) or dong_key in ("솔라시도", "양평고속도로", "서울양평고속도로", "광주공항", "인천연수구송도"):
+            sgg_clean = sigungu.split("·")[0].strip()
+            out = out.replace(f"{dong_key} 관내", f"{sido} {sigungu} ({dong_key} 노선 권역) 관내")
+            out = out.replace(f"{dong_key} 구도심", f"{sgg_clean} 구도심")
+
+    # 2) 문맥상 행정기관 자리에 등장하는 임의의 '<단어>청' 또는 '<단어> 의회' 화이트리스트 검증 및 교정
+    def _replace_context_office(match: re.Match) -> str:
+        prefix = match.group(1) or ""
+        base_word = match.group(2).strip()
+        suffix = match.group(3) or ""
+        if _is_valid_official_office_token(base_word):
+            return match.group(0)
+        info = resolve_local_gov_info(base_word, region_hint)
+        return f"{prefix}{info['office_name']}{suffix}"
+
+    # '[XXX청 ...]' 또는 'XXX청 공식 홈페이지' 또는 'XXX청 고시공고' 또는 'XXX청 지자체 공고' 또는 '향후 XXX청 고시를'
+    out = re.sub(
+        r"(\[|\b)([가-힣A-Za-z0-9]{2,15})청(\s*(?:공식\s*홈페이지|고시공고|고시·공고|지자체\s*공고|고시를|공고|게시판|\])|\b)",
+        _replace_context_office,
+        out,
+    )
+
+    def _replace_context_council(match: re.Match) -> str:
+        prefix = match.group(1) or ""
+        base_word = match.group(2).strip()
+        tail = match.group(3) or ""
+        # '보상협의회', '주민협의회', '정례회 의회의사록' 등 일반 명사/중복 매칭 방지
+        if base_word.endswith(("협", "정례회", "임시회", "주민", "보상", "발전", "자문", "심의", "위원")) or base_word == "의회":
+            return match.group(0)
+        if _is_valid_official_council_token(base_word):
+            # 유효한 지자체라도 '광진구 의회'처럼 띄어쓰기가 있으면 '광진구의회'로 붙여쓰기 표준화
+            if "의사록" in tail:
+                return f"{prefix}{base_word}의회 회의록"
+            return f"{prefix}{base_word}의회{tail}"
+        info = resolve_local_gov_info(base_word, region_hint)
+        if "의사록" in tail:
+            return f"{prefix}{info['council_name']} 회의록"
+        return f"{prefix}{info['council_name']}{tail}"
+
+    out = re.sub(
+        r"(\[|\b)([가-힣A-Za-z0-9]{2,15})\s*의회(의사록|\s*회의록|\s*정례회|\])",
+        _replace_context_council,
+        out,
+    )
+
+    # 3) 일반 '~동청', '~읍청', '~면청', '~리청', '~가청', '~단지청', '~도로청', '~고속도로청', '~공항청', '~지구청', '~구역청', '~역청' 정규식 일괄 교정
+    def _replace_bad_suffix_office(match: re.Match) -> str:
         raw_place = match.group(1)
-        suffix = match.group(2)  # '청' 또는 ' 의회' 등
+        suffix = match.group(2)
+        if _is_valid_official_office_token(raw_place):
+            return match.group(0)
         info = resolve_local_gov_info(raw_place, region_hint)
         if "의회" in suffix:
             return info["council_name"]
         return info["office_name"]
 
-    # 1) '상도동청', '불광동청', '노량진청', '목동6단지청' 등 시/군/도/구가 아닌 지명 뒤에 붙은 '청' 또는 ' 의회' 교정
-    for dong_key, (sido, sigungu, office, council, url) in sorted(
-        DONG_TO_SIGUNGU_MAP.items(), key=lambda x: len(x[0]), reverse=True
-    ):
-        if not dong_key.endswith(("시", "군", "구", "도")):
-            out = out.replace(f"{dong_key}청", office)
-            out = out.replace(f"{dong_key} 의회", council)
-            out = out.replace(f"{dong_key}의회", council)
+    out = re.sub(
+        r"([가-힣0-9]{1,12}(?:동|읍|면|리|가|단지|도로|고속도로|공항|철도|지구|구역|택지|신도시))(청|\s*의회)(?!\w)",
+        _replace_bad_suffix_office,
+        out,
+    )
 
-    # 2) 정규식으로 임의의 '~동청', '~읍청', '~면청', '~리청', '~가청', '~단지청' 패턴 일괄 교정
-    out = re.sub(r"([가-힣0-9]{1,10}(?:동|읍|면|리|가|단지))(청|\s*의회)", _replace_bad_office, out)
+    # 과거 오치환된 '복합개발지구의회 구성' -> '보상협의회 구성', '제230회 하남시의회 회의록' -> '제230회 정례회 의회의사록' 복원
+    out = out.replace("복합개발지구의회 구성", "보상협의회 구성")
+    out = re.sub(r"제230회\s+[가-힣·\s]+의회\s+회의록", "제230회 정례회 의회의사록", out)
 
-    # 3) URL 미매칭으로 들어간 'None' 문구 제거/교정
+    # 4) '금천구 금천구청', '동작구 동작구청', '하남시 하남시청' 등 중복 지자체 접두어 정리
+    out = re.sub(r"\b([가-힣]{2,5}(?:시|군|구))\s+\1(청|의회)", r"\1\2", out)
+
+    # 5) URL 미매칭으로 들어간 'None' 문구 제거/교정
     if "None" in out:
         info = resolve_local_gov_info(region_hint or out)
         out = out.replace("(None)", f"({info['portal_url']})")

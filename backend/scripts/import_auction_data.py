@@ -182,6 +182,55 @@ def normalize_case_no(raw_cno: str) -> str:
     return c
 
 
+def normalize_case_key_for_dedup(raw_cno: str) -> str:
+    """중복 판별용 사건번호 정규화 (법원 접두사 [서울중앙] 및 공백 제거)."""
+    c = str(raw_cno or '').strip()
+    c = re.sub(r'^\[[^\]]+\]\s*', '', c)
+    c = re.sub(r'\s+', '', c)
+    return c.upper()
+
+
+def normalize_addr_for_dedup(addr: str) -> str:
+    """중복 판별용 주소 정규화 (시도 명칭 통일 + 다중 공백 제거)."""
+    s = str(addr or '').strip()
+    if not s or s == 'nan':
+        return ''
+    repl = [
+        ('서울특별시', '서울'), ('서울시', '서울'),
+        ('경기도', '경기'), ('인천광역시', '인천'), ('인천시', '인천'),
+        ('강원특별자치도', '강원'), ('강원도', '강원'),
+        ('충청북도', '충북'), ('충청남도', '충남'),
+        ('대전광역시', '대전'), ('대전시', '대전'),
+        ('세종특별자치시', '세종'), ('세종시', '세종'),
+        ('전북특별자치도', '전북'), ('전라북도', '전북'),
+        ('전라남도', '전남'), ('광주광역시', '광주'), ('광주시', '광주'),
+        ('경상북도', '경북'), ('대구광역시', '대구'), ('대구시', '대구'),
+        ('경상남도', '경남'), ('부산광역시', '부산'), ('부산시', '부산'),
+        ('울산광역시', '울산'), ('울산시', '울산'),
+        ('제주특별자치도', '제주'), ('제주도', '제주'),
+    ]
+    for src, dst in repl:
+        if s.startswith(src):
+            s = dst + s[len(src):]
+            break
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s
+
+
+def extract_jibun_core_for_dedup(addr: str) -> str:
+    """시도+시군구+읍면동/리+지번 핵심 키 추출 (호수/건물명 표기 차이를 흡수하면서 타 지역 오삭제 방지)."""
+    s = normalize_addr_for_dedup(addr)
+    if not s:
+        return ''
+    s = re.sub(r'\s+외\s*\d+\s*(?:필지|건).*$', '', s)
+    s = re.sub(r'\(.*?\)', '', s).strip()
+    m = re.match(
+        r'^([가-힣]+\s+[가-힣0-9]+(?:시|군|구)(?:\s+[가-힣0-9]+구)?\s+[가-힣0-9]+(?:읍|면|동|가|리)\s+(?:산\s*)?\d+(?:-\d+)?)\b',
+        s,
+    )
+    return m.group(1).strip() if m else s
+
+
 def parse_sale_date_str(sale_date_val) -> str:
     if pd.isna(sale_date_val) or str(sale_date_val).strip() in ['0', '0.0', 'nan', 'None', '']:
         return ""
@@ -207,17 +256,19 @@ def parse_sale_date_str(sale_date_val) -> str:
 
 def import_auctions():
     print(f"[1/2] Reading Main Auction/Public Excel file: {EXCEL_PATH}")
-    df = pd.read_excel(EXCEL_PATH, header=0)
+    df = pd.read_excel(EXCEL_PATH, header=0, engine="calamine")
     if '사건번호' not in df.columns:
-        df = pd.read_excel(EXCEL_PATH, header=1)
+        df = pd.read_excel(EXCEL_PATH, header=1, engine="calamine")
     if '사건번호' not in df.columns:
-        df = pd.read_excel(EXCEL_PATH, header=2)
+        df = pd.read_excel(EXCEL_PATH, header=2, engine="calamine")
 
     print(f"Loaded {len(df)} rows from main Excel. Columns: {df.columns.tolist()[:10]}...")
 
     batch = []
     skipped = 0
-    seen_case_keys = set()
+    main_dup_removed = 0
+    seen_main_exact = set()       # (case_key, norm_addr)
+    seen_main_case_jibun = set()  # (case_key, jibun_core)
 
     for row in df.to_dict('records'):
         try:
@@ -235,6 +286,15 @@ def import_auctions():
             case_no = str(row.get('사건번호', '')).strip()
             if not case_no or case_no == 'nan':
                 skipped += 1
+                continue
+
+            address = str(row.get('주소', '')).strip()
+            case_key = normalize_case_key_for_dedup(case_no)
+            norm_addr = normalize_addr_for_dedup(address)
+            jibun_core = extract_jibun_core_for_dedup(address)
+            main_exact_key = (case_key, norm_addr)
+            if main_exact_key in seen_main_exact:
+                main_dup_removed += 1
                 continue
 
             raw_sale_type = str(row.get('구분', '')).strip()
@@ -257,7 +317,6 @@ def import_auctions():
             if not property_type or property_type == 'nan' or property_type == '대분류없음':
                 property_type = str(row.get('종류', '')).strip()
 
-            address = str(row.get('주소', '')).strip()
             if not is_coord_valid_for_address(address, lat, lng):
                 fixed_lat, fixed_lng = kakao_geocode_fallback(address)
                 if fixed_lat > 30 and fixed_lng > 120:
@@ -336,21 +395,27 @@ def import_auctions():
                 households, land_size, min_price_per_pyeong, special_notes,
                 official_land_price, sale_date, 0
             ))
-            seen_case_keys.add(case_no.replace(" ", ""))
+            seen_main_exact.add(main_exact_key)
+            if jibun_core:
+                seen_main_case_jibun.add((case_key, jibun_core))
         except Exception as e:
             if len(batch) == 0 and skipped == 0:
                 print(f"Error on first failed row: {e}")
             skipped += 1
 
-    print(f"  -> Main Excel prepared: {len(batch)} valid rows (skipped {skipped} rows).")
+    print(f"  -> Main Excel prepared: {len(batch)} valid rows (internal duplicates removed: {main_dup_removed}, skipped invalid: {skipped}).")
 
-    # [2/2] 두인경매 NPL(경매예정) 물건 엑셀 통합 적재
+    # [2/2] 두인경매 NPL(경매예정) 물건 엑셀 통합 적재 (내부 중복 + 메인 경공매 중복 제거)
     npl_added = 0
     npl_skipped = 0
+    npl_internal_dup = 0
+    npl_cross_dup = 0
+    seen_npl_tids = set()
+    seen_npl_exact = set()
     if NPL_EXCEL_PATH and os.path.exists(NPL_EXCEL_PATH):
         print(f"[2/2] Reading NPL Scheduled Auction Excel file: {NPL_EXCEL_PATH}")
         try:
-            df_npl = pd.read_excel(NPL_EXCEL_PATH, header=0)
+            df_npl = pd.read_excel(NPL_EXCEL_PATH, header=0, engine="calamine")
             print(f"Loaded {len(df_npl)} rows from NPL Excel. Columns: {df_npl.columns.tolist()[:12]}...")
             for row in df_npl.to_dict('records'):
                 try:
@@ -388,6 +453,28 @@ def import_auctions():
                     if not addr or addr == 'nan':
                         npl_skipped += 1
                         continue
+
+                    # 2단계/3단계 정밀 중복 제거:
+                    # (a) NPL 내부 중복: 동일 tid 또는 동일 (법원, 사건번호, 정규화 주소)
+                    tid_str = str(row.get('tid') or '').strip()
+                    if tid_str in ('nan', 'None', '0', '0.0'):
+                        tid_str = ''
+                    npl_case_key = normalize_case_key_for_dedup(case_no)
+                    npl_norm_addr = normalize_addr_for_dedup(addr)
+                    npl_jibun_core = extract_jibun_core_for_dedup(addr)
+                    npl_exact_key = (court_short, npl_case_key, npl_norm_addr)
+
+                    if (tid_str and tid_str in seen_npl_tids) or (npl_exact_key in seen_npl_exact):
+                        npl_internal_dup += 1
+                        continue
+
+                    # (b) 메인 경공매 파일과의 중복: 동일 사건번호 + 동일 주소(또는 동일 지번핵심) -> 본 경매 우선 유지, NPL 삭제
+                    if (npl_case_key, npl_norm_addr) in seen_main_exact or (
+                        npl_jibun_core and (npl_case_key, npl_jibun_core) in seen_main_case_jibun
+                    ):
+                        npl_cross_dup += 1
+                        continue
+
                     if not is_coord_valid_for_address(addr, lat, lng):
                         fixed_lat, fixed_lng = kakao_geocode_fallback(addr)
                         if fixed_lat > 30 and fixed_lng > 120:
@@ -463,10 +550,20 @@ def import_auctions():
                         0, land_size, min_price_per_pyeong, special_notes,
                         0.0, sale_date, 0
                     ))
+                    if tid_str:
+                        seen_npl_tids.add(tid_str)
+                    seen_npl_exact.add(npl_exact_key)
                     npl_added += 1
                 except Exception:
                     npl_skipped += 1
-            print(f"  -> NPL Excel prepared: {npl_added} valid NPL rows (skipped {npl_skipped} rows).")
+            print(
+                f"  -> NPL Excel prepared: {npl_added} valid NPL rows "
+                f"(NPL internal dup removed: {npl_internal_dup}, cross-dup with main removed: {npl_cross_dup}, skipped invalid: {npl_skipped})."
+            )
+            print(
+                f"  -> [중복 제거 합계] 총 {main_dup_removed + npl_internal_dup + npl_cross_dup:,}건 삭제 "
+                f"(경공매 내부 {main_dup_removed:,} + NPL 내부 {npl_internal_dup:,} + 경공매↔NPL 중복 {npl_cross_dup:,})"
+            )
         except Exception as e:
             print(f"  [WARN] Failed to load NPL Excel {NPL_EXCEL_PATH}: {e}")
     else:

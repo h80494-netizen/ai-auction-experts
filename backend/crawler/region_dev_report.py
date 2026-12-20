@@ -301,16 +301,17 @@ def build_region_development_report(region_query: str) -> Dict[str, Any]:
         raw_t = (item_dict.get("title") or "").strip()
         if not raw_t:
             return
-        t = sanitize_agency_and_text(raw_t, q)
+        hint_ctx = f"{item_dict.get('scale') or ''} {q}".strip()
+        t = sanitize_agency_and_text(raw_t, hint_ctx)
         if t in seen_titles:
             return
         seen_titles.add(t)
         item_dict["title"] = t
-        item_dict["agency"] = sanitize_agency_and_text(item_dict.get("agency") or "", q)
-        item_dict["summary"] = sanitize_agency_and_text(item_dict.get("summary") or "", q)
-        item_dict["scale"] = sanitize_agency_and_text(item_dict.get("scale") or "", q)
+        item_dict["agency"] = sanitize_agency_and_text(item_dict.get("agency") or "", hint_ctx)
+        item_dict["summary"] = sanitize_agency_and_text(item_dict.get("summary") or "", hint_ctx)
+        item_dict["scale"] = sanitize_agency_and_text(item_dict.get("scale") or "", hint_ctx)
         if not item_dict.get("url") or str(item_dict.get("url")) == "None":
-            item_dict["url"] = resolve_local_gov_info(q, t).get("portal_url", "https://www.eum.go.kr")
+            item_dict["url"] = resolve_local_gov_info(hint_ctx, t).get("portal_url", "https://www.eum.go.kr")
         all_items.append(item_dict)
 
     # 2. 노량진 검색 시 노량진 특화 마스터 개발계획 16건 우선 적재 + DB(detected_issues)에도 영구 보강

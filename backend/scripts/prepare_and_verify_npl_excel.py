@@ -13,22 +13,44 @@ import re
 import sys
 import json
 import shutil
+import sqlite3
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
 import requests
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 KAKAO_REST_API_KEY = "9e5265220f87e54e4379077cb60071bb"
 
 UPDATE_DIR = r"c:\Users\llll\Documents\두인경매\바이브코딩\data\경공매업데이트"
 ONBID_DIR = r"c:\Users\llll\Documents\두인경매\온비드크롤링"
+DB_PATH = r"c:\Users\llll\Documents\두인경매\바이브코딩\backend\data\map_data.db"
 
 MAIN_EXCEL = os.path.join(UPDATE_DIR, "경공매데이터_업데이트_대항력추가.xlsx")
 MAIN_BACKUP = os.path.join(UPDATE_DIR, "backups", "경공매데이터_업데이트_대항력추가_20261128_020733.xlsx")
 
-NPL_LATEST = os.path.join(UPDATE_DIR, "두인경매_NPL예정물건_20261127_222617.xlsx")
-NPL_FIXED = os.path.join(UPDATE_DIR, "두인경매_NPL예정물건.xlsx")
+
+def detect_latest_npl_excel() -> str:
+    cands = []
+    if os.path.exists(UPDATE_DIR):
+        for fn in os.listdir(UPDATE_DIR):
+            if ("NPL" in fn.upper() or "예정물건" in fn) and fn.endswith(".xlsx") and not fn.startswith("~$") and not fn.endswith(".tmp.xlsx"):
+                fp = os.path.join(UPDATE_DIR, fn)
+                if os.path.getsize(fp) > 50000:
+                    cands.append((os.path.getmtime(fp), fp))
+    if cands:
+        cands.sort(reverse=True)
+        return cands[0][1]
+    return os.path.join(UPDATE_DIR, "두인경매_NPL예정물건.xlsx")
+
+
+NPL_LATEST = sys.argv[1] if len(sys.argv) > 1 else detect_latest_npl_excel()
 NPL_PREV = os.path.join(ONBID_DIR, "두인경매_NPL예정물건_20261120_120228.xlsx")
 
 SIDO_BOUNDS = {
@@ -182,7 +204,7 @@ def main():
         print(f"[1] Restoring 0-byte {MAIN_EXCEL} from {MAIN_BACKUP}...", flush=True)
         shutil.copy2(MAIN_BACKUP, MAIN_EXCEL)
 
-    df_main = pd.read_excel(MAIN_EXCEL)
+    df_main = pd.read_excel(MAIN_EXCEL, engine="calamine")
     print(f"[1] Main Auction/Public Excel verified: {len(df_main):,} rows ({MAIN_EXCEL})", flush=True)
 
     # 2. 기존 검증 좌표 사전 구축 (사건번호는 절대 키로 쓰지 않고 오직 tid+주소 및 정확한 주소만 사용!)
@@ -190,9 +212,32 @@ def main():
     coord_by_exact_addr = {}
     coord_by_jibun_core = {}
 
+    # 2-0. 기존 로컬 DB auctions 테이블에서 검증 완료된 주소->좌표 캐시 로드 (초고속 매칭, 사건번호 미사용)
+    if os.path.exists(DB_PATH):
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            cur = conn.cursor()
+            cur.execute("SELECT address, lat, lng FROM auctions WHERE lat > 30 AND lng > 120")
+            db_loaded = 0
+            for addr_db, lat_db, lng_db in cur.fetchall():
+                addr_s = str(addr_db or "").strip()
+                if not addr_s or not is_coord_valid_for_address(addr_s, float(lat_db), float(lng_db)):
+                    continue
+                norm_a = normalize_addr_key(addr_s)
+                core_a = extract_jibun_core(addr_s)
+                if norm_a and norm_a not in coord_by_exact_addr:
+                    coord_by_exact_addr[norm_a] = (float(lng_db), float(lat_db))
+                if core_a and core_a not in coord_by_jibun_core:
+                    coord_by_jibun_core[core_a] = (float(lng_db), float(lat_db))
+                db_loaded += 1
+            conn.close()
+            print(f"[2-0] Preloaded {db_loaded:,} verified coordinates from existing DB auctions.", flush=True)
+        except Exception as e:
+            print(f"[2-0] DB cache load warning: {e}", flush=True)
+
     if os.path.exists(NPL_PREV):
         print(f"[2] Loading verified coordinates from previous NPL file: {NPL_PREV}", flush=True)
-        df_prev_npl = pd.read_excel(NPL_PREV)
+        df_prev_npl = pd.read_excel(NPL_PREV, engine="calamine")
         for r in df_prev_npl.to_dict("records"):
             try:
                 lng = float(r.get("x(경도)") or 0.0)
@@ -237,7 +282,7 @@ def main():
 
     # 3. 최신 NPL 파일 로드 및 좌표 매핑
     print(f"[3] Loading latest NPL Excel: {NPL_LATEST}", flush=True)
-    df_npl = pd.read_excel(NPL_LATEST)
+    df_npl = pd.read_excel(NPL_LATEST, engine="calamine")
     records = df_npl.to_dict("records")
 
     matched_cache = 0
@@ -346,12 +391,28 @@ def main():
         flush=True,
     )
 
+    import tempfile
+    SAFE_E_TMP = r"E:\_agy_tmp"
+    use_e = os.path.exists("E:\\")
+    if use_e:
+        os.makedirs(SAFE_E_TMP, exist_ok=True)
+        tempfile.tempdir = SAFE_E_TMP
+        os.environ["TMP"] = SAFE_E_TMP
+        os.environ["TEMP"] = SAFE_E_TMP
+        os.environ["TMPDIR"] = SAFE_E_TMP
+
     df_out = pd.DataFrame(records)
-    tmp_npl = NPL_LATEST + ".tmp.xlsx"
-    df_out.to_excel(tmp_npl, index=False, sheet_name="NPL_경매예정물건", engine="openpyxl")
-    os.replace(tmp_npl, NPL_LATEST)
-    shutil.copy2(NPL_LATEST, NPL_FIXED)
-    print(f"  ✅ Saved verified NPL Excel to:\n     - {NPL_LATEST}\n     - {NPL_FIXED}", flush=True)
+    tmp_npl = os.path.join(SAFE_E_TMP, os.path.basename(NPL_LATEST) + ".tmp.xlsx") if use_e else (NPL_LATEST + ".tmp.xlsx")
+    with pd.ExcelWriter(tmp_npl, engine="xlsxwriter", engine_kwargs={"options": {"tmpdir": SAFE_E_TMP}} if use_e else {}) as writer:
+        df_out.to_excel(writer, index=False, sheet_name="NPL_경매예정물건")
+    if use_e:
+        shutil.copy2(tmp_npl, os.path.join(SAFE_E_TMP, "npl_verified_latest.xlsx"))
+    try:
+        shutil.copy2(tmp_npl, NPL_LATEST)
+        os.remove(tmp_npl)
+        print(f"  ✅ Saved verified NPL Excel to: {NPL_LATEST} ({os.path.getsize(NPL_LATEST):,} bytes)", flush=True)
+    except Exception as copy_err:
+        print(f"  ⚠️ C: copy warning ({copy_err}), verified copy preserved at E:\\_agy_tmp\\npl_verified_latest.xlsx", flush=True)
 
 
 if __name__ == "__main__":
