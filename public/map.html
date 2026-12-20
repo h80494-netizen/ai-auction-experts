@@ -5256,6 +5256,7 @@
             const mode = window.subwayDisplayMode || 'all';
             const selectedSet = window.highlightedSubwayLines;
             const isHighlighting = selectedSet.size > 0;
+            const frontActivePolys = [];
             const frontPolys = [];
             const frontBuffers = [];
             const frontDots = [];
@@ -5276,6 +5277,8 @@
             layers.subwayLine.eachLayer(layer => {
                 const ln = layer._subwayLineName || '';
                 const isPlanned = !!layer._isPlannedLine;
+                const isOverlap = !!layer._isSubwayOverlap;
+                const isOverlapCore = !!layer._isSubwayOverlapCore;
                 const visible = isAllowedByMode(isPlanned, ln);
                 layer._hiddenByFilter = !visible;
 
@@ -5286,14 +5289,66 @@
                 if (layer instanceof L.Polyline) {
                     if (!visible) {
                         layer.setStyle({ opacity: 0, weight: 0, interactive: false });
+                    } else if (isOverlapCore) {
+                        // 기존 노선 겹침/확충 구간 중심선: '예정만 보기' 모드이거나 단독 강조 중일 때만 선명히 표시 (전체 모드에서는 기존 운영 노선이 중심을 관통)
+                        const showCore = (mode === 'planned') || isMatch;
+                        if (!showCore) {
+                            layer.setStyle({ opacity: 0, weight: 0, interactive: false });
+                        } else {
+                            layer.setStyle({
+                                color: isMatch ? strongColor : baseColor,
+                                weight: isMatch ? 5.5 : 4.2,
+                                opacity: isMatch ? 0.98 : 0.9,
+                                dashArray: null,
+                                lineCap: 'round',
+                                lineJoin: 'round',
+                                interactive: false
+                            });
+                            if (isMatch) frontPolys.push(layer);
+                        }
+                    } else if (isOverlap) {
+                        // 기존선 확충(복복선·3복선·고속화·전철화) 또는 기존선 공용·겹침 구간 -> 점선 대신 기존 노선을 감싸는 굵은 반투명 강조 실선
+                        if (!isHighlighting) {
+                            layer.setStyle({
+                                color: baseColor,
+                                weight: 12,
+                                opacity: 0.44,
+                                dashArray: null,
+                                lineCap: 'round',
+                                lineJoin: 'round',
+                                interactive: true
+                            });
+                        } else if (isMatch) {
+                            layer.setStyle({
+                                color: strongColor,
+                                weight: 16,
+                                opacity: 0.62,
+                                dashArray: null,
+                                lineCap: 'round',
+                                lineJoin: 'round',
+                                interactive: true
+                            });
+                            frontPolys.push(layer);
+                        } else {
+                            layer.setStyle({
+                                color: baseColor,
+                                weight: 6,
+                                opacity: 0.14,
+                                dashArray: null,
+                                lineCap: 'round',
+                                lineJoin: 'round',
+                                interactive: true
+                            });
+                        }
                     } else if (!isHighlighting) {
                         layer.setStyle({
                             color: baseColor,
                             weight: 4,
-                            opacity: 0.85,
+                            opacity: isPlanned ? 0.88 : 0.92,
                             dashArray: isPlanned ? '10, 10' : null,
                             interactive: true
                         });
+                        if (!isPlanned) frontActivePolys.push(layer);
                     } else if (isMatch) {
                         layer.setStyle({
                             color: strongColor,
@@ -5623,8 +5678,9 @@
                 }
             });
 
-            // 버퍼 -> 노선선 -> 역·분기점 마커 순으로 최상단 정렬
+            // 버퍼 -> 기존운영노선(겹침 강조대 위 중앙 관통) -> 선택강조 노선 -> 역·분기점 마커 순으로 정렬
             frontBuffers.forEach(l => { if (typeof l.bringToFront === 'function') l.bringToFront(); });
+            frontActivePolys.forEach(l => { if (typeof l.bringToFront === 'function') l.bringToFront(); });
             frontPolys.forEach(l => { if (typeof l.bringToFront === 'function') l.bringToFront(); });
             frontDots.forEach(l => { if (typeof l.bringToFront === 'function') l.bringToFront(); });
 
@@ -5687,7 +5743,75 @@
                     if (json.status === 'success') {
                         populateSubwayLineHighlightOptions(json.data);
                         layers.subwayLine.clearLayers();
+
+                        // 1) 기존 운영 노선 선분 풀 구축 (예정 노선과 기존 노선의 공용/겹침 구간 자동 감지용)
+                        const activeRailSegs = [];
+                        const activeRailPts = [];
                         json.data.forEach(line => {
+                            const isPl = !!(line.status && line.status.includes('예정'));
+                            if (isPl) return;
+                            try {
+                                const rc = JSON.parse(line.coordinates_json);
+                                const segs = splitSegmentsByMaxGap(rc, line.line);
+                                segs.forEach(seg => {
+                                    for (let i = 0; i < seg.length; i++) {
+                                        activeRailPts.push(seg[i]);
+                                        if (i > 0) activeRailSegs.push([seg[i - 1], seg[i]]);
+                                    }
+                                });
+                            } catch (e) { }
+                        });
+
+                        // 점-선분 근사 거리(도 단위 -> m 환산: 1도 ≈ 100,000m)
+                        const ptToSegDistM = (p, a, b) => {
+                            const py = p[0], px = p[1], ay = a[0], ax = a[1], by = b[0], bx = b[1];
+                            const dx = bx - ax, dy = by - ay;
+                            const len2 = dx * dx + dy * dy;
+                            let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+                            t = Math.max(0, Math.min(1, t));
+                            const projX = ax + t * dx, projY = ay + t * dy;
+                            const dLatM = (py - projY) * 111000;
+                            const dLngM = (px - projX) * 88000;
+                            return Math.sqrt(dLatM * dLatM + dLngM * dLngM);
+                        };
+
+                        const isNearActiveRail = (pt, threshM = 480) => {
+                            const lat = pt[0], lng = pt[1];
+                            for (let i = 0; i < activeRailSegs.length; i++) {
+                                const [a, b] = activeRailSegs[i];
+                                const minLat = Math.min(a[0], b[0]) - 0.008;
+                                const maxLat = Math.max(a[0], b[0]) + 0.008;
+                                if (lat < minLat || lat > maxLat) continue;
+                                const minLng = Math.min(a[1], b[1]) - 0.01;
+                                const maxLng = Math.max(a[1], b[1]) + 0.01;
+                                if (lng < minLng || lng > maxLng) continue;
+                                if (ptToSegDistM(pt, a, b) <= threshM) return true;
+                            }
+                            return false;
+                        };
+
+                        const snapToNearestActivePt = (pt, threshM = 320) => {
+                            const lat = pt[0], lng = pt[1];
+                            let best = pt, bestD = threshM;
+                            for (let i = 0; i < activeRailPts.length; i++) {
+                                const ap = activeRailPts[i];
+                                if (Math.abs(ap[0] - lat) > 0.005 || Math.abs(ap[1] - lng) > 0.006) continue;
+                                const dLat = (ap[0] - lat) * 111000;
+                                const dLng = (ap[1] - lng) * 88000;
+                                const d = Math.sqrt(dLat * dLat + dLng * dLng);
+                                if (d < bestD) { bestD = d; best = ap; }
+                            }
+                            return best;
+                        };
+
+                        // 2) 예정 노선을 먼저 그리고(겹침 강조대 바닥), 기존 노선이 그 위를 깨끗이 관통하도록 정렬
+                        const orderedLines = [...json.data].sort((a, b) => {
+                            const pa = (a.status && a.status.includes('예정')) ? 0 : 1;
+                            const pb = (b.status && b.status.includes('예정')) ? 0 : 1;
+                            return pa - pb;
+                        });
+
+                        orderedLines.forEach(line => {
                             let rawCoords = JSON.parse(line.coordinates_json);
                             let safeSegments = splitSegmentsByMaxGap(rawCoords, line.line);
                             if (safeSegments.length === 0) return;
@@ -5699,9 +5823,10 @@
 
                             let color = getGlobalLineColor(line.line);
                             let isPlannedLine = !!(line.status && line.status.includes('예정'));
-                            let dashArray = isPlannedLine ? '10, 10' : null;
+                            let isExistingExpansionLine = isPlannedLine && /복복선|3복선|복선화|고속화|전철화/.test(line.line || '');
+                            let dashArray = (isPlannedLine && !isExistingExpansionLine) ? '10, 10' : null;
                             let statusBadge = isPlannedLine
-                                ? `<span style="background:rgba(249,115,22,0.22);color:#fdba74;padding:1px 6px;border-radius:4px;font-size:0.72rem;margin-left:5px;">${line.status}</span>`
+                                ? `<span style="background:rgba(249,115,22,0.22);color:#fdba74;padding:1px 6px;border-radius:4px;font-size:0.72rem;margin-left:5px;">${isExistingExpansionLine ? '기존선 확충 · ' : ''}${line.status}</span>`
                                 : `<span style="background:rgba(16,185,129,0.2);color:#6ee7b7;padding:1px 6px;border-radius:4px;font-size:0.72rem;margin-left:5px;">운행중</span>`;
                             let branchText = branches.length > 0
                                 ? `<br><span style="color:#93c5fd;font-size:0.74rem;">⑂ 분기점: ${branches.map(b => b.name).slice(0, 4).join(', ')}</span>`
@@ -5710,16 +5835,90 @@
                                 ? `<br><span style="color:#fde68a;font-size:0.74rem;">★ ${FIFTH_RAIL_PLAN_HINTS[line.line]}</span>`
                                 : '';
                             let popupTitle = isPlannedLine
-                                ? `<b>${line.line}</b><br><span style="color:#ea580c;font-size:0.85em;">${line.status}</span>${planHint}${branchText}`
+                                ? `<b>${line.line}</b><br><span style="color:#ea580c;font-size:0.85em;">${isExistingExpansionLine ? '기존선 확충(굵은 실선) · ' : ''}${line.status}</span>${planHint}${branchText}`
                                 : `<b>${line.line}</b>${branchText}`;
 
-                            let polyCoords = safeSegments.length === 1 ? safeSegments[0] : safeSegments;
-                            let poly = L.polyline(polyCoords, { color: color, weight: 4, opacity: 0.85, dashArray: dashArray })
-                                .bindPopup(popupTitle).addTo(layers.subwayLine);
-                            poly._subwayLineName = line.line;
-                            poly._isPlannedLine = isPlannedLine;
-                            poly._baseColor = color;
-                            poly._hoverHtml = `<span style="color:${color};">━</span> <b>${line.line}</b>${statusBadge}${planHint}${branchText}`;
+                            const addSubwayPoly = (coords, asOverlap, extraLabel = '') => {
+                                if (!coords || coords.length === 0) return;
+                                const overlapNote = asOverlap
+                                    ? `<br><span style="color:#5eead4;font-size:0.73rem;">🔗 ${extraLabel || '기존 운영 노선 겹침·공용/확충 구간 (굵은 실선 강조)'}</span>`
+                                    : '';
+                                const p = L.polyline(coords, {
+                                    color: color,
+                                    weight: asOverlap ? 12 : 4,
+                                    opacity: asOverlap ? 0.44 : (isPlannedLine ? 0.88 : 0.92),
+                                    dashArray: asOverlap ? null : dashArray,
+                                    lineCap: asOverlap ? 'round' : 'butt',
+                                    lineJoin: asOverlap ? 'round' : 'miter'
+                                }).bindPopup(popupTitle + overlapNote).addTo(layers.subwayLine);
+                                p._subwayLineName = line.line;
+                                p._isPlannedLine = isPlannedLine;
+                                p._isSubwayOverlap = asOverlap;
+                                p._baseColor = color;
+                                p._hoverHtml = `<span style="color:${color};">${asOverlap ? '▬' : '━'}</span> <b>${line.line}</b>${statusBadge}${overlapNote}${planHint}${branchText}`;
+
+                                // '예정만 보기' 모드에서 기존선이 숨겨져도 공용/확충 구간이 선명히 보이도록 보조 중심선 추가
+                                if (asOverlap) {
+                                    const coreP = L.polyline(coords, {
+                                        color: color,
+                                        weight: 0,
+                                        opacity: 0,
+                                        dashArray: null,
+                                        lineCap: 'round',
+                                        lineJoin: 'round',
+                                        interactive: false
+                                    }).addTo(layers.subwayLine);
+                                    coreP._subwayLineName = line.line;
+                                    coreP._isPlannedLine = isPlannedLine;
+                                    coreP._isSubwayOverlap = true;
+                                    coreP._isSubwayOverlapCore = true;
+                                    coreP._baseColor = color;
+                                }
+                            };
+
+                            if (!isPlannedLine) {
+                                let polyCoords = safeSegments.length === 1 ? safeSegments[0] : safeSegments;
+                                addSubwayPoly(polyCoords, false);
+                            } else if (isExistingExpansionLine) {
+                                // 기존선 복복선·3복선·고속화·전철화: 전체 구간을 기존 노선 위 굵은 강조 실선으로 표시
+                                const snappedSegs = safeSegments.map(seg => seg.map(pt => snapToNearestActivePt(pt, 320)));
+                                let polyCoords = snappedSegs.length === 1 ? snappedSegs[0] : snappedSegs;
+                                addSubwayPoly(polyCoords, true, '기존 운영 노선 확충(복복선·3복선·고속화) 구간');
+                            } else {
+                                // 일반 신설 예정 노선: 기존 운영 노선과 겹치는 공용 구간 vs 순수 신설 구간 자동 분리 렌더링
+                                const overlapChunks = [];
+                                const newChunks = [];
+                                safeSegments.forEach(seg => {
+                                    if (seg.length < 2) return;
+                                    let curType = null;
+                                    let curPts = [];
+                                    for (let i = 0; i < seg.length - 1; i++) {
+                                        const a = snapToNearestActivePt(seg[i], 300);
+                                        const b = snapToNearestActivePt(seg[i + 1], 300);
+                                        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+                                        const segOverlaps = isNearActiveRail(a, 450) && isNearActiveRail(b, 450) && isNearActiveRail(mid, 520);
+                                        if (curType === null) {
+                                            curType = segOverlaps;
+                                            curPts = [a, b];
+                                        } else if (curType === segOverlaps) {
+                                            curPts.push(b);
+                                        } else {
+                                            (curType ? overlapChunks : newChunks).push(curPts);
+                                            curType = segOverlaps;
+                                            curPts = [a, b];
+                                        }
+                                    }
+                                    if (curPts.length >= 2) {
+                                        (curType ? overlapChunks : newChunks).push(curPts);
+                                    }
+                                });
+                                if (overlapChunks.length > 0) {
+                                    addSubwayPoly(overlapChunks.length === 1 ? overlapChunks[0] : overlapChunks, true, '기존 운영 노선 공용·겹침 구간 (굵은 실선 통합 표시)');
+                                }
+                                if (newChunks.length > 0) {
+                                    addSubwayPoly(newChunks.length === 1 ? newChunks[0] : newChunks, false);
+                                }
+                            }
 
                             // 분기점 마커 표시 (이중 링: 흰 바탕 + 노선색 테두리)
                             const branchCoordKeys = new Set();
@@ -7627,6 +7826,13 @@
             const radiusMeters = Math.max(100, parseInt(document.getElementById('buffer-highway-ic')?.value, 10) || 1000);
             const radiusKmLabel = radiusMeters >= 1000 ? `${(radiusMeters / 1000).toFixed(radiusMeters % 1000 === 0 ? 0 : 1)}km` : `${radiusMeters}m`;
 
+            // IC 명칭 라벨이 경매·공매 마커 뒤에 가려지지 않도록 최상위 전용 Pane(zIndex 675) 사용
+            if (typeof map.getPane === 'function' && !map.getPane('highwayIcLabelPane')) {
+                const icPane = map.createPane('highwayIcLabelPane');
+                icPane.style.zIndex = '675';
+                icPane.style.pointerEvents = 'none';
+            }
+
             data.forEach(ic => {
                 if (!ic.lat || !ic.lng) return;
                 const isPlanned = ic.ic_type === '예정';
@@ -7672,13 +7878,13 @@
                 const markerIcon = L.divIcon({
                     className: 'highway-ic-div-icon',
                     html: `
-                        <div style="display:inline-flex; flex-direction:column; align-items:center; transform:translate(-50%, -50%); pointer-events:auto; cursor:pointer;">
-                            <div style="background:${badgeBg}; color:#ffffff; border:1.5px solid ${badgeBorder}; padding:3px 8px; border-radius:14px; font-weight:800; font-size:11.5px; white-space:nowrap; box-shadow:0 3px 8px rgba(15,23,42,0.35); display:flex; align-items:center; gap:4px;">
+                        <div style="display:inline-flex; flex-direction:column; align-items:center; transform:translate(-50%, -100%); pointer-events:auto; cursor:pointer; padding-bottom:2px;">
+                            <div style="background:${badgeBg}; color:#ffffff; border:1.5px solid ${badgeBorder}; padding:3px 9px; border-radius:14px; font-weight:800; font-size:11.5px; white-space:nowrap; box-shadow:0 3px 10px rgba(15,23,42,0.45); display:flex; align-items:center; gap:4px; line-height:1.2;">
                                 <span>${prefixIcon}</span>
                                 <span>${ic.ic_name}</span>
-                                <span style="background:rgba(0,0,0,0.22); padding:1px 5px; border-radius:8px; font-size:10px;">반경 ${radiusKmLabel}</span>
+                                <span style="background:rgba(0,0,0,0.24); padding:1px 5px; border-radius:8px; font-size:10px;">${radiusKmLabel}</span>
                             </div>
-                            <div style="width:10px; height:10px; border-radius:50%; background:${mainColor}; border:2px solid #ffffff; margin-top:2px; box-shadow:0 1px 4px rgba(0,0,0,0.4);"></div>
+                            <div style="width:10px; height:10px; border-radius:50%; background:${mainColor}; border:2px solid #ffffff; margin-top:2px; box-shadow:0 1px 4px rgba(0,0,0,0.45);"></div>
                         </div>
                     `,
                     iconSize: [0, 0],
@@ -7721,7 +7927,7 @@
                         <div style="display:flex; gap:6px;">
                             <button type="button" onclick="openHighwayIcEditById(${ic.id})"
                                 style="flex:1; padding:6px 8px; border:1px solid #fdba74; background:#fff7ed; color:#c2410c; border-radius:6px; font-size:0.75rem; font-weight:800; cursor:pointer;">
-                                <i class="fa-solid fa-pen-to-square"></i> 예정IC 정보·좌표 수정
+                                <i class="fa-solid fa-pen-to-square"></i> ${isPlanned ? '예정IC 정보·좌표 수정' : '기존IC 정보·좌표 수정'}
                             </button>
                             <button type="button" onclick="openAddressAnalysisModal('${encodeURIComponent((ic.dong_name || '') + ' ' + ic.ic_name)}', ${ic.lat}, ${ic.lng})"
                                 style="flex:1; padding:6px 8px; border:none; background:#2563eb; color:#fff; border-radius:6px; font-size:0.75rem; font-weight:800; cursor:pointer;">
@@ -7737,7 +7943,11 @@
                     <span style="font-size:0.75rem; color:#cbd5e1;">${ic.dong_name || ''} · ${ic.stage_detail || ''} (${ic.completion_year || ''})</span>
                 `;
 
-                const m = L.marker([ic.lat, ic.lng], { icon: markerIcon })
+                const m = L.marker([ic.lat, ic.lng], {
+                    icon: markerIcon,
+                    pane: map.getPane('highwayIcLabelPane') ? 'highwayIcLabelPane' : 'markerPane',
+                    zIndexOffset: isPlanned ? 3000 : 2500
+                })
                     .bindPopup(popupHtml)
                     .bindTooltip(tooltipHtml, { sticky: true, direction: 'top', className: 'hover-data-tooltip' });
                 m.icData = ic;
@@ -20763,30 +20973,55 @@
 
                 if (layer instanceof L.Polyline) {
                     const isInner = layer._roadRole === 'inner';
-                    const normDash = isExpand ? '16, 6, 4, 6' : (isPlanned ? '12, 9' : null);
-                    const hlDash = isExpand ? '20, 7, 5, 7' : (isPlanned ? '15, 10' : null);
-                    const dimDash = isExpand ? '12, 6, 3, 6' : (isPlanned ? '10, 10' : null);
+                    // 확장예정: 점선 없이 기존 노선 위를 굵은 강조 실선(외곽 확장대 16px + 중심 굵은 실선 6.5px)으로 표시
+                    const normDash = isExpand ? null : (isPlanned ? '12, 9' : null);
+                    const hlDash = isExpand ? null : (isPlanned ? '15, 10' : null);
+                    const dimDash = isExpand ? null : (isPlanned ? '10, 10' : null);
                     if (!visible) {
                         layer.setStyle({ opacity: 0, weight: 0, interactive: false });
                     } else if (isInner) {
-                        // 이중선(두 줄) 중앙 흰색 분리선
-                        if (!isHl) {
-                            layer.setStyle({ color: '#ffffff', weight: 3, opacity: 0.96, dashArray: null, lineCap: 'butt', interactive: false });
-                        } else if (isMatch) {
-                            layer.setStyle({ color: '#ffffff', weight: 4.5, opacity: 1.0, dashArray: null, lineCap: 'butt', interactive: false });
-                            frontInnerPolys.push(layer);
+                        if (isExpand) {
+                            // 확장예정 중심 굵은 실선 (기존 노선 확장 강조)
+                            if (!isHl) {
+                                layer.setStyle({ color: c, weight: 6.5, opacity: 0.96, dashArray: null, lineCap: 'round', lineJoin: 'round', interactive: false });
+                            } else if (isMatch) {
+                                layer.setStyle({ color: c, weight: 8.5, opacity: 1.0, dashArray: null, lineCap: 'round', lineJoin: 'round', interactive: false });
+                                frontInnerPolys.push(layer);
+                            } else {
+                                layer.setStyle({ color: c, weight: 3.5, opacity: 0.24, dashArray: null, lineCap: 'round', lineJoin: 'round', interactive: false });
+                            }
                         } else {
-                            layer.setStyle({ color: '#ffffff', weight: 1.8, opacity: 0.28, dashArray: null, lineCap: 'butt', interactive: false });
+                            // 기존/신설예정: 이중선 중앙 흰색 분리선
+                            if (!isHl) {
+                                layer.setStyle({ color: '#ffffff', weight: 3, opacity: 0.96, dashArray: null, lineCap: 'butt', interactive: false });
+                            } else if (isMatch) {
+                                layer.setStyle({ color: '#ffffff', weight: 4.5, opacity: 1.0, dashArray: null, lineCap: 'butt', interactive: false });
+                                frontInnerPolys.push(layer);
+                            } else {
+                                layer.setStyle({ color: '#ffffff', weight: 1.8, opacity: 0.28, dashArray: null, lineCap: 'butt', interactive: false });
+                            }
                         }
                     } else {
-                        // 이중선 외곽 노선색 선 (기존: 두 줄 실선 / 신설예정: 두 줄 점선 / 확장예정: 두 줄 1점 쇄선)
-                        if (!isHl) {
-                            layer.setStyle({ color: c, weight: 8, opacity: 0.92, dashArray: normDash, lineCap: 'butt', interactive: true });
-                        } else if (isMatch) {
-                            layer.setStyle({ color: c, weight: 12, opacity: 1.0, dashArray: hlDash, lineCap: 'butt', interactive: true });
-                            frontOuterPolys.push(layer);
+                        if (isExpand) {
+                            // 확장예정 외곽 굵은 확장대(반투명 실선 16px → 기존 도로 위를 넓게 감싸는 강조)
+                            if (!isHl) {
+                                layer.setStyle({ color: c, weight: 16, opacity: 0.45, dashArray: null, lineCap: 'round', lineJoin: 'round', interactive: true });
+                            } else if (isMatch) {
+                                layer.setStyle({ color: c, weight: 21, opacity: 0.62, dashArray: null, lineCap: 'round', lineJoin: 'round', interactive: true });
+                                frontOuterPolys.push(layer);
+                            } else {
+                                layer.setStyle({ color: c, weight: 9, opacity: 0.14, dashArray: null, lineCap: 'round', lineJoin: 'round', interactive: true });
+                            }
                         } else {
-                            layer.setStyle({ color: c, weight: 5, opacity: 0.2, dashArray: dimDash, lineCap: 'butt', interactive: true });
+                            // 기존: 두 줄 실선 / 신설예정: 두 줄 점선
+                            if (!isHl) {
+                                layer.setStyle({ color: c, weight: 8, opacity: 0.92, dashArray: normDash, lineCap: 'butt', interactive: true });
+                            } else if (isMatch) {
+                                layer.setStyle({ color: c, weight: 12, opacity: 1.0, dashArray: hlDash, lineCap: 'butt', interactive: true });
+                                frontOuterPolys.push(layer);
+                            } else {
+                                layer.setStyle({ color: c, weight: 5, opacity: 0.2, dashArray: dimDash, lineCap: 'butt', interactive: true });
+                            }
                         }
                     }
                 } else if (layer instanceof L.CircleMarker) {
@@ -20869,14 +21104,15 @@
                     const editBtnHtml = `<div style="margin-top:6px;padding-top:5px;border-top:1px dashed rgba(148,163,184,0.35);"><button type="button" onclick="openRoadSegmentEditModal(${seg.id}, -1)" style="width:100%;padding:4px 8px;border:1px solid #0ea5e9;border-radius:5px;background:#0284c7;color:#fff;font-size:0.72rem;font-weight:700;cursor:pointer;">✏️ 노선 좌표·완공시기 수정 (확정 시 보정)</button></div>`;
                     const hoverHtml = `<span style="color:${color};">═</span> <b>${seg.road_name}</b>${badge}<br><span style="color:#93c5fd;font-size:0.74rem;">사업명: ${seg.project_name}${seg.section_name ? ' · ' + seg.section_name : ''}</span>${targetLine}${summaryLine}${editBtnHtml}`;
 
-                    const normDash = isExpand ? '16, 6, 4, 6' : (isPlanned ? '12, 9' : null);
-                    // 1) 외곽 노선색 선 (두 줄 고속도로 외곽)
+                    const normDash = isExpand ? null : (isPlanned ? '12, 9' : null);
+                    // 1) 외곽 노선색 선 (확장예정: 기존 노선 위 굵은 확장대 16px / 기존: 두 줄 실선 / 신설예정: 두 줄 점선)
                     const outerPoly = L.polyline(coords, {
                         color: color,
-                        weight: 8,
-                        opacity: 0.92,
+                        weight: isExpand ? 16 : 8,
+                        opacity: isExpand ? 0.45 : 0.92,
                         dashArray: normDash,
-                        lineCap: 'butt'
+                        lineCap: isExpand ? 'round' : 'butt',
+                        lineJoin: isExpand ? 'round' : 'miter'
                     }).bindPopup(hoverHtml).addTo(layers.roadProjects);
                     outerPoly._roadProjectKey = key;
                     outerPoly._roadType = isExpand ? '확장예정' : (isPlanned ? '예정' : '기존');
@@ -20885,12 +21121,13 @@
                     outerPoly._baseColor = color;
                     outerPoly._hoverHtml = hoverHtml;
 
-                    // 2) 중앙 흰색 분리선 (철도 단선과 명확히 구분되는 두 줄 도로 표현)
+                    // 2) 중심선 (확장예정: 굵은 강조 실선 6.5px / 기존·신설: 흰색 분리선 3px)
                     const innerPoly = L.polyline(coords, {
-                        color: '#ffffff',
-                        weight: 3,
+                        color: isExpand ? color : '#ffffff',
+                        weight: isExpand ? 6.5 : 3,
                         opacity: 0.96,
-                        lineCap: 'butt',
+                        lineCap: isExpand ? 'round' : 'butt',
+                        lineJoin: isExpand ? 'round' : 'miter',
                         interactive: false
                     }).addTo(layers.roadProjects);
                     innerPoly._roadProjectKey = key;
@@ -20955,7 +21192,7 @@
                                 <input type="text" id="road-project-upload-name" placeholder="사업명 (GeoJSON/SHP 업로드 시 선택)" style="flex:1;padding:5px 7px;border:1px solid #cbd5e1;border-radius:5px;font-size:0.76rem;">
                                 <select id="road-project-upload-type" style="padding:5px 7px;border:1px solid #cbd5e1;border-radius:5px;font-size:0.76rem;">
                                     <option value="예정">신설예정(이중점선)</option>
-                                    <option value="확장예정">확장예정(이중쇄선)</option>
+                                    <option value="확장예정">확장예정(기존노선 굵은실선)</option>
                                     <option value="기존">기존(이중실선)</option>
                                 </select>
                             </div>
@@ -21097,7 +21334,7 @@
                                     <label style="font-size:0.72rem;font-weight:700;color:#334155;">구분</label>
                                     <select id="road-edit-type" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.78rem;">
                                         <option value="예정">신설예정 (점선)</option>
-                                        <option value="확장예정">확장예정 (쇄선)</option>
+                                        <option value="확장예정">확장예정 (기존노선 굵은실선)</option>
                                         <option value="기존">기존 개통 (실선)</option>
                                     </select>
                                 </div>
