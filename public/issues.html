@@ -388,6 +388,91 @@
             box-shadow: 0 3px 12px rgba(56,189,248,0.28);
         }
 
+        /* 4대 개발유형별 7단계 인허가 상세필터 패널 */
+        .proc-filter-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .proc-track-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            padding: 6px 8px;
+            border-radius: 8px;
+            background: rgba(30, 41, 59, 0.48);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            transition: border-color 0.18s, background 0.18s;
+        }
+        .proc-track-row.track-focus {
+            border-color: rgba(56, 189, 248, 0.55);
+            background: rgba(30, 41, 59, 0.85);
+        }
+        .proc-track-label {
+            min-width: 158px;
+            font-size: 0.76rem;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            padding: 3px 6px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            background: transparent;
+            font-family: inherit;
+        }
+        .proc-track-label:hover { background: rgba(148, 163, 184, 0.12); }
+        .proc-track-label.active {
+            background: rgba(56, 189, 248, 0.18);
+            border-color: rgba(56, 189, 248, 0.55);
+        }
+        .proc-step-chip {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #cbd5e1;
+            padding: 4px 8px;
+            border-radius: 7px;
+            font-size: 0.73rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: all 0.15s;
+            font-family: inherit;
+            white-space: nowrap;
+        }
+        .proc-step-chip:hover {
+            border-color: var(--cyan);
+            color: #fff;
+            transform: translateY(-1px);
+        }
+        .proc-step-chip.active {
+            background: linear-gradient(135deg, #0284c7, #6366f1);
+            border-color: #7dd3fc;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+        }
+        .proc-step-chip .cnt-b {
+            font-size: 0.66rem;
+            padding: 1px 5px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.18);
+            color: #e2e8f0;
+            font-weight: 800;
+        }
+        .proc-step-chip.active .cnt-b {
+            background: rgba(255, 255, 255, 0.24);
+            color: #fff;
+        }
+        .proc-step-chip.zero-cnt { opacity: 0.5; }
+
         .sort-bar {
             display: flex;
             justify-content: space-between;
@@ -1055,8 +1140,27 @@
                 </div>
             </div>
 
-            <!-- 접이식 상세 필터 (추진단계 + 기관별 필터) -->
+            <!-- 접이식 상세 필터 (4대 개발유형별 7단계 + 공통 4단계 + 기관별 필터) -->
             <div id="advancedFiltersBox" style="display:none; flex-direction:column; gap:10px; padding-top:10px; border-top:1px dashed rgba(148,163,184,0.22);">
+                <!-- 4대 개발유형별 7단계 인허가 필터 (도시계획시설 철도·도로 / 재개발·재건축 / 택지·도시개발 / 산업단지) -->
+                <div class="proc-filter-panel" id="processTrackFilterPanel">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div style="font-size:0.76rem; font-weight:800; color:#e2e8f0; display:flex; align-items:center; gap:6px;">
+                            <i class="fa-solid fa-layer-group" style="color:#38bdf8;"></i>
+                            <span>4대 개발유형별 7단계 인허가 필터</span>
+                            <span style="font-size:0.7rem; color:#94a3b8; font-weight:600;">(원하는 분야의 단계를 클릭하면 해당 단계 공고만 필터링)</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <span id="activeProcessFilterBadge" style="display:none; font-size:0.72rem; font-weight:800; color:#fde68a; background:rgba(245,158,11,0.18); border:1px solid rgba(251,191,36,0.45); padding:2px 8px; border-radius:999px;"></span>
+                            <button type="button" id="btnResetProcessStep" onclick="clearProcessStepFilter()" style="display:none; padding:3px 9px; font-size:0.71rem; font-weight:700; border-radius:6px; border:1px solid rgba(248,113,113,0.5); background:rgba(239,68,68,0.14); color:#fca5a5; cursor:pointer; font-family:inherit;">
+                                ✕ 단계 필터 해제
+                            </button>
+                        </div>
+                    </div>
+                    <div id="processTracksRows" style="display:flex; flex-direction:column; gap:6px;"></div>
+                </div>
+
+                <!-- 공통 조기감지 4단계 요약 바 -->
                 <div class="pipeline-bar" style="margin-bottom:0;">
                     <button type="button" class="stage-pill active" data-stage="all" onclick="selectStage('all')">
                         <div class="stage-pill-top"><span>전체 단계</span><span class="stage-count-badge" id="stCntAll">0</span></div>
@@ -1497,6 +1601,9 @@
     <script>
         let allIssuesCache = [];
         let activeStage = 'all';
+        let activeProcessTrack = 'all';
+        let activeProcessStep = null;
+        let lastProcessCounts = null;
         let activeCategory = 'all';
         let activeMapDomain = 'all';
         let activePeriod = '30d';
@@ -1681,6 +1788,7 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            renderProcessTrackFilterRows(null);
             fetchIssues(false);
         });
 
@@ -1729,6 +1837,10 @@
             if (activeMapDomain !== 'all') params.set('map_domain', activeMapDomain);
             if (activeCategory !== 'all') params.set('category', activeCategory);
             if (activeStage !== 'all') params.set('stage', activeStage);
+            if (activeProcessTrack && activeProcessTrack !== 'all') {
+                params.set('process_track', activeProcessTrack);
+                if (activeProcessStep != null) params.set('process_step', String(activeProcessStep));
+            }
             if (activeSource !== 'all') params.set('source_filter', activeSource);
             if (activePeriod && activePeriod !== 'all') params.set('period', activePeriod);
             if (coreOnlyMode && activeMapDomain === 'all') params.set('core_only', 'true');
@@ -1793,6 +1905,11 @@
             setTxt('stCnt3', st['3단계_입안열람']);
             setTxt('stCnt4', st['4단계_설계보상']);
 
+            if (sum.process_counts) {
+                lastProcessCounts = sum.process_counts;
+                renderProcessTrackFilterRows(sum.process_counts);
+            }
+
             setTxt('srcCntG2b', sc['g2b']);
             setTxt('srcCntS', sc['전략환경영향평가']);
             setTxt('srcCntM', sc['소규모환경영향평가']);
@@ -1816,10 +1933,112 @@
             return m[dom] || 'urban_dev';
         }
 
+        const DOMAIN_TO_TRACK = {
+            ROAD: 'SOC',
+            RAIL: 'SOC',
+            REDEV: 'REDEV',
+            PUBLIC_HOUSING: 'HOUSING',
+            URBAN_DEV: 'HOUSING',
+            INDUSTRIAL: 'INDUSTRIAL'
+        };
+
+        const TRACK_FILTER_ORDER = [
+            { key: 'SOC', icon: '🚆🛣️', title: '도시계획시설(철도·도로)', accent: '#38bdf8' },
+            { key: 'REDEV', icon: '🏗️', title: '재개발 · 재건축', accent: '#fb923c' },
+            { key: 'HOUSING', icon: '🏙️', title: '택지 · 도시개발', accent: '#34d399' },
+            { key: 'INDUSTRIAL', icon: '🏭', title: '산업단지 조성', accent: '#a78bfa' }
+        ];
+
+        function renderProcessTrackFilterRows(countsObj) {
+            const wrap = document.getElementById('processTracksRows');
+            if (!wrap) return;
+            const counts = countsObj || lastProcessCounts || {};
+            const focusTrack = DOMAIN_TO_TRACK[activeMapDomain] || '';
+
+            wrap.innerHTML = TRACK_FILTER_ORDER.map(tMeta => {
+                const guide = PROCESS_TRACKS_GUIDE[tMeta.key];
+                if (!guide) return '';
+                const cTrack = counts[tMeta.key] || { total: 0 };
+                const isTrackOnlyActive = (activeProcessTrack === tMeta.key && activeProcessStep == null);
+                const isFocus = (focusTrack === tMeta.key) || (activeProcessTrack === tMeta.key);
+                const stepBtns = guide.steps.map(st => {
+                    const cnt = Number(cTrack[String(st.no)] || 0);
+                    const isAct = (activeProcessTrack === tMeta.key && Number(activeProcessStep) === Number(st.no));
+                    const zeroCls = cnt === 0 && !isAct ? ' zero-cnt' : '';
+                    return `<button type="button" class="proc-step-chip${isAct ? ' active' : ''}${zeroCls}" onclick="selectProcessStep('${tMeta.key}', ${st.no})" title="${escapeHtml(tMeta.title + ' · ' + st.no + '단계 ' + st.name + ' (' + st.signal + ')')}">
+                        <span>${st.no}.${escapeHtml(st.short)}</span>
+                        <span class="cnt-b">${cnt.toLocaleString()}</span>
+                    </button>`;
+                }).join('');
+
+                return `
+                    <div class="proc-track-row${isFocus ? ' track-focus' : ''}" data-track="${tMeta.key}">
+                        <button type="button" class="proc-track-label${isTrackOnlyActive ? ' active' : ''}" style="color:${tMeta.accent};" onclick="selectProcessStep('${tMeta.key}', null)" title="${escapeHtml(tMeta.title)} 전체 단계 보기">
+                            <span>${tMeta.icon} ${escapeHtml(tMeta.title)}</span>
+                            <span style="font-size:0.66rem; color:#94a3b8; font-weight:700;">(${Number(cTrack.total || 0).toLocaleString()})</span>
+                        </button>
+                        <div style="display:flex; flex-wrap:wrap; gap:5px; flex:1;">${stepBtns}</div>
+                    </div>
+                `;
+            }).join('');
+
+            const badge = document.getElementById('activeProcessFilterBadge');
+            const resetBtn = document.getElementById('btnResetProcessStep');
+            if (activeProcessTrack && activeProcessTrack !== 'all') {
+                const tMeta = TRACK_FILTER_ORDER.find(x => x.key === activeProcessTrack);
+                const guide = PROCESS_TRACKS_GUIDE[activeProcessTrack];
+                const stObj = (guide && activeProcessStep != null) ? guide.steps.find(s => Number(s.no) === Number(activeProcessStep)) : null;
+                const txt = stObj
+                    ? `적용중: ${tMeta ? tMeta.title : activeProcessTrack} › ${stObj.no}단계 ${stObj.name}`
+                    : `적용중: ${tMeta ? tMeta.title : activeProcessTrack} 전체`;
+                if (badge) { badge.textContent = txt; badge.style.display = 'inline-block'; }
+                if (resetBtn) resetBtn.style.display = 'inline-block';
+            } else {
+                if (badge) badge.style.display = 'none';
+                if (resetBtn) resetBtn.style.display = 'none';
+            }
+        }
+
+        function selectProcessStep(trackKey, stepNo) {
+            // 동일 버튼 재클릭 시 필터 해제
+            if (activeProcessTrack === trackKey && activeProcessStep === stepNo) {
+                activeProcessTrack = 'all';
+                activeProcessStep = null;
+            } else {
+                activeProcessTrack = trackKey;
+                activeProcessStep = stepNo;
+                // 기존 공통 4단계 필터와 충돌 방지
+                activeStage = 'all';
+                document.querySelectorAll('.stage-pill').forEach(b => b.classList.toggle('active', b.dataset.stage === 'all'));
+                // 상단 6대 도메인 카드가 다른 분야로 잠겨 있으면 충돌 방지를 위해 자동 맞춤
+                const curDomainTrack = DOMAIN_TO_TRACK[activeMapDomain] || '';
+                if (activeMapDomain !== 'all' && curDomainTrack !== trackKey) {
+                    activeMapDomain = (trackKey === 'REDEV') ? 'REDEV' : (trackKey === 'INDUSTRIAL' ? 'INDUSTRIAL' : 'all');
+                    document.querySelectorAll('#domainCardsGrid .domain-card').forEach(b => b.classList.toggle('active', b.dataset.domain === activeMapDomain));
+                }
+            }
+            renderProcessTrackFilterRows(lastProcessCounts);
+            fetchIssues(false);
+        }
+
+        function clearProcessStepFilter() {
+            activeProcessTrack = 'all';
+            activeProcessStep = null;
+            renderProcessTrackFilterRows(lastProcessCounts);
+            fetchIssues(false);
+        }
+
         function selectMapDomain(dom) {
             activeMapDomain = dom;
             activeCategory = 'all';
+            // 도메인 변경 시 다른 분야의 세부 7단계 필터가 남아 0건이 되는 현상 방지
+            const newTrack = DOMAIN_TO_TRACK[dom] || '';
+            if (activeProcessTrack !== 'all' && newTrack && activeProcessTrack !== newTrack) {
+                activeProcessTrack = 'all';
+                activeProcessStep = null;
+            }
             document.querySelectorAll('#domainCardsGrid .domain-card').forEach(b => b.classList.toggle('active', b.dataset.domain === dom));
+            renderProcessTrackFilterRows(lastProcessCounts);
             fetchIssues(false);
         }
 
@@ -1991,6 +2210,11 @@
 
         function selectStage(st) {
             activeStage = st;
+            if (st !== 'all') {
+                activeProcessTrack = 'all';
+                activeProcessStep = null;
+                renderProcessTrackFilterRows(lastProcessCounts);
+            }
             document.querySelectorAll('.stage-pill').forEach(b => b.classList.toggle('active', b.dataset.stage === st));
             fetchIssues(false);
         }

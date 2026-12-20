@@ -1601,6 +1601,8 @@ def get_property_issues(
     map_domain: Optional[str] = None,
     period: Optional[str] = "all",
     core_only: bool = False,
+    process_track: Optional[str] = None,
+    process_step: Optional[int] = None,
 ):
     try:
         from crawler.issue_scanner import get_all_issues, get_issues_summary_counts, search_matched_map_plans
@@ -1617,6 +1619,8 @@ def get_property_issues(
             map_domain=map_domain,
             period=period or "all",
             core_only=core_only,
+            process_track=process_track,
+            process_step=process_step,
         )
         summary = get_issues_summary_counts(
             region=region,

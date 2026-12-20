@@ -46,17 +46,25 @@ MAP_DOMAIN_LABELS = {
 
 _MAP_DOMAIN_BACKFILLED = False
 _METRO_REDEV_SYNCED = False
+_PROCESS_STEP_BACKFILLED = False
 
 
 def ensure_map_domain_column_and_backfill(conn: sqlite3.Connection) -> None:
-    """detected_issues 테이블에 map_domain 컬럼을 보장하고 미분류 행 백필 + 서울·경기·인천 정비구역 동기화를 1회 실행합니다."""
-    global _MAP_DOMAIN_BACKFILLED, _METRO_REDEV_SYNCED
+    """detected_issues 테이블에 map_domain·process_track·process_step 컬럼을 보장하고 미분류 행 백필 + 서울·경기·인천 정비구역 동기화를 1회 실행합니다."""
+    global _MAP_DOMAIN_BACKFILLED, _METRO_REDEV_SYNCED, _PROCESS_STEP_BACKFILLED
     cur = conn.cursor()
     cur.execute("PRAGMA table_info(detected_issues)")
     cols = {r[1] for r in cur.fetchall()}
     if "map_domain" not in cols:
         cur.execute("ALTER TABLE detected_issues ADD COLUMN map_domain TEXT")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_detected_issues_map_domain ON detected_issues(map_domain, review_date)")
+        conn.commit()
+    if "process_track" not in cols:
+        cur.execute("ALTER TABLE detected_issues ADD COLUMN process_track TEXT")
+        conn.commit()
+    if "process_step" not in cols:
+        cur.execute("ALTER TABLE detected_issues ADD COLUMN process_step INTEGER")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_detected_issues_proc ON detected_issues(process_track, process_step)")
         conn.commit()
 
     if not _METRO_REDEV_SYNCED:
@@ -67,21 +75,47 @@ def ensure_map_domain_column_and_backfill(conn: sqlite3.Connection) -> None:
             logger.warning(f"Metro redevelopment auto-sync warning: {e}")
         _METRO_REDEV_SYNCED = True
 
-    if _MAP_DOMAIN_BACKFILLED:
-        return
-    cur.execute(
-        "SELECT id, title, description, agency FROM detected_issues "
-        "WHERE is_real = 1 AND (map_domain IS NULL OR map_domain = '')"
-    )
-    rows = cur.fetchall()
-    if rows:
-        updates = []
-        for r_id, r_title, r_desc, r_agency in rows:
-            dom = classify_6_domain(r_title or "", r_desc or "", r_agency or "")
-            updates.append((dom, r_id))
-        cur.executemany("UPDATE detected_issues SET map_domain = ? WHERE id = ?", updates)
-        conn.commit()
-    _MAP_DOMAIN_BACKFILLED = True
+    if not _MAP_DOMAIN_BACKFILLED:
+        cur.execute(
+            "SELECT id, title, description, agency FROM detected_issues "
+            "WHERE is_real = 1 AND (map_domain IS NULL OR map_domain = '')"
+        )
+        rows = cur.fetchall()
+        if rows:
+            updates = []
+            for r_id, r_title, r_desc, r_agency in rows:
+                dom = classify_6_domain(r_title or "", r_desc or "", r_agency or "")
+                updates.append((dom, r_id))
+            cur.executemany("UPDATE detected_issues SET map_domain = ? WHERE id = ?", updates)
+            conn.commit()
+        _MAP_DOMAIN_BACKFILLED = True
+
+    if not _PROCESS_STEP_BACKFILLED:
+        cur.execute(
+            "SELECT id, map_domain, category, title, description, source, stage, substr(COALESCE(original_content, ''), 1, 320) "
+            "FROM detected_issues "
+            "WHERE is_real = 1 AND (process_track IS NULL OR process_track = '' OR process_step IS NULL)"
+        )
+        p_rows = cur.fetchall()
+        if p_rows:
+            p_updates = []
+            for r_id, r_dom, r_cat, r_title, r_desc, r_src, r_stage, r_orig in p_rows:
+                pinfo = classify_process_step(
+                    map_domain=r_dom or "",
+                    category=r_cat or "",
+                    title=r_title or "",
+                    description=r_desc or "",
+                    source=r_src or "",
+                    stage=r_stage or "",
+                    original_excerpt=r_orig or "",
+                )
+                p_updates.append((pinfo["track_key"], int(pinfo["current_step"]), r_id))
+            cur.executemany(
+                "UPDATE detected_issues SET process_track = ?, process_step = ? WHERE id = ?",
+                p_updates,
+            )
+            conn.commit()
+        _PROCESS_STEP_BACKFILLED = True
 
 
 def _compute_dday_info(completion_date: Optional[str]) -> Dict[str, Any]:
@@ -429,22 +463,22 @@ def search_matched_map_plans(query: str, limit: int = 12) -> List[Dict[str, Any]
     if len(results) < limit:
         try:
             rows = cur.execute(
-                "SELECT line_name, station_name, status, AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS cnt "
-                "FROM subways GROUP BY line_name, status"
+                "SELECT line, name, status, AVG(lat) AS lat, AVG(lng) AS lng, COUNT(*) AS cnt "
+                "FROM subways GROUP BY line, status"
             ).fetchall()
             for r in rows:
-                hay = f"{r['line_name']} {r['station_name']} {r['status']}"
+                hay = f"{r['line']} {r['name']} {r['status']}"
                 if not _matches(hay):
                     continue
                 results.append({
                     "kind": "subway",
                     "badge": f"🚆 철도노선 ({r['status'] or '예정/운영'})",
-                    "name": r["line_name"] or "",
-                    "project_name": r["line_name"] or "",
+                    "name": r["line"] or "",
+                    "project_name": r["line"] or "",
                     "section": f"등록 역사 {r['cnt']}개소",
                     "stage": r["status"] or "",
                     "target_year": "",
-                    "summary": f"{r['line_name']} 노선 · 지도보기 철도 레이어에서 확인",
+                    "summary": f"{r['line']} 노선 · 지도보기 철도 레이어에서 확인",
                     "lat": float(r["lat"]) if r["lat"] is not None else None,
                     "lng": float(r["lng"]) if r["lng"] is not None else None,
                 })
@@ -470,6 +504,8 @@ def get_all_issues(
     map_domain: Optional[str] = None,
     period: Optional[str] = "all",
     core_only: bool = False,
+    process_track: Optional[str] = None,
+    process_step: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
     conn = sqlite3.connect(DB_PATH, timeout=60)
     conn.execute("PRAGMA busy_timeout=60000;")
@@ -518,6 +554,16 @@ def get_all_issues(
     if stage and stage.strip() and stage.strip() != "all":
         clauses.append("stage = ?")
         params.append(stage.strip())
+
+    if process_track and process_track.strip() and process_track.strip().upper() in ("SOC", "REDEV", "HOUSING", "INDUSTRIAL"):
+        clauses.append("process_track = ?")
+        params.append(process_track.strip().upper())
+        if process_step is not None and 1 <= int(process_step) <= 7:
+            clauses.append("process_step = ?")
+            params.append(int(process_step))
+    elif process_step is not None and 1 <= int(process_step) <= 7:
+        clauses.append("process_step = ?")
+        params.append(int(process_step))
 
     if source_filter and source_filter.strip() and source_filter.strip() != "all":
         sf = source_filter.strip()
@@ -674,6 +720,22 @@ def get_issues_summary_counts(
     cur.execute(f"SELECT stage, COUNT(*) FROM detected_issues WHERE {where_sql} GROUP BY stage", tuple(params))
     st_map = {row[0]: row[1] for row in cur.fetchall() if row[0]}
 
+    # 4대 개발유형(SOC/REDEV/HOUSING/INDUSTRIAL) × 7단계별 실시간 건수 집계
+    process_counts: Dict[str, Dict[str, int]] = {
+        tk: {"total": 0, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0}
+        for tk in ("SOC", "REDEV", "HOUSING", "INDUSTRIAL")
+    }
+    cur.execute(
+        f"SELECT process_track, process_step, COUNT(*) FROM detected_issues WHERE {where_sql} AND process_track IS NOT NULL AND process_step IS NOT NULL GROUP BY process_track, process_step",
+        tuple(params),
+    )
+    for pt, ps, pcnt in cur.fetchall():
+        pt_u = str(pt or "").upper()
+        ps_s = str(int(ps)) if ps is not None else ""
+        if pt_u in process_counts and ps_s in process_counts[pt_u]:
+            process_counts[pt_u][ps_s] = int(pcnt or 0)
+            process_counts[pt_u]["total"] += int(pcnt or 0)
+
     cur.execute(f"SELECT category, COUNT(*) FROM detected_issues WHERE {where_sql} GROUP BY category", tuple(params))
     cat_map = {row[0]: row[1] for row in cur.fetchall() if row[0]}
 
@@ -705,6 +767,7 @@ def get_issues_summary_counts(
         "transit": int(r[3] or 0),
         "redev": int(r[4] or 0),
         "map_domains": map_domain_counts,
+        "process_counts": process_counts,
         "stages": st_map,
         "categories": cat_map,
         "sources": {
