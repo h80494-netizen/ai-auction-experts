@@ -1998,23 +1998,72 @@
             </div>
 
             <div class="layer-group-title" style="margin-top: 15px;">교육 및 학군</div>
+            <!-- 1) 중학교 우수학군 영역 (특목고 진학률 10%↑ 학군 배정구역 · 학세권 주택수요 분석) -->
             <div class="toggle-row"
-                style="flex-direction: column; align-items: stretch; gap: 5px; padding-bottom: 8px;">
+                style="flex-direction: column; align-items: stretch; gap: 6px; background: linear-gradient(135deg, #eef2ff, #f5f3ff); padding: 10px; border-radius: 8px; margin-bottom: 6px; border: 1.5px solid #818cf8;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <div class="toggle-label">
+                    <div class="toggle-label" style="font-weight: 800; color: #3730a3;">
                         <div>
-                            <i class="fa-solid fa-school" style="color: #f43f5e;"></i> 중학교
-                            <span class="toggle-desc">특목고 10%대 배정구역 표시</span>
+                            <i class="fa-solid fa-award" style="color: #7c3aed;"></i> 중학교 우수학군 영역
+                            <span class="toggle-desc" style="color: #4f46e5;">특목고 10%↑ 중학교 소속 학군 (학세권)</span>
+                        </div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="toggle-elite-districts"
+                            onchange="toggleEliteSchoolDistrictsLayer()"><span class="slider"></span></label>
+                </div>
+                <div id="elite-districts-sub" style="display: none; flex-direction: column; gap: 5px; padding-top: 5px; border-top: 1px dashed #c7d2fe;">
+                    <div style="display: flex; gap: 4px;">
+                        <button type="button" class="elite-tier-btn" data-minrate="10" onclick="setEliteDistrictMinRate(10)"
+                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:800; border:1px solid #4f46e5; border-radius:5px; background:#4f46e5; color:#fff; cursor:pointer;">10%↑ 전체</button>
+                        <button type="button" class="elite-tier-btn" data-minrate="20" onclick="setEliteDistrictMinRate(20)"
+                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:700; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#475569; cursor:pointer;">20%↑ 상위</button>
+                        <button type="button" class="elite-tier-btn" data-minrate="30" onclick="setEliteDistrictMinRate(30)"
+                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:700; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#475569; cursor:pointer;">30%↑ 최상</button>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:0.66rem; color:#475569;">
+                        <span><b style="color:#7c3aed;">■</b> 30%↑</span>
+                        <span><b style="color:#2563eb;">■</b> 20~30%</span>
+                        <span><b style="color:#0ea5e9;">■</b> 10~20%</span>
+                        <span id="elite-districts-count-badge" style="margin-left:auto; font-weight:800; color:#4f46e5;"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2) 초·중·고 학교 200m 교육환경보호구역 (유해업종 인허가 제한 판별) -->
+            <div class="toggle-row"
+                style="flex-direction: column; align-items: stretch; gap: 6px; padding: 9px 10px; border-radius: 8px; background: #fff1f2; border: 1px solid #fecdd3; margin-bottom: 6px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div class="toggle-label" style="font-weight: 800; color: #9f1239;">
+                        <div>
+                            <i class="fa-solid fa-school" style="color: #f43f5e;"></i> 초·중·고 학교 (200m)
+                            <span class="toggle-desc" style="color: #be123c;">교육환경보호구역 · 200m 제한업종 판별</span>
                         </div>
                     </div>
                     <label class="switch"><input type="checkbox" id="toggle-middles"><span
                             class="slider"></span></label>
                 </div>
-                <div
-                    style="font-size: 0.75rem; color: var(--text-muted); display: flex; align-items: center; gap: 5px;">
-                    버퍼: <input type="number" id="buffer-middles" value="200"
-                        style="width: 50px; padding: 2px; border: 1px solid var(--border-color); border-radius: 4px;"
-                        onchange="fetchInfraData()"> m
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; font-size: 0.72rem; color: #334155;">
+                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#047857;">
+                        <input type="checkbox" class="school-level-check" value="초등학교" checked onchange="renderSchoolsOnMap()"> 초등
+                    </label>
+                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#e11d48;">
+                        <input type="checkbox" class="school-level-check" value="중학교" checked onchange="renderSchoolsOnMap()"> 중등
+                    </label>
+                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#1d4ed8;">
+                        <input type="checkbox" class="school-level-check" value="고등학교" checked onchange="renderSchoolsOnMap()"> 고등
+                    </label>
+                    <a href="/api/map/schools/export-excel" title="수도권 초·중·고 학교 주소·좌표 엑셀 다운로드"
+                        style="text-decoration:none; padding:1px 6px; border-radius:4px; background:#fff; border:1px solid #fda4af; color:#be123c; font-size:0.65rem; font-weight:800;">
+                        📥 엑셀
+                    </a>
+                </div>
+                <div style="font-size: 0.73rem; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap;">
+                    <span>상대보호: <input type="number" id="buffer-middles" value="200"
+                        style="width: 48px; padding: 2px; border: 1px solid var(--border-color); border-radius: 4px; text-align:right; font-weight:700;"
+                        onchange="renderSchoolsOnMap()"> m</span>
+                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-size:0.7rem; color:#dc2626; font-weight:700;">
+                        <input type="checkbox" id="toggle-school-abs50" checked onchange="renderSchoolsOnMap()"> 절대 50m
+                    </label>
                 </div>
             </div>
             <div class="toggle-row"
@@ -3878,7 +3927,7 @@
                 { id: 'toggle-bus', layer: layers.bus, name: '버스정류장', isLine: false },
                 { id: 'toggle-univs', layer: layers.univ, name: '대학교', isLine: false },
                 { id: 'toggle-inds', layer: layers.ind, name: '산업단지', isLine: false },
-                { id: 'toggle-middles', layer: layers.middle, name: '중학교', isLine: false },
+                { id: 'toggle-middles', layer: layers.middle, name: '초·중·고 학교(200m 보호구역)', isLine: false },
                 { id: 'toggle-commercial', layer: layers.commercial, name: '상권', isLine: false },
                 { id: 'toggle-lodging', layer: layers.lodging, name: '숙박업소', isLine: false },
                 { id: 'toggle-tourist-density', layer: layers.touristDensity, name: '관광지', isLine: false },
@@ -3895,6 +3944,7 @@
                 { id: 'toggle-road-flows', layer: layers.roadFlows, name: '유동동선', isLine: true },
                 { id: 'toggle-old-buildings', layer: layers.oldBuildings, name: '노후지', isLine: false },
                 { id: 'req-elite-school', layer: layers.eliteSchools, name: '명문학군', isLine: false },
+                { id: 'toggle-elite-districts', layer: layers.eliteSchools, name: '중학교 우수학군(특목고 10%↑)', isLine: false },
                 { id: 'toggle-apt-info', layer: aptInfoLayer, name: '아파트단지', isLine: false },
                 { id: 'toggle-residential-heatmap', layer: layers.resHeatmap, name: '주거인구격자', isLine: false },
                 { id: 'toggle-workplace-heatmap', layer: layers.workHeatmap, name: '직장인구격자', isLine: false },
@@ -4778,22 +4828,11 @@
 
                 // Industrial Complexes markers are now handled by fetchIndustrialPolygons
 
-                // Populate Middle Schools markers
-                layers.middle.clearLayers();
-                if (data.middle_schools) {
-                    data.middle_schools.forEach(m => {
-                        let color = '#94a3b8';
-                        let label = `특목고 진학률 ${parseFloat(m.special_hs_rate).toFixed(1)}%`;
-                        let markerRadius = 4;
-                        if (m.special_hs_rate >= 10) {
-                            color = '#f43f5e';
-                            markerRadius = 6;
-                        }
-                        let radius = parseInt(document.getElementById('buffer-middles').value) || 200;
-                        L.circle([m.lat, m.lng], { color: color, fillColor: color, fillOpacity: 0.1, radius: radius, weight: 1, dashArray: '4, 4' }).addTo(layers.middle);
-                        createDotMarker(m.lat, m.lng, color, `<b>${m.name}</b><br>${label}`, markerRadius).addTo(layers.middle);
-                    });
-                }
+                // Populate Schools (초등학교·중학교·고등학교 200m 교육환경보호구역 + 절대보호구역 50m)
+                window._lastLoadedSchools = (data.schools && data.schools.length > 0)
+                    ? data.schools
+                    : (data.middle_schools || []).map(m => ({ ...m, school_level: '중학교' }));
+                renderSchoolsOnMap();
 
                 // Populate Bus Stops markers
                 layers.bus.clearLayers();
@@ -10251,52 +10290,195 @@
             await window.refreshOldBuildingsLayer();
         });
 
-        document.getElementById('req-elite-school').addEventListener('change', async (e) => {
-            if (e.target.checked) {
-                map.addLayer(layers.eliteSchools);
-                if (layers.eliteSchools.getLayers().length === 0) {
-                    const loadingOverlay = document.getElementById('loading');
-                    if (loadingOverlay) loadingOverlay.style.display = 'flex';
-                    try {
-                        const res = await fetch('/data/elite_school_dongs.geojson');
-                        if (!res.ok) throw new Error('Network response was not ok');
-                        const geojsonData = await res.json();
+        window.renderSchoolsOnMap = function () {
+            layers.middle.clearLayers();
+            const list = window._lastLoadedSchools || [];
+            if (!list.length) return;
+            const checkedLevels = new Set(
+                Array.from(document.querySelectorAll('.school-level-check:checked')).map(cb => cb.value)
+            );
+            const relRadius = Math.max(50, parseInt(document.getElementById('buffer-middles')?.value, 10) || 200);
+            const showAbs50 = !!document.getElementById('toggle-school-abs50')?.checked;
 
-                        L.geoJSON(geojsonData, {
-                            style: function (feature) {
-                                return {
-                                    fillColor: '#3b82f6', // 파란색
-                                    weight: 1.5,
-                                    opacity: 0.8,
-                                    color: '#2563eb', // 약간 더 진한 파란색
-                                    fillOpacity: 0.5 // 투명도 50%
-                                };
-                            },
-                            onEachFeature: function (feature, layer) {
-                                const props = feature.properties;
-                                const districtsStr = (props.school_districts || []).join(', ');
-                                layer.bindPopup(`<b>명문학군 행정동</b><br>동이름: ${props.dong_name} (${props.sido_name} ${props.sgg_name})<br>배정 학군: ${districtsStr}`);
-                                layer.bindTooltip(`<b>명문학군 행정동</b><br>${props.dong_name} (${props.sido_name} ${props.sgg_name})<br>배정 학군: ${districtsStr}`, {
-                                    sticky: true,
-                                    direction: 'top',
-                                    className: 'hover-data-tooltip'
-                                });
-                            }
-                        }).addTo(layers.eliteSchools);
-                        triggerHighlighter();
-                    } catch (error) {
-                        console.error('Error loading elite school dongs:', error);
-                        alert('명문학군 행정동 데이터를 불러오는 데 실패했습니다.');
-                    } finally {
-                        if (loadingOverlay) loadingOverlay.style.display = 'none';
-                    }
-                } else {
-                    triggerHighlighter();
+            const levelColorMap = {
+                '초등학교': '#10b981',
+                '중학교': '#f43f5e',
+                '고등학교': '#2563eb'
+            };
+
+            list.forEach(s => {
+                const lv = s.school_level || '중학교';
+                if (!checkedLevels.has(lv)) return;
+                if (s.lat == null || s.lng == null) return;
+                const rate = parseFloat(s.special_hs_rate || 0);
+                const isEliteMs = (lv === '중학교' && rate >= 10);
+                const color = isEliteMs ? '#e11d48' : (levelColorMap[lv] || '#f43f5e');
+                const markerRadius = isEliteMs ? 6.5 : 4.5;
+
+                // 상대보호구역 200m (유해업종 인허가 제한 판별)
+                L.circle([s.lat, s.lng], {
+                    color: color,
+                    fillColor: color,
+                    fillOpacity: 0.11,
+                    radius: relRadius,
+                    weight: 1.3,
+                    dashArray: '4, 4',
+                    interactive: false
+                }).addTo(layers.middle);
+
+                // 절대보호구역 50m (절대 인허가 불가 구간)
+                if (showAbs50) {
+                    L.circle([s.lat, s.lng], {
+                        color: '#dc2626',
+                        fillColor: '#ef4444',
+                        fillOpacity: 0.15,
+                        radius: 50,
+                        weight: 1.4,
+                        dashArray: '2, 3',
+                        interactive: false
+                    }).addTo(layers.middle);
                 }
+
+                const addrStr = s.road_address || s.parcel_address || s.address || '';
+                const rateBadge = (lv === '중학교' && rate > 0)
+                    ? `<br><span style="color:${isEliteMs ? '#be123c' : '#475569'};font-weight:800;">${isEliteMs ? '🏆 ' : ''}특목고 진학률: ${rate.toFixed(1)}%</span>`
+                    : '';
+                const popupHtml = `
+                    <div style="font-size:0.8rem;line-height:1.45;min-width:190px;">
+                        <span style="display:inline-block;padding:1px 6px;border-radius:4px;background:${color};color:#fff;font-size:0.68rem;font-weight:800;margin-right:4px;">${lv}</span>
+                        <b>${s.name}</b>${rateBadge}
+                        ${addrStr ? `<br><span style="color:#475569;font-size:0.74rem;">📍 ${addrStr}</span>` : ''}
+                        <div style="margin-top:5px;padding-top:4px;border-top:1px dashed #cbd5e1;font-size:0.71rem;color:#b91c1c;font-weight:700;">
+                            ⚠️ 교육환경보호구역: 절대 50m · 상대 ${relRadius}m<br>
+                            <span style="color:#64748b;font-weight:500;">(숙박·유흥·단란·당구장·PC방 등 제한업종 확인)</span>
+                        </div>
+                    </div>
+                `;
+                const m = createDotMarker(s.lat, s.lng, color, popupHtml, markerRadius);
+                m.bindTooltip(`<b>[${lv}] ${s.name}</b>${rate > 0 ? ` · 특목고 ${rate.toFixed(1)}%` : ''}<br><span style="font-size:0.72rem;color:#cbd5e1;">${addrStr || '교육환경보호구역 ' + relRadius + 'm'}</span>`, {
+                    sticky: true,
+                    direction: 'top',
+                    className: 'hover-data-tooltip'
+                });
+                m.addTo(layers.middle);
+            });
+            if (typeof triggerHighlighter === 'function') triggerHighlighter();
+        };
+
+        // ==================== 중학교 우수학군 (특목고 10%↑ 공식 학군 영역) ====================
+        window._eliteDistrictMinRate = 10;
+        window._eliteDistrictLoadedRate = null;
+
+        window.loadEliteSchoolDistricts = async function (forceReload = false) {
+            const minRate = window._eliteDistrictMinRate || 10;
+            if (!forceReload && layers.eliteSchools.getLayers().length > 0 && window._eliteDistrictLoadedRate === minRate) {
+                if (typeof triggerHighlighter === 'function') triggerHighlighter();
+                return;
+            }
+            const loadingOverlay = document.getElementById('loading');
+            if (loadingOverlay) loadingOverlay.style.display = 'flex';
+            try {
+                const res = await fetch(`/api/map/elite_school_districts?min_rate=${encodeURIComponent(minRate)}`);
+                if (!res.ok) throw new Error('Network response was not ok');
+                const geojsonData = await res.json();
+                layers.eliteSchools.clearLayers();
+                window._eliteDistrictLoadedRate = minRate;
+
+                const countEl = document.getElementById('elite-districts-count-badge');
+                if (countEl) countEl.textContent = `${geojsonData.count || 0}개 학군`;
+
+                L.geoJSON(geojsonData, {
+                    style: function (feature) {
+                        const props = feature.properties || {};
+                        const mr = Number(props.max_rate || 10);
+                        if (mr >= 30) {
+                            return { fillColor: '#7c3aed', color: '#5b21b6', weight: 2.2, opacity: 0.9, fillOpacity: 0.28 };
+                        }
+                        if (mr >= 20) {
+                            return { fillColor: '#2563eb', color: '#1d4ed8', weight: 1.8, opacity: 0.85, fillOpacity: 0.22 };
+                        }
+                        return { fillColor: '#0ea5e9', color: '#0284c7', weight: 1.5, opacity: 0.8, fillOpacity: 0.17 };
+                    },
+                    onEachFeature: function (feature, layer) {
+                        const p = feature.properties || {};
+                        const schools = p.schools || [];
+                        const schLines = schools.slice(0, 8).map(s =>
+                            `<div style="display:flex;justify-content:space-between;gap:10px;font-size:0.74rem;padding:2px 0;border-bottom:1px dashed #e2e8f0;"><span>• ${s.name}</span><b style="color:${Number(s.rate) >= 30 ? '#7c3aed' : (Number(s.rate) >= 20 ? '#2563eb' : '#0284c7')};">${Number(s.rate).toFixed(1)}%</b></div>`
+                        ).join('');
+                        const moreTxt = schools.length > 8 ? `<div style="font-size:0.7rem;color:#64748b;margin-top:2px;">외 ${schools.length - 8}개교</div>` : '';
+                        const tierBadge = Number(p.max_rate) >= 30
+                            ? '<span style="background:#7c3aed;color:#fff;padding:1px 6px;border-radius:4px;font-size:0.68rem;font-weight:800;">최상위 30%↑</span>'
+                            : (Number(p.max_rate) >= 20
+                                ? '<span style="background:#2563eb;color:#fff;padding:1px 6px;border-radius:4px;font-size:0.68rem;font-weight:800;">상위 20%↑</span>'
+                                : '<span style="background:#0ea5e9;color:#fff;padding:1px 6px;border-radius:4px;font-size:0.68rem;font-weight:800;">우수 10%↑</span>');
+                        const popupHtml = `
+                            <div style="min-width:225px;font-family:'Pretendard','Noto Sans KR',sans-serif;">
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+                                    <b style="font-size:0.9rem;color:#1e1b4b;">🏆 ${p.district_name}</b>
+                                    ${tierBadge}
+                                </div>
+                                <div style="font-size:0.73rem;color:#64748b;margin-bottom:6px;">${p.edu_up_nm || ''} · ${p.edu_nm || ''}</div>
+                                <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:0.75rem;">
+                                    학군 최고 진학률: <b style="color:#6d28d9;">${Number(p.max_rate || 0).toFixed(1)}%</b> · 10%↑ 중학교 <b>${p.elite_count || schools.length}개교</b>
+                                </div>
+                                ${schLines}${moreTxt}
+                            </div>
+                        `;
+                        const topNames = schools.slice(0, 3).map(s => `${s.name}(${Number(s.rate).toFixed(1)}%)`).join(', ');
+                        layer.bindPopup(popupHtml);
+                        layer.bindTooltip(
+                            `<b>🏆 ${p.district_name}</b> · 최고 <span style="color:#c4b5fd;font-weight:800;">${Number(p.max_rate || 0).toFixed(1)}%</span> (${p.elite_count || schools.length}개교)<br><span style="font-size:0.72rem;color:#cbd5e1;">${topNames}</span>`,
+                            { sticky: true, direction: 'top', className: 'hover-data-tooltip' }
+                        );
+                    }
+                }).addTo(layers.eliteSchools);
+                if (typeof triggerHighlighter === 'function') triggerHighlighter();
+            } catch (error) {
+                console.error('Error loading elite school districts:', error);
+                alert('중학교 우수학군 영역 데이터를 불러오는 데 실패했습니다.');
+            } finally {
+                if (loadingOverlay) loadingOverlay.style.display = 'none';
+            }
+        };
+
+        window.toggleEliteSchoolDistrictsLayer = async function () {
+            const cb = document.getElementById('toggle-elite-districts');
+            const sub = document.getElementById('elite-districts-sub');
+            if (!cb) return;
+            if (sub) sub.style.display = cb.checked ? 'flex' : 'none';
+            const reqCb = document.getElementById('req-elite-school');
+            if (reqCb && reqCb.checked !== cb.checked) reqCb.checked = cb.checked;
+            if (cb.checked) {
+                map.addLayer(layers.eliteSchools);
+                await loadEliteSchoolDistricts(false);
             } else {
                 map.removeLayer(layers.eliteSchools);
-                triggerHighlighter();
+                if (typeof triggerHighlighter === 'function') triggerHighlighter();
             }
+        };
+
+        window.setEliteDistrictMinRate = async function (minRate) {
+            window._eliteDistrictMinRate = Number(minRate) || 10;
+            document.querySelectorAll('.elite-tier-btn').forEach(btn => {
+                const active = Number(btn.dataset.minrate) === window._eliteDistrictMinRate;
+                btn.style.background = active ? '#4f46e5' : '#fff';
+                btn.style.borderColor = active ? '#4f46e5' : '#cbd5e1';
+                btn.style.color = active ? '#fff' : '#475569';
+            });
+            const cb = document.getElementById('toggle-elite-districts');
+            if (cb && !cb.checked) {
+                cb.checked = true;
+                const sub = document.getElementById('elite-districts-sub');
+                if (sub) sub.style.display = 'flex';
+            }
+            map.addLayer(layers.eliteSchools);
+            await loadEliteSchoolDistricts(true);
+        };
+
+        document.getElementById('req-elite-school')?.addEventListener('change', async (e) => {
+            const sideCb = document.getElementById('toggle-elite-districts');
+            if (sideCb) sideCb.checked = e.target.checked;
+            await toggleEliteSchoolDistrictsLayer();
         });
 
         // Initialize road flow legend dragging

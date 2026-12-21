@@ -6,7 +6,13 @@ from sklearn.cluster import DBSCAN
 from scipy.spatial import ConvexHull
 import json
 
-CSV_PATH = os.path.join(os.path.dirname(__file__), '../../data/서울학원.xlsx')
+_DATA_DIR = os.path.join(os.path.dirname(__file__), '../../data')
+CSV_PATH = (
+    os.path.join(_DATA_DIR, '학원가', '서울학원.xlsx')
+    if os.path.exists(os.path.join(_DATA_DIR, '학원가', '서울학원.xlsx'))
+    else os.path.join(_DATA_DIR, '서울학원.xlsx')
+)
+METRO_HAGWON_CSV_PATH = os.path.join(_DATA_DIR, '학원가', '수도권학원교습소정보_260515.csv')
 DB_PATH = os.path.join(os.path.dirname(__file__), '../data/map_data.db')
 
 def process_hagwons():

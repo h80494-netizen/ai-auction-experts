@@ -4,7 +4,7 @@ import os
 
 EXCEL_PATH = os.path.join(os.path.dirname(__file__), '../../data/GPS주소와 거리찾기_260504.xlsx')
 BUS_CSV_PATH = os.path.join(os.path.dirname(__file__), '../../data/국토교통부_전국 버스정류장 위치정보_20251031.csv')
-HS_RATE_PATH = os.path.join(os.path.dirname(__file__), '../../특목고진학률.xlsx')
+HS_RATE_PATH = os.path.join(os.path.dirname(__file__), '../../data/중학교학군/특목고진학률.xlsx')
 DB_PATH = os.path.join(os.path.dirname(__file__), '../data/map_data.db')
 
 def create_tables(conn):

@@ -144,10 +144,34 @@ EXCEL_PATH = sys.argv[1] if len(sys.argv) > 1 else get_latest_excel_path()
 NPL_EXCEL_PATH = sys.argv[2] if len(sys.argv) > 2 else get_latest_npl_excel_path()
 
 
-def classify_npl_property_type(raw_kind: str) -> str:
+MULTI_UNIT_ADDR_RE = re.compile(r'(제?\s*[A-Za-z가-힣]?\d+(?:-\d+)?호|다세대|연립|빌라|도시형생활주택)')
+
+
+def normalize_auction_property_type(raw_type: str, address: str = "") -> str:
+    """경공매 원본 물건유형 정규화:
+    - '기타주거용건물', '다중주택', '이동식주택'은 주소상 구분건물(호수·다세대·연립·빌라·도시형생활주택)이면 '다세대',
+      그 외 단독/통건물 형태는 '단독'으로 분류.
+    - 숙박 관련 키워드(모텔/호텔/펜션/여관/콘도/리조트)는 '숙박'으로 통일.
+    """
+    t = str(raw_type or '').strip()
+    if not t or t == 'nan':
+        return '기타'
+    addr = str(address or '').strip()
+    if t in ('기타주거용건물', '다중주택', '이동식주택'):
+        if MULTI_UNIT_ADDR_RE.search(addr):
+            return '다세대'
+        return '단독'
+    if any(w in t for w in ('숙박', '모텔', '호텔', '펜션', '여관', '콘도', '리조트')):
+        return '숙박'
+    return t
+
+
+def classify_npl_property_type(raw_kind: str, address: str = "") -> str:
     k = str(raw_kind or '').strip()
     if not k or k == 'nan':
         return '기타'
+    if k in ('기타주거용건물', '다중주택', '이동식주택'):
+        return normalize_auction_property_type(k, address)
     if '아파트' in k or '주상복합' in k:
         return '아파트'
     if any(w in k for w in ('다세대', '연립', '빌라', '도시형생활주택')):
@@ -166,7 +190,7 @@ def classify_npl_property_type(raw_kind: str) -> str:
         return '토지'
     if any(w in k for w in ('공장', '창고')):
         return '공장'
-    if any(w in k for w in ('숙박', '모텔', '호텔', '펜션', '콘도', '리조트')):
+    if any(w in k for w in ('숙박', '모텔', '호텔', '펜션', '여관', '콘도', '리조트')):
         return '숙박'
     return k
 
@@ -316,6 +340,7 @@ def import_auctions():
             property_type = str(row.get('형태', '')).strip()
             if not property_type or property_type == 'nan' or property_type == '대분류없음':
                 property_type = str(row.get('종류', '')).strip()
+            property_type = normalize_auction_property_type(property_type, address)
 
             if not is_coord_valid_for_address(address, lat, lng):
                 fixed_lat, fixed_lng = kakao_geocode_fallback(address)
@@ -446,13 +471,13 @@ def import_auctions():
                     else:
                         display_case_no = case_no
 
-                    raw_kind = str(row.get('종류') if '종류' in row else row.get('ctgr', '')).strip()
-                    property_type = classify_npl_property_type(raw_kind)
-
                     addr = str(row.get('주소') or row.get('regnAdrs') or row.get('landAdrs') or row.get('roadAdrs') or '').strip()
                     if not addr or addr == 'nan':
                         npl_skipped += 1
                         continue
+
+                    raw_kind = str(row.get('종류') if '종류' in row else row.get('ctgr', '')).strip()
+                    property_type = classify_npl_property_type(raw_kind, addr)
 
                     # 2단계/3단계 정밀 중복 제거:
                     # (a) NPL 내부 중복: 동일 tid 또는 동일 (법원, 사건번호, 정규화 주소)

@@ -2817,6 +2817,33 @@ def get_map_pois(
     if not active_types or "middle_schools" in active_types:
         cursor.execute(f"SELECT name, address, lat, lng, special_hs_rate FROM middle_schools{combined_condition} LIMIT 500", combined_params)
         middle_schools = [dict(row) for row in cursor.fetchall()]
+
+    schools = []
+    if not active_types or "schools" in active_types or "middle_schools" in active_types:
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='schools'")
+        if cursor.fetchone():
+            cursor.execute(
+                f"SELECT school_level, name, sido, sgg, road_address, parcel_address, address, lat, lng, special_hs_rate "
+                f"FROM schools{combined_condition} LIMIT 1200",
+                combined_params,
+            )
+            schools = [dict(row) for row in cursor.fetchall()]
+        elif middle_schools:
+            schools = [
+                {
+                    "school_level": "중학교",
+                    "name": m["name"],
+                    "sido": "",
+                    "sgg": "",
+                    "road_address": "",
+                    "parcel_address": m.get("address", ""),
+                    "address": m.get("address", ""),
+                    "lat": m["lat"],
+                    "lng": m["lng"],
+                    "special_hs_rate": m.get("special_hs_rate", 0.0),
+                }
+                for m in middle_schools
+            ]
     
     industrial_complexes = []
     # industrial_complexes are now fetched via /api/map/industrial_polygons
@@ -2855,6 +2882,7 @@ def get_map_pois(
             "subways": subways,
             "universities": universities,
             "middle_schools": middle_schools,
+            "schools": schools,
             "industrial_complexes": industrial_complexes,
             "bus_stops": bus_stops,
             "commercial_areas": commercial_areas
@@ -3497,6 +3525,70 @@ def get_map_crosswalks(
     }
     
     return {"status": "success", "data": geojson_result}
+
+
+@app.get("/api/map/elite_school_districts")
+def get_map_elite_school_districts(min_rate: float = 10.0):
+    """특목고 진학률 min_rate(%) 이상 중학교가 속한 공식 중학교 우수학군(LT_C_DMSCH) 영역 GeoJSON 반환"""
+    if not os.path.exists(DB_PATH):
+        return {"status": "error", "message": "DB not found"}
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='elite_school_districts'")
+    if not cur.fetchone():
+        conn.close()
+        return {"status": "success", "count": 0, "type": "FeatureCollection", "features": []}
+
+    rows = cur.execute(
+        """
+        SELECT district_id, district_name, edu_up_nm, edu_nm, sd_cd,
+               max_rate, avg_rate, elite_count, tier, schools_json, geometry_json
+          FROM elite_school_districts
+         WHERE max_rate >= ?
+         ORDER BY max_rate DESC, elite_count DESC
+        """,
+        (float(min_rate),),
+    ).fetchall()
+    conn.close()
+
+    features = []
+    for r in rows:
+        try:
+            geom = json.loads(r["geometry_json"])
+            schools_list = json.loads(r["schools_json"] or "[]")
+            filtered_schools = [s for s in schools_list if float(s.get("rate") or 0) >= float(min_rate)]
+            features.append({
+                "type": "Feature",
+                "geometry": geom,
+                "properties": {
+                    "district_id": r["district_id"],
+                    "district_name": r["district_name"],
+                    "edu_up_nm": r["edu_up_nm"],
+                    "edu_nm": r["edu_nm"],
+                    "max_rate": r["max_rate"],
+                    "avg_rate": r["avg_rate"],
+                    "elite_count": len(filtered_schools) or r["elite_count"],
+                    "tier": r["tier"],
+                    "schools": filtered_schools or schools_list,
+                },
+            })
+        except Exception:
+            continue
+    return {"status": "success", "count": len(features), "type": "FeatureCollection", "features": features}
+
+
+@app.get("/api/map/schools/export-excel")
+def get_export_schools_excel():
+    """수도권 초·중·고 학교 위치·주소 마스터 엑셀 다운로드"""
+    excel_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "중학교학군", "수도권_초중고_학교_위치주소_마스터.xlsx"))
+    if not os.path.exists(excel_path):
+        raise HTTPException(status_code=404, detail="수도권 초·중·고 학교 엑셀 파일이 아직 생성되지 않았습니다.")
+    return FileResponse(
+        excel_path,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        filename="수도권_초중고_학교_위치주소_마스터.xlsx",
+    )
 
 
 @app.get("/api/map/hagwon_polygons")
@@ -4488,7 +4580,7 @@ def get_map_auctions(
             elif t == '숙박':
                 type_clauses.append("property_type = '숙박'")
             elif t == '기타':
-                type_clauses.append("(property_type NOT IN ('아파트', '다세대', '오피스텔', '단독', '지산', '집합', '일반', '토지', '공장'))")
+                type_clauses.append("(property_type NOT IN ('아파트', '다세대', '오피스텔', '단독', '지산', '집합', '일반', '토지', '공장', '숙박'))")
             else:
                 type_clauses.append("property_type = ?")
                 params.append(t)
@@ -4677,7 +4769,7 @@ def export_map_auctions(
             elif t == '숙박':
                 type_clauses.append("property_type = '숙박'")
             elif t == '기타':
-                type_clauses.append("(property_type NOT IN ('아파트', '다세대', '오피스텔', '단독', '지산', '집합', '일반', '토지', '공장'))")
+                type_clauses.append("(property_type NOT IN ('아파트', '다세대', '오피스텔', '단독', '지산', '집합', '일반', '토지', '공장', '숙박'))")
             else:
                 type_clauses.append("property_type = ?")
                 params.append(t)
