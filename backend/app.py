@@ -2,11 +2,22 @@
 import os
 import sys
 import re
+import gc
 import math
 import json
+import time
 import sqlite3
 import random
 import logging
+import threading
+
+# 대용량 엑셀/PDF 동시 생성으로 인한 OOM 방지용 락 및 단기 캐시
+_EXPORT_EXCEL_LOCK = threading.Semaphore(1)
+_PDF_GEN_LOCK = threading.Semaphore(1)
+_PDF_RESULT_CACHE = {}
+_PDF_CACHE_TTL_SEC = 600
+_PDF_CACHE_MAX_ITEMS = 4
+_EXPORT_MAX_ROWS = 5000
 
 # 전역 SQLite 안전 래퍼: 모든 연결에 timeout=20s 및 busy_timeout=20000ms 자동 적용
 _orig_sqlite_connect = sqlite3.connect
@@ -2367,9 +2378,62 @@ def api_download_issues_analytics_pdf(
     max_cards: int = 30,
 ):
     """주제별(도로·철도·택지·산단·재개발재건축)·지역별·기간별(당일/1주일/한달) 7대 심층항목 정식 PDF 다운로드"""
+    from urllib.parse import quote
+    from fastapi.responses import Response
+
+    norm_cards = max(5, min(60, int(max_cards or 30)))
+    cache_key = (
+        (region or "").strip(),
+        (category or "all").strip(),
+        (source_filter or "all").strip(),
+        (period or "30d").strip(),
+        (date_from or "").strip(),
+        (date_to or "").strip(),
+        (sort or "importance").strip(),
+        norm_cards,
+    )
+
+    now_ts = time.time()
+    cached = _PDF_RESULT_CACHE.get(cache_key)
+    if cached and (now_ts - cached[0]) < _PDF_CACHE_TTL_SEC:
+        _, pdf_bytes, filename, meta = cached
+        encoded_fn = quote(filename)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"report.pdf\"; filename*=UTF-8''{encoded_fn}",
+                "X-Report-Total-Matched": str(meta.get("total_matched", 0)),
+                "X-Report-Cards-Included": str(meta.get("cards_included", 0)),
+                "X-Report-Cache": "HIT",
+            },
+        )
+
+    acquired = _PDF_GEN_LOCK.acquire(timeout=20)
+    if not acquired:
+        raise HTTPException(
+            status_code=429,
+            detail="다른 PDF 보고서를 생성 중입니다. 잠시 후 다시 시도해 주세요.",
+        )
+
     try:
-        from urllib.parse import quote
-        from fastapi.responses import Response
+        # 락 획득 직후 캐시 재확인 (동시 동일 요청 중복 생성 방지)
+        now_ts = time.time()
+        cached = _PDF_RESULT_CACHE.get(cache_key)
+        if cached and (now_ts - cached[0]) < _PDF_CACHE_TTL_SEC:
+            _, pdf_bytes, filename, meta = cached
+            encoded_fn = quote(filename)
+            return Response(
+                content=pdf_bytes,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": f"attachment; filename=\"report.pdf\"; filename*=UTF-8''{encoded_fn}",
+                    "X-Report-Total-Matched": str(meta.get("total_matched", 0)),
+                    "X-Report-Cards-Included": str(meta.get("cards_included", 0)),
+                    "X-Report-Cache": "HIT",
+                },
+            )
+
         from crawler.issue_pdf_generator import build_analytics_pdf_bytes
 
         pdf_bytes, filename, meta = build_analytics_pdf_bytes(
@@ -2380,8 +2444,18 @@ def api_download_issues_analytics_pdf(
             date_from=date_from,
             date_to=date_to,
             sort_by=sort or "importance",
-            max_cards=max(5, min(60, int(max_cards or 30))),
+            max_cards=norm_cards,
         )
+
+        # 만료 항목 정리 및 최대 개수 유지
+        for k in list(_PDF_RESULT_CACHE.keys()):
+            if (now_ts - _PDF_RESULT_CACHE[k][0]) >= _PDF_CACHE_TTL_SEC:
+                _PDF_RESULT_CACHE.pop(k, None)
+        while len(_PDF_RESULT_CACHE) >= _PDF_CACHE_MAX_ITEMS:
+            oldest_k = min(_PDF_RESULT_CACHE.keys(), key=lambda k: _PDF_RESULT_CACHE[k][0])
+            _PDF_RESULT_CACHE.pop(oldest_k, None)
+        _PDF_RESULT_CACHE[cache_key] = (time.time(), pdf_bytes, filename, meta)
+
         encoded_fn = quote(filename)
         return Response(
             content=pdf_bytes,
@@ -2390,12 +2464,18 @@ def api_download_issues_analytics_pdf(
                 "Content-Disposition": f"attachment; filename=\"report.pdf\"; filename*=UTF-8''{encoded_fn}",
                 "X-Report-Total-Matched": str(meta.get("total_matched", 0)),
                 "X-Report-Cards-Included": str(meta.get("cards_included", 0)),
+                "X-Report-Cache": "MISS",
             },
         )
+    except HTTPException:
+        raise
     except Exception as e:
         import traceback
         logging.error(f"Error in api_download_issues_analytics_pdf: {str(e)}\n{traceback.format_exc()}")
         return {"status": "error", "message": f"PDF 생성 중 오류: {str(e)}"}
+    finally:
+        _PDF_GEN_LOCK.release()
+        gc.collect()
 
 
 @app.get("/api/issues/original/{issue_id}")
@@ -4686,173 +4766,196 @@ def export_map_auctions(
     if not os.path.exists(DB_PATH):
         raise HTTPException(status_code=404, detail="DB not found")
 
-    _npl_access_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
-    _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
-    _npl_sql_cond = "(COALESCE(sale_type,'') = 'NPL' OR COALESCE(sale_type,'') LIKE '%NPL%' OR COALESCE(sale_type,'') LIKE '%예정%' OR COALESCE(special_notes,'') LIKE '%NPL%' OR COALESCE(special_notes,'') LIKE '%경매예정%' OR COALESCE(special_notes,'') LIKE '%예정물건%')"
+    # 무필터 크롤러/봇 요청으로 인한 전체 DB(77,000건+) 동시 엑셀 생성 및 OOM 방지
+    has_bbox = (min_lat is not None and max_lat is not None and min_lng is not None and max_lng is not None)
+    if not (has_bbox or (regions and regions.strip()) or (cases and cases.strip())):
+        raise HTTPException(
+            status_code=400,
+            detail="지도 영역(min_lat/max_lat/min_lng/max_lng), 지역(regions) 또는 사건번호(cases) 조건을 지정해 주세요.",
+        )
 
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-    
-    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='auctions'")
-    if not cursor.fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Table not found")
+    acquired = _EXPORT_EXCEL_LOCK.acquire(timeout=15)
+    if not acquired:
+        raise HTTPException(
+            status_code=429,
+            detail="다른 엑셀 추출 작업이 진행 중입니다. 잠시 후 다시 시도해 주세요.",
+        )
 
-    query = "SELECT case_no as 사건번호, sale_type as 구분, property_type as 종류, address as 주소, appraisal_price as 감정가, min_price as 최저가, min_bid_rate as 최저가율, area_size as 건물평수, land_size as 대지평수, min_price_per_pyeong as 평당최저가격, subway_dist as 지하철거리, univ_dist as 대학교거리, ind_dist as 산업단지거리, elite_school as 학군, households as 세대수 FROM auctions WHERE 1=1"
-    params = []
+    try:
+        _npl_access_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+        _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
+        _npl_sql_cond = "(COALESCE(sale_type,'') = 'NPL' OR COALESCE(sale_type,'') LIKE '%NPL%' OR COALESCE(sale_type,'') LIKE '%예정%' OR COALESCE(special_notes,'') LIKE '%NPL%' OR COALESCE(special_notes,'') LIKE '%경매예정%' OR COALESCE(special_notes,'') LIKE '%예정물건%')"
 
-    if not _npl_allowed:
-        query += f" AND NOT {_npl_sql_cond}"
-
-    if cases:
-        case_list = cases.split(',')
-        placeholders = ','.join(['?'] * len(case_list))
-        query += f" AND case_no IN ({placeholders})"
-        params.extend(case_list)
-    else:
-        if min_lat and max_lat and min_lng and max_lng:
-            query += " AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?"
-            params.extend([min_lat, max_lat, min_lng, max_lng])
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
         
-    if regions:
-        region_list = regions.split(',')
-        region_clauses = " OR ".join(["address LIKE ?" for _ in region_list])
-        query += f" AND ({region_clauses})"
-        params.extend([f"{r}%" for r in region_list])
-        
-    if sale_type and sale_type != '전체':
-        st_tokens = [s.strip() for s in sale_type.split(',') if s.strip()]
-        st_clauses = []
-        for st in st_tokens:
-            if st == '경매':
-                st_clauses.append("sale_type = '경매'")
-            elif st == '공매':
-                st_clauses.append("sale_type IN ('공매', '수의계약')")
-            elif st.upper() == 'NPL':
-                if _npl_allowed:
-                    st_clauses.append(_npl_sql_cond)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='auctions'")
+        if not cursor.fetchone():
+            conn.close()
+            raise HTTPException(status_code=404, detail="Table not found")
+
+        query = "SELECT case_no as 사건번호, sale_type as 구분, property_type as 종류, address as 주소, appraisal_price as 감정가, min_price as 최저가, min_bid_rate as 최저가율, area_size as 건물평수, land_size as 대지평수, min_price_per_pyeong as 평당최저가격, subway_dist as 지하철거리, univ_dist as 대학교거리, ind_dist as 산업단지거리, elite_school as 학군, households as 세대수 FROM auctions WHERE 1=1"
+        params = []
+
+        if not _npl_allowed:
+            query += f" AND NOT {_npl_sql_cond}"
+
+        if cases:
+            case_list = cases.split(',')
+            placeholders = ','.join(['?'] * len(case_list))
+            query += f" AND case_no IN ({placeholders})"
+            params.extend(case_list)
+        else:
+            if has_bbox:
+                query += " AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?"
+                params.extend([min_lat, max_lat, min_lng, max_lng])
+            
+        if regions:
+            region_list = regions.split(',')
+            region_clauses = " OR ".join(["address LIKE ?" for _ in region_list])
+            query += f" AND ({region_clauses})"
+            params.extend([f"{r}%" for r in region_list])
+            
+        if sale_type and sale_type != '전체':
+            st_tokens = [s.strip() for s in sale_type.split(',') if s.strip()]
+            st_clauses = []
+            for st in st_tokens:
+                if st == '경매':
+                    st_clauses.append("sale_type = '경매'")
+                elif st == '공매':
+                    st_clauses.append("sale_type IN ('공매', '수의계약')")
+                elif st.upper() == 'NPL':
+                    if _npl_allowed:
+                        st_clauses.append(_npl_sql_cond)
+                    else:
+                        st_clauses.append("1 = 0")
                 else:
-                    st_clauses.append("1 = 0")
-            else:
-                st_clauses.append("sale_type = ?")
-                params.append(st)
-        if st_clauses:
-            query += f" AND ({' OR '.join(st_clauses)})"
-        
-    if min_rate:
-        query += " AND min_bid_rate <= ?"
-        params.append(min_rate)
-        
-    if property_types:
-        types_list = property_types.split(',')
-        type_clauses = []
-        for t in types_list:
-            if t == '아파트':
-                type_clauses.append("property_type = '아파트'")
-            elif t == '다세대':
-                type_clauses.append("property_type = '다세대'")
-            elif t == '오피스텔':
-                type_clauses.append("property_type = '오피스텔'")
-            elif t == '단독':
-                type_clauses.append("property_type = '단독'")
-            elif t in ('지산', '공장창고(집합)', '공장(지산)'):
-                type_clauses.append("property_type = '지산'")
-            elif t in ('집합', '상가(집합)'):
-                type_clauses.append("property_type = '집합'")
-            elif t in ('일반', '상가(일반)'):
-                type_clauses.append("property_type = '일반'")
-            elif t == '토지':
-                type_clauses.append("property_type = '토지'")
-            elif t in ('공장', '공장창고(일반)', '공장(일반)'):
-                type_clauses.append("property_type = '공장'")
-            elif t == '숙박':
-                type_clauses.append("property_type = '숙박'")
-            elif t == '기타':
-                type_clauses.append("(property_type NOT IN ('아파트', '다세대', '오피스텔', '단독', '지산', '집합', '일반', '토지', '공장', '숙박'))")
-            else:
-                type_clauses.append("property_type = ?")
-                params.append(t)
-        
-        if type_clauses:
-            query += f" AND ({' OR '.join(type_clauses)})"
+                    st_clauses.append("sale_type = ?")
+                    params.append(st)
+            if st_clauses:
+                query += f" AND ({' OR '.join(st_clauses)})"
+            
+        if min_rate:
+            query += " AND min_bid_rate <= ?"
+            params.append(min_rate)
+            
+        if property_types:
+            types_list = property_types.split(',')
+            type_clauses = []
+            for t in types_list:
+                if t == '아파트':
+                    type_clauses.append("property_type = '아파트'")
+                elif t == '다세대':
+                    type_clauses.append("property_type = '다세대'")
+                elif t == '오피스텔':
+                    type_clauses.append("property_type = '오피스텔'")
+                elif t == '단독':
+                    type_clauses.append("property_type = '단독'")
+                elif t in ('지산', '공장창고(집합)', '공장(지산)'):
+                    type_clauses.append("property_type = '지산'")
+                elif t in ('집합', '상가(집합)'):
+                    type_clauses.append("property_type = '집합'")
+                elif t in ('일반', '상가(일반)'):
+                    type_clauses.append("property_type = '일반'")
+                elif t == '토지':
+                    type_clauses.append("property_type = '토지'")
+                elif t in ('공장', '공장창고(일반)', '공장(일반)'):
+                    type_clauses.append("property_type = '공장'")
+                elif t == '숙박':
+                    type_clauses.append("property_type = '숙박'")
+                elif t == '기타':
+                    type_clauses.append("(property_type NOT IN ('아파트', '다세대', '오피스텔', '단독', '지산', '집합', '일반', '토지', '공장', '숙박'))")
+                else:
+                    type_clauses.append("property_type = ?")
+                    params.append(t)
+            
+            if type_clauses:
+                query += f" AND ({' OR '.join(type_clauses)})"
 
-    if min_area is not None:
-        query += " AND area_size >= ?"
-        params.append(min_area)
-    if max_area is not None:
-        query += " AND area_size <= ?"
-        params.append(max_area)
-    if min_land_area is not None:
-        query += " AND land_size >= ?"
-        params.append(min_land_area)
-    if max_land_area is not None:
-        query += " AND land_size <= ?"
-        params.append(max_land_area)
-    if subway_dist_max is not None:
-        query += " AND subway_dist > 0 AND subway_dist <= ?"
-        params.append(subway_dist_max)
-    if univ_dist_max is not None:
-        query += " AND univ_dist > 0 AND univ_dist <= ?"
-        params.append(univ_dist_max)
-    if ind_dist_max is not None:
-        query += " AND ind_dist > 0 AND ind_dist <= ?"
-        params.append(ind_dist_max)
-    if req_elite_school:
-        query += " AND (elite_school LIKE 'Yes%' OR elite_school LIKE 'yes%')"
-    if min_households is not None:
-        query += " AND households >= ?"
-        params.append(min_households)
-    if special_rights:
-        rights_list = special_rights.split(',')
-        rights_clauses = []
-        for r in rights_list:
-            if r == '기타':
-                rights_clauses.append("special_notes != ''")
-            elif r == '대항력없음':
-                rights_clauses.append("(special_notes IS NULL OR special_notes = '' OR special_notes = '0' OR special_notes = '0.0' OR special_notes LIKE '0 %' OR special_notes LIKE '%대항력 없음%' OR special_notes LIKE '%대항력없음%')")
-            elif r == '법정지상권':
-                rights_clauses.append("(special_notes LIKE ? OR special_notes LIKE ? OR special_notes LIKE ?)")
-                params.extend([f"%{r}%", "%토지만매각%", "%건물만매각%"])
-            elif r == '지분경매':
-                rights_clauses.append("(special_notes LIKE ? OR special_notes LIKE ? OR special_notes LIKE ?)")
-                params.extend([f"%{r}%", "%지분%", "%공유%"])
-            elif r == '수의계약':
-                rights_clauses.append("(sale_type = '수의계약' OR special_notes LIKE '%수의계약%')")
-            else:
-                rights_clauses.append("special_notes LIKE ?")
-                params.append(f"%{r}%")
-        if rights_clauses:
-            query += f" AND ({' OR '.join(rights_clauses)})"
-    if land_prices:
-        lp_list = land_prices.split(',')
-        lp_clauses = []
-        for lp in lp_list:
-            if lp == '1억이하':
-                lp_clauses.append("(official_land_price > 0 AND official_land_price <= 100000000)")
-            elif lp == '1억~2억':
-                lp_clauses.append("(official_land_price > 100000000 AND official_land_price <= 200000000)")
-            elif lp == '2억~3억':
-                lp_clauses.append("(official_land_price > 200000000 AND official_land_price <= 300000000)")
-        if lp_clauses:
-            query += f" AND ({' OR '.join(lp_clauses)})"
+        if min_area is not None:
+            query += " AND area_size >= ?"
+            params.append(min_area)
+        if max_area is not None:
+            query += " AND area_size <= ?"
+            params.append(max_area)
+        if min_land_area is not None:
+            query += " AND land_size >= ?"
+            params.append(min_land_area)
+        if max_land_area is not None:
+            query += " AND land_size <= ?"
+            params.append(max_land_area)
+        if subway_dist_max is not None:
+            query += " AND subway_dist > 0 AND subway_dist <= ?"
+            params.append(subway_dist_max)
+        if univ_dist_max is not None:
+            query += " AND univ_dist > 0 AND univ_dist <= ?"
+            params.append(univ_dist_max)
+        if ind_dist_max is not None:
+            query += " AND ind_dist > 0 AND ind_dist <= ?"
+            params.append(ind_dist_max)
+        if req_elite_school:
+            query += " AND (elite_school LIKE 'Yes%' OR elite_school LIKE 'yes%')"
+        if min_households is not None:
+            query += " AND households >= ?"
+            params.append(min_households)
+        if special_rights:
+            rights_list = special_rights.split(',')
+            rights_clauses = []
+            for r in rights_list:
+                if r == '기타':
+                    rights_clauses.append("special_notes != ''")
+                elif r == '대항력없음':
+                    rights_clauses.append("(special_notes IS NULL OR special_notes = '' OR special_notes = '0' OR special_notes = '0.0' OR special_notes LIKE '0 %' OR special_notes LIKE '%대항력 없음%' OR special_notes LIKE '%대항력없음%')")
+                elif r == '법정지상권':
+                    rights_clauses.append("(special_notes LIKE ? OR special_notes LIKE ? OR special_notes LIKE ?)")
+                    params.extend([f"%{r}%", "%토지만매각%", "%건물만매각%"])
+                elif r == '지분경매':
+                    rights_clauses.append("(special_notes LIKE ? OR special_notes LIKE ? OR special_notes LIKE ?)")
+                    params.extend([f"%{r}%", "%지분%", "%공유%"])
+                elif r == '수의계약':
+                    rights_clauses.append("(sale_type = '수의계약' OR special_notes LIKE '%수의계약%')")
+                else:
+                    rights_clauses.append("special_notes LIKE ?")
+                    params.append(f"%{r}%")
+            if rights_clauses:
+                query += f" AND ({' OR '.join(rights_clauses)})"
+        if land_prices:
+            lp_list = land_prices.split(',')
+            lp_clauses = []
+            for lp in lp_list:
+                if lp == '1억이하':
+                    lp_clauses.append("(official_land_price > 0 AND official_land_price <= 100000000)")
+                elif lp == '1억~2억':
+                    lp_clauses.append("(official_land_price > 100000000 AND official_land_price <= 200000000)")
+                elif lp == '2억~3억':
+                    lp_clauses.append("(official_land_price > 200000000 AND official_land_price <= 300000000)")
+            if lp_clauses:
+                query += f" AND ({' OR '.join(lp_clauses)})"
 
-    cursor.execute(query, params)
-    rows = [dict(row) for row in cursor.fetchall()]
-    conn.close()
-    
-    df = pd.DataFrame(rows)
-    output = io.BytesIO()
-    with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
-        df.to_excel(writer, index=False, sheet_name='경공매_추출결과')
-    
-    output.seek(0)
-    
-    headers = {
-        'Content-Disposition': 'attachment; filename="auction_export.xlsx"'
-    }
-    
-    return StreamingResponse(output, headers=headers, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        query += f" LIMIT {_EXPORT_MAX_ROWS}"
+        cursor.execute(query, params)
+        rows = [dict(row) for row in cursor.fetchall()]
+        conn.close()
+        
+        df = pd.DataFrame(rows)
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='xlsxwriter') as writer:
+            df.to_excel(writer, index=False, sheet_name='경공매_추출결과')
+        row_count = len(rows)
+        del df, rows
+        output.seek(0)
+        
+        headers = {
+            'Content-Disposition': 'attachment; filename="auction_export.xlsx"',
+            'X-Export-Row-Count': str(row_count),
+            'X-Export-Row-Limit': str(_EXPORT_MAX_ROWS),
+        }
+        
+        return StreamingResponse(output, headers=headers, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    finally:
+        _EXPORT_EXCEL_LOCK.release()
+        gc.collect()
 
 
 class OverlapExportRequest(BaseModel):
