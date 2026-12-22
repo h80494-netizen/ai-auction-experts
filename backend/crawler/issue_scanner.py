@@ -46,12 +46,13 @@ MAP_DOMAIN_LABELS = {
 
 _MAP_DOMAIN_BACKFILLED = False
 _METRO_REDEV_SYNCED = False
+_NATIONAL_INFRA_SYNCED = False
 _PROCESS_STEP_BACKFILLED = False
 
 
 def ensure_map_domain_column_and_backfill(conn: sqlite3.Connection) -> None:
-    """detected_issues 테이블에 map_domain·process_track·process_step 컬럼을 보장하고 미분류 행 백필 + 서울·경기·인천 정비구역 동기화를 1회 실행합니다."""
-    global _MAP_DOMAIN_BACKFILLED, _METRO_REDEV_SYNCED, _PROCESS_STEP_BACKFILLED
+    """detected_issues 테이블에 map_domain·process_track·process_step 컬럼을 보장하고 미분류 행 백필 + 서울·경기·인천 정비구역 및 제5차 철도망·국토부 도로망 동기화를 1회 실행합니다."""
+    global _MAP_DOMAIN_BACKFILLED, _METRO_REDEV_SYNCED, _NATIONAL_INFRA_SYNCED, _PROCESS_STEP_BACKFILLED
     cur = conn.cursor()
     cur.execute("PRAGMA table_info(detected_issues)")
     cols = {r[1] for r in cur.fetchall()}
@@ -74,6 +75,14 @@ def ensure_map_domain_column_and_backfill(conn: sqlite3.Connection) -> None:
         except Exception as e:
             logger.warning(f"Metro redevelopment auto-sync warning: {e}")
         _METRO_REDEV_SYNCED = True
+
+    if not _NATIONAL_INFRA_SYNCED:
+        try:
+            from crawler.national_infra_sync import sync_national_infra_plans_to_issues
+            sync_national_infra_plans_to_issues(conn)
+        except Exception as e:
+            logger.warning(f"National infra (5th rail / road plan) auto-sync warning: {e}")
+        _NATIONAL_INFRA_SYNCED = True
 
     if not _MAP_DOMAIN_BACKFILLED:
         cur.execute(
@@ -571,6 +580,10 @@ def get_all_issues(
             clauses.append("source LIKE '%나라장터%'")
         elif sf == "kdi":
             clauses.append("source LIKE '%KDI%'")
+        elif sf == "rail_plan":
+            clauses.append("source LIKE '%제5차 철도망%'")
+        elif sf == "road_plan":
+            clauses.append("source LIKE '%국토부 · 도로망%'")
         elif sf == "local":
             clauses.append("(source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%')")
         elif sf == "eiass_all":
@@ -655,6 +668,10 @@ def get_issues_summary_counts(
             clauses.append("source LIKE '%나라장터%'")
         elif sf == "kdi":
             clauses.append("source LIKE '%KDI%'")
+        elif sf == "rail_plan":
+            clauses.append("source LIKE '%제5차 철도망%'")
+        elif sf == "road_plan":
+            clauses.append("source LIKE '%국토부 · 도로망%'")
         elif sf == "local":
             clauses.append("(source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%')")
         elif sf == "eiass_all":
@@ -750,11 +767,13 @@ def get_issues_summary_counts(
             SUM(CASE WHEN source LIKE '%사전환경성검토%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%기후변화영향평가%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%KDI%' THEN 1 ELSE 0 END),
-            SUM(CASE WHEN source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%' THEN 1 ELSE 0 END)
+            SUM(CASE WHEN source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN source LIKE '%제5차 철도망%' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN source LIKE '%국토부 · 도로망%' THEN 1 ELSE 0 END)
         FROM detected_issues WHERE is_real = 1 AND dedup_key IS NOT NULL AND dedup_key != ''
         """
     )
-    sr = cur.fetchone() or (0,) * 9
+    sr = cur.fetchone() or (0,) * 11
     conn.close()
 
     return {
@@ -780,6 +799,8 @@ def get_issues_summary_counts(
             "기후변화영향평가": int(sr[6] or 0),
             "kdi": int(sr[7] or 0),
             "local": int(sr[8] or 0),
+            "rail_plan": int(sr[9] or 0),
+            "road_plan": int(sr[10] or 0),
         },
     }
 

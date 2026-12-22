@@ -486,12 +486,19 @@ def build_source_access_links(item: Dict[str, Any], parsed: Dict[str, Any]) -> D
         "https://www.gg.go.kr",
         "https://www.incheon.go.kr",
         "http://cleanup.seoul.go.kr",
+        "https://www.molit.go.kr",
     ):
         is_direct = False
-        redirect_reason = "지자체 정비사업 포털은 구역별 직링크를 제공하지 않아 메인 화면으로 연결됩니다. 구역명을 복사해 포털 검색창 또는 아래 공식 고시 검색을 이용해 주세요."
-        primary_label = f"{source.split()[0]} 포털 열기"
-        copy_code = clean_name
-        copy_label = "구역·사업명 복사"
+        if "molit.go.kr" in raw_url:
+            redirect_reason = "국토교통부 국가계획(제5차 철도망·제3차 고속도로·제6차 국도/국지도) 마스터 연동 데이터입니다. 아래 노선명 복사 또는 네이버·구글·국토부 집중검색으로 최신 보도자료·노선도를 바로 확인하세요."
+            primary_label = "국토교통부 누리집 열기"
+            copy_code = clean_name
+            copy_label = "노선·도로명 복사"
+        else:
+            redirect_reason = "지자체 정비사업 포털은 구역별 직링크를 제공하지 않아 메인 화면으로 연결됩니다. 구역명을 복사해 포털 검색창 또는 아래 공식 고시 검색을 이용해 주세요."
+            primary_label = f"{source.split()[0]} 포털 열기"
+            copy_code = clean_name
+            copy_label = "구역·사업명 복사"
 
     # 연관 공식 공고·보도자료·노선도 바로검색 링크 (100% 실제 연관 결과 연결)
     google_q = urllib.parse.quote(f'"{clean_name}" 고시 OR 공고 OR 기본계획 OR 노선')
@@ -549,9 +556,26 @@ def _match_domain_infrastructure(
     extra_notes: List[str] = []
 
     if focus_type == "ROAD":
-        # 1) highway_ic_locations 교차 조회 (1차: 사업 고유명 정확 매칭, 2차: 경유 지역 연계 IC 보강)
+        # 0) 국가도로망 동기화 원문의 [예상 나들목(IC) · 분기점(JCT) · 주요 거점 목록] 최우선 파싱
         matched_ics = []
         seen_ic = set()
+        m_ic_sec = re.search(r"\[예상 나들목\(IC\)[^\]]*\]\s*\n([\s\S]+)", orig_text or "")
+        if m_ic_sec:
+            for line in m_ic_sec.group(1).splitlines():
+                m_li = re.match(r"^\s*(?:\d+\.|\-)\s*([^—\-\n]+?)\s*(?:—|\-)\s*(.+)$", line)
+                if m_li:
+                    ic_nm = m_li.group(1).strip()
+                    ic_det = m_li.group(2).strip()
+                    if ic_nm and ic_nm not in seen_ic:
+                        seen_ic.add(ic_nm)
+                        matched_ics.append({
+                            "name": ic_nm,
+                            "sub": "본 노선 예상 IC·거점",
+                            "detail": ic_det,
+                            "tag": "본노선 예정IC",
+                        })
+
+        # 1) highway_ic_locations 교차 조회 (1차: 사업 고유명 정확 매칭, 2차: 경유 지역 연계 IC 보강)
         try:
             for idx_tk, tk in enumerate(primary_tokens[:4]):
                 tag_lbl = "본노선 IC" if idx_tk == 0 else "인근 연계 IC"
@@ -654,6 +678,23 @@ def _match_domain_infrastructure(
     elif focus_type == "RAIL":
         matched_st = []
         seen_st = set()
+        # 0) 제5차 철도망·예정철도 원문의 [예정역사 · 환승거점 목록] 최우선 파싱
+        m_st_sec = re.search(r"\[예정역사[^\]]*\]\s*\n([\s\S]+)", orig_text or "")
+        if m_st_sec:
+            for line in m_st_sec.group(1).splitlines():
+                m_li = re.match(r"^\s*(?:\d+\.|\-)\s*([^—\n]+?)\s*—\s*(.+)$", line)
+                if m_li:
+                    st_nm = m_li.group(1).strip()
+                    st_det = m_li.group(2).strip()
+                    if st_nm and st_nm not in seen_st:
+                        seen_st.add(st_nm)
+                        matched_st.append({
+                            "name": st_nm,
+                            "sub": "본 노선 예정·연계역사",
+                            "detail": st_det,
+                            "tag": "본노선 예정역",
+                        })
+
         # 1) 원문에서 예정역사/역명 추출
         for st_nm in sorted(set(re.findall(r'([가-힣0-9]{2,10}역)(?![사적지|할|량|전|대|학])', full_text))):
             if st_nm not in seen_st and st_nm not in ("지역역", "구역역", "전역역", "권역역"):

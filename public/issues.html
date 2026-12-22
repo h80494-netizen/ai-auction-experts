@@ -1231,7 +1231,7 @@
                 </div>
                 <div class="input-box">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="keywordInput" placeholder="사업·노선·도로·IC·지구명 (예: 제2서울외곽순환도로, 보령-대전, GTX, 재개발)" oninput="onSearchBoxInput()" onkeydown="if(event.key==='Enter') fetchIssues(false)">
+                    <input type="text" id="keywordInput" placeholder="사업·노선·도로번호·IC·지구명 (예: 제5차 철도망, 국도 38호선, 국지도 57, 제2서울외곽순환도로, GTX-D, 재개발)" oninput="onSearchBoxInput()" onkeydown="if(event.key==='Enter') fetchIssues(false)">
                 </div>
                 <div class="sort-group" id="periodChips">
                     <button type="button" class="sort-btn" data-period="today" onclick="selectPeriod('today')">오늘</button>
@@ -1326,6 +1326,8 @@
                     <button type="button" class="cat-tab" data-src="기후변화영향평가" onclick="selectSource('기후변화영향평가')">🌡️ 기후 (<span id="srcCntW">0</span>)</button>
                     <button type="button" class="cat-tab" data-src="kdi" onclick="selectSource('kdi')">📊 KDI (<span id="srcCntKdi">0</span>)</button>
                     <button type="button" class="cat-tab" data-src="local" onclick="selectSource('local')">🏢 시·도 (<span id="srcCntLocal">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="rail_plan" onclick="selectSource('rail_plan')" style="border-color:rgba(167,139,250,0.55); color:#ddd6fe;">🚆 5차철도·예정철도 (<span id="srcCntRailPlan">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="road_plan" onclick="selectSource('road_plan')" style="border-color:rgba(251,146,60,0.55); color:#fed7aa;">🛣️ 고속·광역·국도·국지도 (<span id="srcCntRoadPlan">0</span>)</button>
                 </div>
             </div>
         </section>
@@ -2208,6 +2210,8 @@
             setTxt('srcCntW', sc['기후변화영향평가']);
             setTxt('srcCntKdi', sc['kdi']);
             setTxt('srcCntLocal', sc['local']);
+            setTxt('srcCntRailPlan', sc['rail_plan']);
+            setTxt('srcCntRoadPlan', sc['road_plan']);
         }
 
         function mapDomainToLayerKey(dom) {
