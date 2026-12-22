@@ -1378,12 +1378,17 @@ function getEffectiveMemberPin() {
 function isUserAllowedForRightsAnalysis() {
     if (isAdminSessionActive()) return true;
     const state = window.analysisAccessState || {};
-    const mode = state.access_mode || (state.admin_only ? 'admin_only' : 'all');
-    if (mode === 'all') return true;
-    if (mode === 'selected') {
-        return Boolean(state.member_allowed) || sessionStorage.getItem('member_can_analyze') === '1';
-    }
-    return false;
+    if (typeof state.user_can_analyze === 'boolean') return state.user_can_analyze;
+    const mode = state.access_mode || (state.admin_only ? 'tier1_basic_map' : 'tier3_all');
+    if (mode === 'tier3_all' || mode === 'all') return true;
+    return Boolean(state.member_allowed) || sessionStorage.getItem('member_can_analyze') === '1';
+}
+
+function isUserAllowedForIssues() {
+    if (isAdminSessionActive()) return true;
+    const state = window.analysisAccessState || {};
+    if (typeof state.user_can_issues === 'boolean') return state.user_can_issues;
+    return isUserAllowedForRightsAnalysis();
 }
 
 function isAdminSessionActive() {
@@ -2440,14 +2445,20 @@ async function fetchAnalysisAccessConfig() {
         const json = await res.json();
         if (json.status === 'success') {
             window.analysisAccessState = {
-                access_mode: json.access_mode || (json.admin_only ? 'admin_only' : 'all'),
+                access_mode: json.access_mode || (json.admin_only ? 'tier1_basic_map' : 'tier3_all'),
+                tier: Number(json.tier || 3),
+                tier_label: json.tier_label || '',
                 admin_only: Boolean(json.admin_only),
                 restricted: Boolean(json.restricted),
                 allowed_user_ids: json.allowed_user_ids || [],
                 allowed_user_names: json.allowed_user_names || [],
                 allowed_count: json.allowed_count || 0,
                 member_allowed: Boolean(json.member_allowed),
-                message: json.message || '현재 권리분석은 관리자 및 지정 허용 회원만 이용할 수 있습니다.',
+                user_can_map_basic: json.user_can_map_basic !== false,
+                user_can_map_advanced: Boolean(json.user_can_map_advanced),
+                user_can_issues: Boolean(json.user_can_issues),
+                user_can_analyze: Boolean(json.user_can_analyze),
+                message: json.message || '현재 운영 정책(단계별 권한 제어)에 따라 권리분석·이슈보기 이용이 제한되어 있습니다.',
                 updated_at: json.updated_at || '',
                 ai_model_policy: json.ai_model_policy || {
                     member_ai_mode: 'flash',
@@ -2532,10 +2543,12 @@ function syncAiModelModeUI() {
 }
 
 function applyAnalysisAccessState() {
-    const state = window.analysisAccessState || { access_mode: 'all', admin_only: false, message: '' };
-    const mode = state.access_mode || (state.admin_only ? 'admin_only' : 'all');
+    const state = window.analysisAccessState || { access_mode: 'tier3_all', tier: 3, admin_only: false, message: '' };
+    const mode = state.access_mode || (state.admin_only ? 'tier1_basic_map' : 'tier3_all');
+    const tier = Number(state.tier || (mode === 'tier1_basic_map' || mode === 'admin_only' ? 1 : (mode === 'tier2_full_map' || mode === 'selected' ? 2 : 3)));
     const isAdmin = isAdminSessionActive();
     const isAllowed = isUserAllowedForRightsAnalysis();
+    const canIssues = isUserAllowedForIssues();
     syncAiModelModeUI();
     const restrictBanner = document.getElementById('analysisRestrictionBanner');
     const restrictText = document.getElementById('analysisRestrictionText');
@@ -2545,6 +2558,7 @@ function applyAnalysisAccessState() {
     const headerNoticeBtn = document.getElementById('openNoticeBtnHeader');
     const headerCtrlBtn = document.getElementById('adminAccessControlBtnHeader');
     const headerCenterBtn = document.getElementById('adminCenterBtnHeader');
+    const headerIssuesBtn = document.getElementById('headerIssuesBtn');
     const headerLockBtn = document.getElementById('lockSessionBtnHeader');
     const headerChangeIdBtn = document.getElementById('changeAdminIdBtnHeader');
     const unlockAsAdminBtn = document.getElementById('unlockAsAdminBtn');
@@ -2552,6 +2566,7 @@ function applyAnalysisAccessState() {
     if (headerNoticeBtn) headerNoticeBtn.style.display = isAdmin ? 'inline-flex' : 'none';
     if (headerCtrlBtn) headerCtrlBtn.style.display = isAdmin ? 'inline-flex' : 'none';
     if (headerCenterBtn) headerCenterBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+    if (headerIssuesBtn) headerIssuesBtn.style.display = canIssues ? 'inline-flex' : 'none';
     if (headerLockBtn) headerLockBtn.style.display = isAdmin ? 'inline-flex' : 'none';
     if (headerChangeIdBtn) headerChangeIdBtn.style.display = isAdmin ? 'inline-flex' : 'none';
     if (unlockAsAdminBtn) unlockAsAdminBtn.style.display = isAdmin ? 'inline-flex' : 'none';
@@ -2565,9 +2580,9 @@ function applyAnalysisAccessState() {
         if (adminBanner) adminBanner.style.display = 'none';
         if (caseNumberInput) {
             caseNumberInput.disabled = true;
-            caseNumberInput.placeholder = mode === 'selected'
-                ? '🎯 지정 허용 회원 전용 모드로 제한 중 (관리자 지정 회원만 권리분석 가능)'
-                : '🔒 관리자 전용 모드로 이용 제한 중';
+            caseNumberInput.placeholder = tier === 2
+                ? '🗺️ 2단계(지도보기 전체 허용) 운영 중 — 권리분석·이슈보기 제한'
+                : '🔒 1단계(기본 지도보기 전용) 운영 중 — 권리분석·이슈보기·NPL 제한';
         }
         if (searchCaseBtn) searchCaseBtn.disabled = true;
         if (secondaryInputScreen) secondaryInputScreen.style.display = 'none';
@@ -2582,36 +2597,33 @@ function applyAnalysisAccessState() {
         if (isAdmin) {
             if (adminBanner) adminBanner.style.display = 'flex';
             if (adminStatusLbl && adminSubText) {
-                if (mode === 'admin_only') {
-                    adminStatusLbl.innerText = '🔒 현재 [관리자 1인만 권리분석 가능] 제한 ON';
-                    adminSubText.innerText = '일반 회원의 권리분석은 차단되어 있으며, 관리자 권한으로 정상 이용 중입니다.';
-                } else if (mode === 'selected') {
-                    const cnt = state.allowed_count || (state.allowed_user_ids || []).length || 0;
-                    const namesPreview = (state.allowed_user_names || []).slice(0, 5).join(', ');
-                    adminStatusLbl.innerText = `🎯 현재 [지정 회원(${cnt}명) + 관리자만 권리분석 허용] 모드 ON`;
-                    adminSubText.innerText = cnt > 0
-                        ? `지정 허용 회원(${namesPreview}${cnt > 5 ? ' 외' : ''}) 및 관리자만 권리분석 창을 열 수 있습니다.`
-                        : '현재 지정된 허용 회원이 0명이므로 관리자만 열람 가능합니다. [이용제한 설정]에서 회원을 지정하세요.';
+                const cnt = state.allowed_count || (state.allowed_user_ids || []).length || 0;
+                if (tier === 1) {
+                    adminStatusLbl.innerText = '🔒 현재 [1단계: 기본 지도 전용] 모드 ON';
+                    adminSubText.innerText = `일반 회원은 기본 지도만 이용 가능(NPL·장기미집행·미불용지·이슈·권리분석 차단, 예외 ${cnt}명). 관리자는 전체 이용 중입니다.`;
+                } else if (tier === 2) {
+                    adminStatusLbl.innerText = '🗺️ 현재 [2단계: 지도보기 전체 허용] 모드 ON';
+                    adminSubText.innerText = `일반 회원은 지도보기 전체(NPL·장기미집행·미불용지 포함) 이용 가능, 이슈보기·권리분석 차단(예외 ${cnt}명).`;
                 } else {
-                    adminStatusLbl.innerText = '🔓 현재 [전체 승인 회원 권리분석 허용] 모드';
-                    adminSubText.innerText = '우측 [이용제한 설정] 버튼으로 지정 회원 전용 또는 관리자 전용 모드로 전환할 수 있습니다.';
+                    adminStatusLbl.innerText = '🔓 현재 [3단계: 전체 기능 허용] 모드';
+                    adminSubText.innerText = '승인 회원 모두 이슈보기 · 지도보기 전체 · 권리분석을 이용할 수 있습니다.';
                 }
             }
             if (headerCtrlBtn) {
-                headerCtrlBtn.innerHTML = mode === 'admin_only'
-                    ? '<i class="fa-solid fa-user-lock"></i> 권리분석 제한(관리자전용)'
-                    : (mode === 'selected'
-                        ? `<i class="fa-solid fa-user-check"></i> 권리분석 제한(지정회원 ${state.allowed_count || 0}명)`
-                        : '<i class="fa-solid fa-sliders"></i> 권리분석 제한설정');
-                headerCtrlBtn.style.background = mode === 'admin_only'
+                headerCtrlBtn.innerHTML = tier === 1
+                    ? '<i class="fa-solid fa-user-lock"></i> 권한 1단계(기본지도)'
+                    : (tier === 2
+                        ? '<i class="fa-solid fa-map-location-dot"></i> 권한 2단계(지도전체)'
+                        : '<i class="fa-solid fa-sliders"></i> 권한 3단계(전체허용)');
+                headerCtrlBtn.style.background = tier === 1
                     ? 'rgba(239, 68, 68, 0.28)'
-                    : (mode === 'selected' ? 'rgba(56, 189, 248, 0.24)' : 'rgba(16, 185, 129, 0.2)');
-                headerCtrlBtn.style.borderColor = mode === 'admin_only'
+                    : (tier === 2 ? 'rgba(56, 189, 248, 0.24)' : 'rgba(16, 185, 129, 0.2)');
+                headerCtrlBtn.style.borderColor = tier === 1
                     ? '#ef4444'
-                    : (mode === 'selected' ? '#0284c7' : '#10b981');
-                headerCtrlBtn.style.color = mode === 'admin_only'
+                    : (tier === 2 ? '#0284c7' : '#10b981');
+                headerCtrlBtn.style.color = tier === 1
                     ? '#fca5a5'
-                    : (mode === 'selected' ? '#7dd3fc' : '#6ee7b7');
+                    : (tier === 2 ? '#7dd3fc' : '#6ee7b7');
             }
         } else {
             if (adminBanner) adminBanner.style.display = 'none';
@@ -2665,8 +2677,6 @@ async function loadMembersIntoRestrictionModal() {
             listEl.querySelectorAll('input.modal-member-rights-chk').forEach(chk => {
                 chk.addEventListener('change', () => {
                     updateModalCount();
-                    const selRadio = document.querySelector('input[name="analysisAccessModeRadio"][value="selected"]');
-                    if (selRadio && chk.checked) selRadio.checked = true;
                 });
             });
             updateModalCount();
@@ -2683,11 +2693,12 @@ function openAnalysisRestrictionModal() {
     }
     const modal = document.getElementById('analysisRestrictionModal');
     if (!modal) return;
-    const state = window.analysisAccessState || { access_mode: 'all', admin_only: false, message: '' };
-    const mode = state.access_mode || (state.admin_only ? 'admin_only' : 'all');
+    const state = window.analysisAccessState || { access_mode: 'tier3_all', tier: 3, admin_only: false, message: '' };
+    const tier = Number(state.tier || (state.access_mode === 'tier1_basic_map' || state.access_mode === 'admin_only' ? 1 : (state.access_mode === 'tier2_full_map' || state.access_mode === 'selected' ? 2 : 3)));
+    const normalizedMode = tier === 1 ? 'tier1_basic_map' : (tier === 2 ? 'tier2_full_map' : 'tier3_all');
     const radios = document.getElementsByName('analysisAccessModeRadio');
     for (const r of radios) {
-        r.checked = (r.value === mode);
+        r.checked = (r.value === normalizedMode);
     }
     const msgInput = document.getElementById('restrictionMessageInput');
     if (msgInput && state.message) {
@@ -2709,7 +2720,7 @@ async function handleSaveAnalysisRestriction() {
         return;
     }
     const radios = document.getElementsByName('analysisAccessModeRadio');
-    let accessMode = 'all';
+    let accessMode = 'tier3_all';
     for (const r of radios) {
         if (r.checked) accessMode = r.value;
     }
@@ -2726,7 +2737,7 @@ async function handleSaveAnalysisRestriction() {
             body: JSON.stringify({
                 admin_key: key,
                 access_mode: accessMode,
-                admin_only: accessMode === 'admin_only',
+                admin_only: accessMode === 'tier1_basic_map' || accessMode === 'admin_only',
                 allowed_user_ids: checkedIds,
                 message: message
             })
@@ -2735,12 +2746,18 @@ async function handleSaveAnalysisRestriction() {
         if (json.status === 'success') {
             window.analysisAccessState = {
                 access_mode: json.access_mode || accessMode,
+                tier: Number(json.tier || 3),
+                tier_label: json.tier_label || '',
                 admin_only: Boolean(json.admin_only),
                 restricted: Boolean(json.restricted),
                 allowed_user_ids: json.allowed_user_ids || checkedIds,
                 allowed_user_names: json.allowed_user_names || [],
                 allowed_count: json.allowed_count || checkedIds.length,
                 member_allowed: Boolean(json.member_allowed),
+                user_can_map_basic: json.user_can_map_basic !== false,
+                user_can_map_advanced: Boolean(json.user_can_map_advanced),
+                user_can_issues: Boolean(json.user_can_issues),
+                user_can_analyze: Boolean(json.user_can_analyze),
                 message: json.message || message,
                 updated_at: json.updated_at || ''
             };

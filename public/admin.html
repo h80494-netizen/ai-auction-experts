@@ -511,26 +511,31 @@
                             style="padding: 3px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 800; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;">확인
                             중...</span>
                     </div>
+                    <div style="font-size: 0.78rem; color: #94a3b8; line-height: 1.5; margin-bottom: 6px;">
+                        • <strong style="color:#fca5a5;">1단계</strong>: 지도보기만 허용 (<span style="color:#fda4af;">NPL·장기미집행·미불용지탐색·이슈보기·권리분석 차단</span>)<br>
+                        • <strong style="color:#7dd3fc;">2단계</strong>: 지도보기 전체 허용 (NPL·장기미집행·미불용지탐색 포함 / <span style="color:#fde68a;">이슈보기·권리분석 차단</span>)<br>
+                        • <strong style="color:#6ee7b7;">3단계</strong>: 이슈보기 · 지도보기(전체) · 권리분석 모두 허용
+                    </div>
                     <div style="display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap;">
                         <input type="text" id="adminPageRestrictionMsg" class="form-ctrl"
                             style="flex: 1; min-width: 260px;" placeholder="비허용 일반 회원에게 표시할 제한 안내 문구 입력">
                     </div>
                 </div>
                 <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                    <button type="button" id="btnModeAll" onclick="updateRightsAnalysisAccessFromAdmin('all')"
-                        class="action-btn"
-                        style="background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981; padding: 10px 14px;">
-                        <i class="fa-solid fa-lock-open"></i> 전체 승인회원 허용
+                    <button type="button" id="btnModeTier1"
+                        onclick="updateRightsAnalysisAccessFromAdmin('tier1_basic_map')" class="action-btn"
+                        style="background: #ef4444; color: #fff; font-weight: 800; padding: 10px 14px;">
+                        <i class="fa-solid fa-user-lock"></i> 1단계: 기본 지도 전용
                     </button>
-                    <button type="button" id="btnModeSelected" onclick="updateRightsAnalysisAccessFromAdmin('selected')"
-                        class="action-btn"
-                        style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid #0284c7; font-weight: 800; padding: 10px 14px;">
-                        <i class="fa-solid fa-user-check"></i> 지정 회원만 허용
+                    <button type="button" id="btnModeTier2"
+                        onclick="updateRightsAnalysisAccessFromAdmin('tier2_full_map')" class="action-btn"
+                        style="background: rgba(56, 189, 248, 0.22); color: #38bdf8; border: 1px solid #0284c7; font-weight: 800; padding: 10px 14px;">
+                        <i class="fa-solid fa-map-location-dot"></i> 2단계: 지도보기 전체
                     </button>
-                    <button type="button" id="btnModeAdminOnly"
-                        onclick="updateRightsAnalysisAccessFromAdmin('admin_only')" class="action-btn"
-                        style="background: #ef4444; color: #fff; font-weight: 800; padding: 10px 15px;">
-                        <i class="fa-solid fa-user-lock"></i> 관리자 1인만 허용
+                    <button type="button" id="btnModeTier3"
+                        onclick="updateRightsAnalysisAccessFromAdmin('tier3_all')" class="action-btn"
+                        style="background: rgba(16, 185, 129, 0.22); color: #34d399; border: 1px solid #10b981; font-weight: 800; padding: 10px 14px;">
+                        <i class="fa-solid fa-lock-open"></i> 3단계: 전체 허용
                     </button>
                 </div>
             </div>
@@ -539,10 +544,10 @@
                 <div
                     style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
                     <span style="font-size: 0.84rem; font-weight: 700; color: #cbd5e1;">
-                        <i class="fa-solid fa-bullseye" style="color: #38bdf8;"></i> 권리분석 · 지도보기 NPL 열람 지정 회원 선택 <span
+                        <i class="fa-solid fa-bullseye" style="color: #38bdf8;"></i> 특별 예외 허용 회원 지정 (1·2단계에서도 전체 기능 이용 가능) <span
                             id="selectedRightsUsersCountLabel" style="color: #38bdf8;">(0명 지정됨)</span>
                         <span style="font-size: 0.77rem; color: #94a3b8; font-weight: 400; margin-left: 6px;">※ 회원 이름을
-                            클릭하면 즉시 권리분석 및 지도보기 NPL 이용 권한이 ON/OFF 됩니다.</span>
+                            클릭하면 해당 회원만 예외로 이슈보기·지도전체·권리분석이 ON/OFF 됩니다.</span>
                     </span>
                 </div>
                 <div id="adminSelectedUsersPills" style="display: flex; gap: 7px; flex-wrap: wrap;">
@@ -1615,26 +1620,32 @@
                     const badge = document.getElementById('adminPageAccessBadge');
                     const msgInput = document.getElementById('adminPageRestrictionMsg');
                     if (msgInput && json.message) msgInput.value = json.message;
-                    const mode = json.access_mode || (json.admin_only ? 'admin_only' : 'all');
+                    const tier = Number(json.tier || (json.access_mode === 'tier1_basic_map' || json.access_mode === 'admin_only' ? 1 : (json.access_mode === 'tier2_full_map' || json.access_mode === 'selected' ? 2 : 3)));
                     const allowedCnt = json.allowed_count || 0;
                     if (badge) {
-                        if (mode === 'admin_only') {
-                            badge.innerText = '🔒 관리자 1인 전용 제한 ON (일반회원 전체 차단중)';
+                        if (tier === 1) {
+                            badge.innerText = `🔒 1단계: 기본 지도 전용 (NPL·장기미집행·미불용지·이슈·권리분석 차단 / 예외 ${allowedCnt}명)`;
                             badge.style.background = 'rgba(239, 68, 68, 0.22)';
                             badge.style.color = '#fca5a5';
                             badge.style.borderColor = '#ef4444';
-                        } else if (mode === 'selected') {
-                            badge.innerText = `🎯 지정 회원만 허용 ON (지정 ${allowedCnt}명 + 관리자 열람 가능)`;
+                        } else if (tier === 2) {
+                            badge.innerText = `🗺️ 2단계: 지도보기 전체 허용 (이슈보기·권리분석 차단 / 예외 ${allowedCnt}명)`;
                             badge.style.background = 'rgba(56, 189, 248, 0.22)';
                             badge.style.color = '#38bdf8';
                             badge.style.borderColor = '#0284c7';
                         } else {
-                            badge.innerText = '🔓 전체 승인회원 허용 중';
+                            badge.innerText = '🔓 3단계: 전체 허용 (이슈보기 · 지도보기 · 권리분석 모두)';
                             badge.style.background = 'rgba(16, 185, 129, 0.2)';
                             badge.style.color = '#34d399';
                             badge.style.borderColor = '#10b981';
                         }
                     }
+                    const b1 = document.getElementById('btnModeTier1');
+                    const b2 = document.getElementById('btnModeTier2');
+                    const b3 = document.getElementById('btnModeTier3');
+                    if (b1) b1.style.boxShadow = tier === 1 ? '0 0 0 2px #fca5a5' : 'none';
+                    if (b2) b2.style.boxShadow = tier === 2 ? '0 0 0 2px #7dd3fc' : 'none';
+                    if (b3) b3.style.boxShadow = tier === 3 ? '0 0 0 2px #6ee7b7' : 'none';
                     renderSelectedUsersPills();
                 }
             } catch (e) {
@@ -1695,11 +1706,11 @@
         async function updateRightsAnalysisAccessFromAdmin(modeOrBool) {
             const msgInput = document.getElementById('adminPageRestrictionMsg');
             const message = msgInput ? msgInput.value.trim() : '';
-            let targetMode = 'all';
+            let targetMode = 'tier3_all';
             if (typeof modeOrBool === 'string') {
                 targetMode = modeOrBool;
             } else {
-                targetMode = modeOrBool ? 'admin_only' : 'all';
+                targetMode = modeOrBool ? 'tier1_basic_map' : 'tier3_all';
             }
             try {
                 const res = await fetch('/api/admin/analysis_access_config', {
@@ -1708,7 +1719,7 @@
                     body: JSON.stringify({
                         admin_key: currentAdminKey,
                         access_mode: targetMode,
-                        admin_only: targetMode === 'admin_only',
+                        admin_only: targetMode === 'tier1_basic_map' || targetMode === 'admin_only',
                         message: message
                     })
                 });

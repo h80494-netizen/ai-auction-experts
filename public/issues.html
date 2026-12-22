@@ -2078,9 +2078,84 @@
             document.getElementById('procGuideBody').innerHTML = renderVerticalProcessTree(viewModel);
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
+        // 모든 /api/issues 요청에 관리자키·회원PIN 헤더 자동 첨부 (3단계 권한 제어 연동)
+        (function installIssuesAuthFetchHook() {
+            const origFetch = window.fetch.bind(window);
+            window.fetch = function(input, init) {
+                try {
+                    const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+                    if (urlStr.startsWith('/api/issues')) {
+                        const ak = (sessionStorage.getItem('admin_board_key') || '').trim();
+                        const up = (sessionStorage.getItem('member_auth_pin') || '').trim();
+                        const opts = Object.assign({}, init || {});
+                        const hdrs = new Headers(opts.headers || {});
+                        if (ak) hdrs.set('X-Admin-Key', ak);
+                        if (up) hdrs.set('X-User-Pin', up);
+                        opts.headers = hdrs;
+                        return origFetch(input, opts);
+                    }
+                } catch (_) {}
+                return origFetch(input, init);
+            };
+        })();
+
+        function renderIssuesAccessDeniedOverlay(tier, message) {
+            const existing = document.getElementById('issuesAccessBlockedOverlay');
+            if (existing) existing.remove();
+            const div = document.createElement('div');
+            div.id = 'issuesAccessBlockedOverlay';
+            div.style.cssText = 'position:fixed; inset:0; z-index:99999; background:rgba(2,6,23,0.96); display:flex; align-items:center; justify-content:center; padding:24px; backdrop-filter:blur(8px);';
+            div.innerHTML = `
+                <div style="max-width:520px; width:100%; background:linear-gradient(135deg, rgba(30,41,59,0.96), rgba(15,23,42,0.98)); border:1.5px solid rgba(239,68,68,0.6); border-radius:16px; padding:28px 26px; text-align:center; box-shadow:0 16px 48px rgba(0,0,0,0.6);">
+                    <div style="width:56px; height:56px; border-radius:50%; margin:0 auto 14px; background:rgba(239,68,68,0.18); border:1px solid #ef4444; display:flex; align-items:center; justify-content:center; color:#fca5a5; font-size:1.5rem;">
+                        <i class="fa-solid fa-lock"></i>
+                    </div>
+                    <h2 style="margin:0 0 10px; font-size:1.22rem; font-weight:900; color:#f8fafc;">이슈보기 이용 권한 제한 안내</h2>
+                    <div style="display:inline-block; margin-bottom:12px; padding:3px 11px; border-radius:999px; background:rgba(239,68,68,0.18); border:1px solid rgba(248,113,113,0.45); color:#fca5a5; font-size:0.78rem; font-weight:800;">
+                        현재 ${tier}단계 운영 모드 적용 중
+                    </div>
+                    <p style="margin:0 0 20px; font-size:0.88rem; color:#cbd5e1; line-height:1.65;">
+                        ${escapeHtml(message || '이슈보기 기능은 3단계(전체 허용) 모드 또는 관리자·지정 허용 회원만 이용할 수 있습니다.')}<br>
+                        <span style="color:#7dd3fc;">지도보기에서 경공매·상권·입지·실거래 시세 분석을 이용해 주세요.</span>
+                    </p>
+                    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+                        <a href="/map.html?v=35" class="btn btn-primary" style="padding:10px 18px; font-size:0.88rem; text-decoration:none;">
+                            <i class="fa-solid fa-map-location-dot"></i> 지도보기로 이동
+                        </a>
+                        <a href="/index.html" class="btn" style="padding:10px 18px; font-size:0.88rem; text-decoration:none;">
+                            <i class="fa-solid fa-house"></i> 메인 대시보드
+                        </a>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(div);
+        }
+
+        async function checkIssuesPageAccessAndBoot() {
+            try {
+                const ak = (sessionStorage.getItem('admin_board_key') || '').trim();
+                const up = (sessionStorage.getItem('member_auth_pin') || '').trim();
+                const pin = ak || up;
+                const qs = pin ? `?user_pin=${encodeURIComponent(pin)}` : '';
+                const res = await fetch(`/api/analysis_access_config${qs}`, { cache: 'no-store' });
+                const json = await res.json();
+                if (json && json.status === 'success' && json.user_can_issues === false) {
+                    const tier = Number(json.tier || 1);
+                    renderIssuesAccessDeniedOverlay(
+                        tier,
+                        `현재 ${tier}단계(${tier === 1 ? '기본 지도 전용' : '지도보기 전체 허용'}) 모드로 운영 중입니다. 이슈보기는 3단계 전체 허용 또는 관리자·지정회원만 이용할 수 있습니다.`
+                    );
+                    return;
+                }
+            } catch (e) {
+                console.warn('Issues access check warning:', e);
+            }
             renderProcessTrackFilterRows(null);
             fetchIssues(false);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            checkIssuesPageAccessAndBoot();
         });
 
         function showToast(msg) {

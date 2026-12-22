@@ -382,35 +382,35 @@
                         권리분석 이용 허용 대상 선택 (3단계 모드)
                     </label>
                     <div style="display:flex; flex-direction:column; gap:10px; background:rgba(255,255,255,0.04); padding:12px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.1);">
-                        <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:0.92rem; color:#86efac; font-weight:700;">
-                            <input type="radio" name="analysisAccessModeRadio" value="all" checked style="margin-top:3px;">
+                        <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:0.92rem; color:#fca5a5; font-weight:700;">
+                            <input type="radio" name="analysisAccessModeRadio" value="tier1_basic_map" style="margin-top:3px;">
                             <div>
-                                <div>🔓 전체 승인 회원 이용 허용 (기본 운영 모드)</div>
-                                <div style="font-size:0.78rem; color:#94a3b8; font-weight:400; margin-top:2px;">승인된 정회원 및 관리자 모두 권리분석 창을 자유롭게 이용할 수 있습니다.</div>
+                                <div>🔒 1단계: 기본 지도보기 전용 (NPL·장기미집행·미불용지·이슈·권리분석 차단)</div>
+                                <div style="font-size:0.78rem; color:#94a3b8; font-weight:400; margin-top:2px;">일반 회원은 기본 지도보기만 이용 가능하며, 지도 내 NPL·장기미집행·미불용지탐색과 이슈보기·권리분석은 모두 차단됩니다.</div>
                             </div>
                         </label>
                         <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:0.92rem; color:#38bdf8; font-weight:700; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.1);">
-                            <input type="radio" name="analysisAccessModeRadio" value="selected" style="margin-top:3px;">
+                            <input type="radio" name="analysisAccessModeRadio" value="tier2_full_map" style="margin-top:3px;">
                             <div style="flex:1;">
-                                <div>🎯 내가 지정한 회원 + 관리자만 권리분석 이용 허용</div>
-                                <div style="font-size:0.78rem; color:#94a3b8; font-weight:400; margin-top:2px;">관리자와 아래에서 체크(지정)한 정회원만 권리분석 창이 열리며, 미지정 회원은 제한 안내가 표시됩니다.</div>
+                                <div>🗺️ 2단계: 지도보기 전체 허용 (이슈보기·권리분석 차단)</div>
+                                <div style="font-size:0.78rem; color:#94a3b8; font-weight:400; margin-top:2px;">일반 회원은 지도보기 전체(NPL 물건·장기미집행·미불용지탐색 포함)를 이용할 수 있으며, 이슈보기와 권리분석만 제한됩니다.</div>
                             </div>
                         </label>
-                        <div id="modalSelectedMembersBox" style="margin-left:22px; padding:10px 12px; border-radius:8px; background:rgba(15, 23, 42, 0.85); border:1px solid rgba(56, 189, 248, 0.35); max-height:165px; overflow-y:auto;">
+                        <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:0.92rem; color:#86efac; font-weight:700; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.1);">
+                            <input type="radio" name="analysisAccessModeRadio" value="tier3_all" checked style="margin-top:3px;">
+                            <div>
+                                <div>🔓 3단계: 전체 기능 허용 (이슈보기 · 지도보기 · 권리분석 모두 허용)</div>
+                                <div style="font-size:0.78rem; color:#94a3b8; font-weight:400; margin-top:2px;">승인된 정회원 및 관리자 모두 이슈보기, 지도보기 전체, 9단계 권리분석을 자유롭게 이용할 수 있습니다.</div>
+                            </div>
+                        </label>
+                        <div id="modalSelectedMembersBox" style="margin-top:4px; padding:10px 12px; border-radius:8px; background:rgba(15, 23, 42, 0.85); border:1px solid rgba(56, 189, 248, 0.35); max-height:165px; overflow-y:auto;">
                             <div style="font-size:0.79rem; color:#7dd3fc; font-weight:700; margin-bottom:6px;">
-                                <i class="fa-solid fa-user-check"></i> 권리분석 허용 회원 체크리스트 <span id="modalSelectedCountSpan">(0명 선택됨)</span>
+                                <i class="fa-solid fa-user-check"></i> 특별 예외 허용 회원 (1·2단계에서도 전체 기능 이용 가능) <span id="modalSelectedCountSpan">(0명 선택됨)</span>
                             </div>
                             <div id="modalSelectedMembersList" style="display:flex; flex-wrap:wrap; gap:6px;">
                                 <span style="font-size:0.78rem; color:#64748b;">정회원 명부를 불러오는 중...</span>
                             </div>
                         </div>
-                        <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:0.92rem; color:#fca5a5; font-weight:700; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.1);">
-                            <input type="radio" name="analysisAccessModeRadio" value="admin_only" style="margin-top:3px;">
-                            <div>
-                                <div>🔒 관리자 1인만 권리분석 이용 허용 (일반 회원 전체 제한)</div>
-                                <div style="font-size:0.78rem; color:#94a3b8; font-weight:400; margin-top:2px;">관리자로 로그인한 경우에만 사건 조회 및 9단계 권리분석이 실행됩니다.</div>
-                            </div>
-                        </label>
                     </div>
                 </div>
 
@@ -483,7 +483,7 @@
                     <button id="adminCenterBtnHeader" type="button" onclick="openAdminCenterExclusive()" class="primary-btn" style="display:none; background:rgba(245, 158, 11, 0.15); border-color:#f59e0b; color:#fbbf24; font-size:0.95rem; padding:8px 14px; white-space: nowrap; flex-shrink: 0;" title="관리자 전용 센터 (회원·신청 DB, 접속자 모니터, 관리자 ID 변경)">
                         <i class="fa-solid fa-crown"></i> 관리자 센터
                     </button>
-                    <button onclick="window.open('/issues.html', '_blank')" class="primary-btn" style="background:var(--neon-purple); border-color:var(--neon-purple); font-size:0.95rem; padding:8px 14px; white-space: nowrap; flex-shrink: 0;">
+                    <button id="headerIssuesBtn" onclick="window.open('/issues.html', '_blank')" class="primary-btn" style="background:var(--neon-purple); border-color:var(--neon-purple); font-size:0.95rem; padding:8px 14px; white-space: nowrap; flex-shrink: 0;">
                         <i class="fa-solid fa-newspaper"></i> 이슈보기
                     </button>
                     <button onclick="window.open('/map.html?v=34&t=' + Date.now(), '_blank')" class="primary-btn" style="background:var(--neon-blue); border-color:var(--neon-blue); font-size:0.95rem; padding:8px 14px; white-space: nowrap; flex-shrink: 0;">
@@ -760,6 +760,6 @@
         </section>
     </main>
 
-    <script src="script.js?v=18"></script>
+    <script src="script.js?v=19"></script>
 </body>
 </html>

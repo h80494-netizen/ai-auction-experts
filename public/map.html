@@ -1565,8 +1565,8 @@
         <div class="top-brand" style="cursor:pointer;" onclick="window.location.href='/'" title="메인 대시보드로 돌아가기">
             <i class="fa-solid fa-house"></i> 메인 대시보드
         </div>
-        <div class="top-brand" style="cursor:pointer; margin-left: 10px; color: var(--neon-purple);"
-            onclick="window.open('/issues.html', '_blank')" title="전국 이슈 스캐너 보기">
+        <div id="mapTopIssuesBtn" class="top-brand" style="cursor:pointer; margin-left: 10px; color: var(--neon-purple);"
+            onclick="if(typeof window.isMapUserAllowedForIssues==='function' && !window.isMapUserAllowedForIssues()){ window.alertMapRightsAndNplRestriction('이슈보기'); return; } window.open('/issues.html', '_blank')" title="전국 이슈 스캐너 보기">
             <i class="fa-solid fa-newspaper"></i> 이슈보기
         </div>
         <div class="top-brand" style="cursor:pointer; margin-left: 10px; color: #f59e0b;" onclick="toggleMapNotice()"
@@ -2877,7 +2877,7 @@
         </div>
         <div class="panel-content">
 
-            <div class="toggle-row"
+            <div id="row-unexecuted-auctions" class="toggle-row"
                 style="margin-bottom: 10px; border-bottom: 1px dashed #e2e8f0; padding-bottom: 8px;">
                 <div class="toggle-label" style="font-weight: 800;"
                     title="기존 레이어·물건을 유지한 채 10년+ 장기미집행 보상예정 물건을 ★별표와 구역으로 강조 표시합니다"><i class="fa-solid fa-star"
@@ -2887,7 +2887,7 @@
             </div>
 
             <!-- 미불용지 탐색 (V-World 연속지적도 기반 개인소유 도·천·구 포인트 좌표) -->
-            <div style="margin-bottom: 15px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
+            <div id="row-unpaid-land-section" style="margin-bottom: 15px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
                 <div class="toggle-row" style="margin-bottom: 4px; padding-bottom: 0; border-bottom: none;">
                     <div class="toggle-label" style="font-weight: 800; color: #b45309;"
                         title="V-World 연속지적도 + 토지소유정보 실시간 조회로 지목이 도·천·구이며 소유자가 '개인'인 미불용지 후보 필지를 포인트 좌표로 표시합니다">
@@ -3836,9 +3836,9 @@
                 if (typeof window.ensureMapRightsAndNplAccessLoaded === 'function') {
                     await window.ensureMapRightsAndNplAccessLoaded();
                 }
-                if (typeof window.isMapUserAllowedForRightsAndNpl === 'function' && !window.isMapUserAllowedForRightsAndNpl()) {
+                if (typeof window.isMapUserAllowedForMapAdvanced === 'function' && !window.isMapUserAllowedForMapAdvanced()) {
                     this.classList.remove('active');
-                    window.alertMapRightsAndNplRestriction('NPL 물건 조회 및 NPL 권리분석');
+                    window.alertMapRightsAndNplRestriction('지도보기 NPL 물건 조회');
                     return;
                 }
                 this.classList.toggle('active');
@@ -8610,8 +8610,8 @@
             const activeSaleTypes = [];
             if (isAuctionActive) activeSaleTypes.push('경매');
             if (isPublicActive) activeSaleTypes.push('공매');
-            const canUseNplNow = (typeof window.isMapUserAllowedForRightsAndNpl === 'function')
-                ? window.isMapUserAllowedForRightsAndNpl()
+            const canUseNplNow = (typeof window.isMapUserAllowedForMapAdvanced === 'function')
+                ? window.isMapUserAllowedForMapAdvanced()
                 : false;
             if (isNplActive && canUseNplNow) activeSaleTypes.push('NPL');
             if (activeSaleTypes.length === 0) return null;
@@ -8925,6 +8925,14 @@
             const cb = document.getElementById('toggle-unexecuted-auctions');
             if (!cb) return;
             if (cb.checked) {
+                if (typeof window.ensureMapRightsAndNplAccessLoaded === 'function') {
+                    await window.ensureMapRightsAndNplAccessLoaded();
+                }
+                if (typeof window.isMapUserAllowedForMapAdvanced === 'function' && !window.isMapUserAllowedForMapAdvanced()) {
+                    cb.checked = false;
+                    window.alertMapRightsAndNplRestriction('보상예정(장기미집행 ★)');
+                    return;
+                }
                 if (!map.hasLayer(layers.unexecutedZones)) map.addLayer(layers.unexecutedZones);
                 if (!map.hasLayer(layers.unexecutedOverlay)) map.addLayer(layers.unexecutedOverlay);
                 await refreshUnexecutedOverlay(true);
@@ -8940,14 +8948,20 @@
         window.refreshUnexecutedOverlay = async function (showToast = false) {
             const cb = document.getElementById('toggle-unexecuted-auctions');
             if (!cb || !cb.checked) return;
+            if (typeof window.isMapUserAllowedForMapAdvanced === 'function' && !window.isMapUserAllowedForMapAdvanced()) {
+                cb.checked = false;
+                layers.unexecutedZones.clearLayers();
+                layers.unexecutedOverlay.clearLayers();
+                return;
+            }
 
             const bounds = map.getBounds();
             const qBounds = `min_lat=${bounds.getSouth()}&max_lat=${bounds.getNorth()}&min_lng=${bounds.getWest()}&max_lng=${bounds.getEast()}`;
 
             // 1) 현재 화면 내 10년+ 장기미집행 해당 경공매·(권한자 한정 NPL) 물건에 별표(★) 마커 오버레이 (기존 물건/레이어 유지!)
             try {
-                const canUseNplOverlay = (typeof window.isMapUserAllowedForRightsAndNpl === 'function')
-                    ? window.isMapUserAllowedForRightsAndNpl()
+                const canUseNplOverlay = (typeof window.isMapUserAllowedForMapAdvanced === 'function')
+                    ? window.isMapUserAllowedForMapAdvanced()
                     : false;
                 const overlaySaleType = canUseNplOverlay ? '%EC%A0%84%EC%B2%B4' : '%EA%B2%BD%EB%A7%A4,%EA%B3%B5%EB%A7%A4';
                 const authQs = (typeof window.getMapAuthQueryParams === 'function') ? window.getMapAuthQueryParams() : '';
@@ -9025,7 +9039,8 @@
             layers.unexecutedZones.clearLayers();
             if (map.getZoom() >= 12) {
                 try {
-                    const resZ = await fetch(`/api/map/unexecuted_facilities?${qBounds}`);
+                    const authQsZ = (typeof window.getMapAuthQueryParams === 'function') ? window.getMapAuthQueryParams() : '';
+                    const resZ = await fetch(`/api/map/unexecuted_facilities?${qBounds}${authQsZ}`);
                     const jsonZ = await resZ.json();
                     const curYr = new Date().getFullYear();
                     if (jsonZ && jsonZ.status === 'success' && Array.isArray(jsonZ.data)) {
@@ -9061,11 +9076,20 @@
         // ==================== 미불용지 탐색 (V-World 연속지적도 · 개인소유 도·천·구 포인트 좌표) ====================
         let unpaidLandAbortController = null;
 
-        window.toggleUnpaidLandLayer = function () {
+        window.toggleUnpaidLandLayer = async function () {
             const cb = document.getElementById('toggle-unpaid-land');
             const subPanel = document.getElementById('unpaid-land-sub-panel');
             if (!cb) return;
             if (cb.checked) {
+                if (typeof window.ensureMapRightsAndNplAccessLoaded === 'function') {
+                    await window.ensureMapRightsAndNplAccessLoaded();
+                }
+                if (typeof window.isMapUserAllowedForMapAdvanced === 'function' && !window.isMapUserAllowedForMapAdvanced()) {
+                    cb.checked = false;
+                    if (subPanel) subPanel.style.display = 'none';
+                    window.alertMapRightsAndNplRestriction('미불용지 탐색 (개인 도·천·구)');
+                    return;
+                }
                 if (subPanel) subPanel.style.display = 'block';
                 if (!map.hasLayer(layers.unpaidLand)) map.addLayer(layers.unpaidLand);
                 refreshUnpaidLandOverlay(true);
@@ -9084,6 +9108,11 @@
             const cb = document.getElementById('toggle-unpaid-land');
             const statusEl = document.getElementById('unpaid-land-status-text');
             if (!cb || !cb.checked) return;
+            if (typeof window.isMapUserAllowedForMapAdvanced === 'function' && !window.isMapUserAllowedForMapAdvanced()) {
+                cb.checked = false;
+                layers.unpaidLand.clearLayers();
+                return;
+            }
 
             const zoomNow = map.getZoom();
             if (liveRefresh && zoomNow < 15) {
@@ -9112,7 +9141,8 @@
             }
 
             const b = map.getBounds();
-            const url = `/api/map/unpaid_land?min_lat=${b.getSouth()}&max_lat=${b.getNorth()}&min_lng=${b.getWest()}&max_lng=${b.getEast()}&jimoks=${encodeURIComponent(checkedJimoks.join(','))}&zoom=${zoomNow}&live_refresh=${liveRefresh ? 'true' : 'false'}`;
+            const authQsU = (typeof window.getMapAuthQueryParams === 'function') ? window.getMapAuthQueryParams() : '';
+            const url = `/api/map/unpaid_land?min_lat=${b.getSouth()}&max_lat=${b.getNorth()}&min_lng=${b.getWest()}&max_lng=${b.getEast()}&jimoks=${encodeURIComponent(checkedJimoks.join(','))}&zoom=${zoomNow}&live_refresh=${liveRefresh ? 'true' : 'false'}${authQsU}`;
 
             try {
                 const res = await fetch(url, { signal: unpaidLandAbortController.signal });
@@ -19833,31 +19863,55 @@
             return up ? `&user_pin=${encodeURIComponent(up)}` : '';
         };
 
+        window.isMapUserAllowedForMapAdvanced = function () {
+            if (window.isMapAdminSessionActive()) return true;
+            const st = window.mapAnalysisAccessState || {};
+            if (!st.loaded) return false;
+            if (typeof st.user_can_map_advanced === 'boolean') return st.user_can_map_advanced;
+            const tier = Number(st.tier || (st.access_mode === 'tier1_basic_map' || st.access_mode === 'admin_only' ? 1 : (st.access_mode === 'tier2_full_map' || st.access_mode === 'selected' ? 2 : 3)));
+            return Boolean(tier >= 2 || st.member_allowed || st.user_can_analyze);
+        };
+
+        window.isMapUserAllowedForIssues = function () {
+            if (window.isMapAdminSessionActive()) return true;
+            const st = window.mapAnalysisAccessState || {};
+            if (!st.loaded) return false;
+            if (typeof st.user_can_issues === 'boolean') return st.user_can_issues;
+            return window.isMapUserAllowedForRightsAndNpl();
+        };
+
         window.isMapUserAllowedForRightsAndNpl = function () {
             if (window.isMapAdminSessionActive()) return true;
             const st = window.mapAnalysisAccessState || {};
             if (!st.loaded) return false;
-            if (st.user_can_analyze === true) return true;
-            const mode = st.access_mode || (st.admin_only ? 'admin_only' : 'all');
-            if (mode === 'all') return true;
-            if (mode === 'selected') {
-                return Boolean(st.member_allowed && st.user_can_analyze);
-            }
-            return false;
+            if (typeof st.user_can_analyze === 'boolean') return st.user_can_analyze;
+            const mode = st.access_mode || (st.admin_only ? 'tier1_basic_map' : 'tier3_all');
+            if (mode === 'tier3_all' || mode === 'all') return true;
+            return Boolean(st.member_allowed);
         };
 
         window.alertMapRightsAndNplRestriction = function (featureLabel = 'NPL 및 권리분석') {
             const st = window.mapAnalysisAccessState || {};
-            const mode = st.access_mode || (st.admin_only ? 'admin_only' : 'all');
-            const baseMsg = mode === 'admin_only'
-                ? `🔒 현재 [${featureLabel}] 기능은 관리자 전용 모드로 이용이 제한되어 있습니다.\n일반 회원분들은 지도·상권·입지·실거래 시세 분석 기능을 이용해 주시기 바랍니다.`
-                : `🔒 현재 [${featureLabel}] 기능은 관리자가 지정한 허용 회원만 이용할 수 있습니다.\n일반 회원분들은 지도·상권·입지·실거래 시세 분석 기능을 이용해 주시기 바랍니다.`;
+            const tier = Number(st.tier || (st.admin_only ? 1 : 3));
+            const baseMsg = tier === 1
+                ? `🔒 현재 1단계(기본 지도보기 전용) 운영 모드로 [${featureLabel}] 이용이 제한되어 있습니다.\n일반 경공매 지도·학군·상권·실거래 시세 분석 기능을 이용해 주시기 바랍니다.`
+                : `🔒 현재 2단계(지도보기 전체 허용) 운영 모드로 [${featureLabel}] 이용이 제한되어 있습니다.\n이슈보기 및 권리분석은 3단계 전체 허용 또는 관리자·지정회원 전용입니다.`;
             alert(baseMsg);
         };
 
         window.applyMapNplAccessUI = function () {
-            const allowed = window.isMapUserAllowedForRightsAndNpl();
+            const allowMapAdvanced = window.isMapUserAllowedForMapAdvanced();
+            const allowRights = window.isMapUserAllowedForRightsAndNpl();
+            const allowIssues = window.isMapUserAllowedForIssues();
+
             const btnNpl = document.getElementById('btn-npl');
+            const rowUnexec = document.getElementById('row-unexecuted-auctions');
+            const cbUnexec = document.getElementById('toggle-unexecuted-auctions');
+            const rowUnpaid = document.getElementById('row-unpaid-land-section');
+            const cbUnpaid = document.getElementById('toggle-unpaid-land');
+            const unpaidSub = document.getElementById('unpaid-land-sub-panel');
+            const topIssuesBtn = document.getElementById('mapTopIssuesBtn');
+
             const hdrWrap = document.getElementById('header-npl-controls-wrap');
             const hdrPill = document.getElementById('header-npl-check-pill');
             const hdrChk = document.getElementById('header-npl-checkbox');
@@ -19866,7 +19920,13 @@
             const gateModal = document.getElementById('nplCheckGateModal');
             const nplModal = document.getElementById('nplAnalysisModal');
 
-            if (!allowed) {
+            // 1) 상단 이슈보기 버튼 (3단계·관리자·지정회원 전용)
+            if (topIssuesBtn) {
+                topIssuesBtn.style.display = allowIssues ? '' : 'none';
+            }
+
+            // 2) 지도보기 고급 항목: NPL 물건 버튼 · 보상예정(장기미집행 ★) · 미불용지 탐색 (2·3단계·관리자·지정회원 허용 / 1단계 차단)
+            if (!allowMapAdvanced) {
                 if (btnNpl) {
                     if (btnNpl.classList.contains('active')) {
                         btnNpl.classList.remove('active');
@@ -19874,11 +19934,18 @@
                     }
                     btnNpl.style.display = 'none';
                 }
-                if (hdrChk) hdrChk.checked = false;
-                if (hdrWrap) hdrWrap.style.display = 'none';
-                if (addrSwitchBtn) addrSwitchBtn.style.display = 'none';
-                if (gateModal) gateModal.style.display = 'none';
-                if (nplModal) nplModal.style.display = 'none';
+                if (cbUnexec && cbUnexec.checked) {
+                    cbUnexec.checked = false;
+                    if (layers && layers.unexecutedZones) layers.unexecutedZones.clearLayers();
+                    if (layers && layers.unexecutedOverlay) layers.unexecutedOverlay.clearLayers();
+                }
+                if (rowUnexec) rowUnexec.style.display = 'none';
+                if (cbUnpaid && cbUnpaid.checked) {
+                    cbUnpaid.checked = false;
+                    if (layers && layers.unpaidLand) layers.unpaidLand.clearLayers();
+                }
+                if (unpaidSub) unpaidSub.style.display = 'none';
+                if (rowUnpaid) rowUnpaid.style.display = 'none';
             } else {
                 if (btnNpl) {
                     btnNpl.style.display = '';
@@ -19886,6 +19953,18 @@
                     btnNpl.innerHTML = 'NPL';
                     btnNpl.title = '클릭 시 경매예정물건 및 NPL 표기 물건 표시';
                 }
+                if (rowUnexec) rowUnexec.style.display = '';
+                if (rowUnpaid) rowUnpaid.style.display = '';
+            }
+
+            // 3) 권리분석(NPL 권리분석) UI (3단계·관리자·지정회원 전용 / 1·2단계 차단)
+            if (!allowRights) {
+                if (hdrChk) hdrChk.checked = false;
+                if (hdrWrap) hdrWrap.style.display = 'none';
+                if (addrSwitchBtn) addrSwitchBtn.style.display = 'none';
+                if (gateModal) gateModal.style.display = 'none';
+                if (nplModal) nplModal.style.display = 'none';
+            } else {
                 if (hdrWrap) hdrWrap.style.display = 'inline-flex';
                 if (hdrPill) {
                     hdrPill.style.display = 'inline-flex';
@@ -19922,18 +20001,23 @@
                 const json = await res.json();
                 if (json && json.status === 'success') {
                     // 서버가 관리자 키로 정상 검증한 경우 세션 플래그 자동 보정
-                    if (adminKey && json.user_can_analyze === true) {
+                    if (adminKey && (json.is_admin === true || json.user_can_analyze === true)) {
                         sessionStorage.setItem('is_admin_verified', '1');
                         sessionStorage.setItem('agy_admin_session_v2', 'active');
                     }
                     window.mapAnalysisAccessState = {
                         loaded: true,
-                        access_mode: json.access_mode || (json.admin_only ? 'admin_only' : 'all'),
+                        access_mode: json.access_mode || (json.admin_only ? 'tier1_basic_map' : 'tier3_all'),
+                        tier: Number(json.tier || (json.admin_only ? 1 : 3)),
+                        tier_label: json.tier_label || '',
                         admin_only: Boolean(json.admin_only),
                         restricted: Boolean(json.restricted),
                         member_allowed: Boolean(json.member_allowed),
+                        user_can_map_basic: json.user_can_map_basic !== false,
+                        user_can_map_advanced: Boolean(json.user_can_map_advanced),
+                        user_can_issues: Boolean(json.user_can_issues),
                         user_can_analyze: Boolean(json.user_can_analyze),
-                        message: json.message || '현재 권리분석 및 NPL 관련 기능은 관리자가 지정한 허용 회원만 이용할 수 있습니다.'
+                        message: json.message || '현재 운영 정책에 따라 일부 기능이 제한되어 있습니다.'
                     };
                     if (!isAdmin && pin && typeof json.member_allowed === 'boolean') {
                         sessionStorage.setItem('member_can_analyze', json.member_allowed ? '1' : '0');

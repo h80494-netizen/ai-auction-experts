@@ -1600,6 +1600,7 @@ async def analyze_case(request: AnalyzeRequest, background_tasks: BackgroundTask
 
 @app.get("/api/issues")
 def get_property_issues(
+    request: Request,
     region: Optional[str] = None,
     category: Optional[str] = None,
     stage: Optional[str] = None,
@@ -1614,7 +1615,15 @@ def get_property_issues(
     core_only: bool = False,
     process_track: Optional[str] = None,
     process_step: Optional[int] = None,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
 ):
+    _iss_ok, _iss_msg = check_issues_access_allowed(
+        admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
+        user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
+    )
+    if not _iss_ok:
+        raise HTTPException(status_code=403, detail=_iss_msg)
     try:
         from crawler.issue_scanner import get_all_issues, get_issues_summary_counts, search_matched_map_plans
         issues = get_all_issues(
@@ -2322,12 +2331,21 @@ def api_download_custom_shp_archive(filename: str):
 
 @app.get("/api/issues/analytics")
 def api_get_issues_analytics(
+    request: Request,
     region: Optional[str] = None,
     category: Optional[str] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
 ):
     """주제별·일자별 종합 분석자료 + 도로·철도 노선계획 수립 분석 + 재개발·재건축 지역 지정 분석"""
+    _iss_ok, _iss_msg = check_issues_access_allowed(
+        admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
+        user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
+    )
+    if not _iss_ok:
+        raise HTTPException(status_code=403, detail=_iss_msg)
     try:
         from crawler.issue_scanner import build_issues_analytics
         return build_issues_analytics(
@@ -2368,6 +2386,7 @@ def api_preview_issues_analytics_pdf(
 
 @app.get("/api/issues/analytics/pdf")
 def api_download_issues_analytics_pdf(
+    request: Request,
     region: Optional[str] = None,
     category: Optional[str] = "all",
     source_filter: Optional[str] = "all",
@@ -2376,8 +2395,16 @@ def api_download_issues_analytics_pdf(
     date_to: Optional[str] = None,
     sort: Optional[str] = "importance",
     max_cards: int = 30,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
 ):
     """주제별(도로·철도·택지·산단·재개발재건축)·지역별·기간별(당일/1주일/한달) 7대 심층항목 정식 PDF 다운로드"""
+    _iss_ok, _iss_msg = check_issues_access_allowed(
+        admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
+        user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
+    )
+    if not _iss_ok:
+        raise HTTPException(status_code=403, detail=_iss_msg)
     from urllib.parse import quote
     from fastapi.responses import Response
 
@@ -2479,8 +2506,20 @@ def api_download_issues_analytics_pdf(
 
 
 @app.get("/api/issues/original/{issue_id}")
-def api_get_issue_original(issue_id: int, refresh: bool = False):
+def api_get_issue_original(
+    issue_id: int,
+    request: Request,
+    refresh: bool = False,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
+):
     """선택한 공고의 실제 수집 원문 및 첨부파일·공식 원본 URL 반환 (필요 시 실시간 재조회)"""
+    _iss_ok, _iss_msg = check_issues_access_allowed(
+        admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
+        user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
+    )
+    if not _iss_ok:
+        raise HTTPException(status_code=403, detail=_iss_msg)
     try:
         from crawler.issue_scanner import get_issue_original
         return get_issue_original(issue_id=issue_id, refresh=refresh)
@@ -2491,8 +2530,20 @@ def api_get_issue_original(issue_id: int, refresh: bool = False):
 
 
 @app.get("/api/issues/{issue_id}/dossier")
-def api_get_issue_dossier(issue_id: int, refresh: bool = False):
+def api_get_issue_dossier(
+    issue_id: int,
+    request: Request,
+    refresh: bool = False,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
+):
     """개별 사업 심층 분석(1~7단계 완료/현재/향후 내용·투자포인트·유형별 IC/예정역사/정비구역/택지/산단·검색링크) 반환"""
+    _iss_ok, _iss_msg = check_issues_access_allowed(
+        admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
+        user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
+    )
+    if not _iss_ok:
+        raise HTTPException(status_code=403, detail=_iss_msg)
     try:
         from crawler.issue_dossier_service import build_issue_dossier
         return build_issue_dossier(issue_id=issue_id, refresh=refresh)
@@ -2503,8 +2554,19 @@ def api_get_issue_dossier(issue_id: int, refresh: bool = False):
 
 
 @app.get("/api/issues/{issue_id}/report/pdf")
-def api_download_single_issue_pdf(issue_id: int):
+def api_download_single_issue_pdf(
+    issue_id: int,
+    request: Request,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
+):
     """개별 개발사업 심층 분석 A4 벡터 PDF 다운로드 (동시 생성 1건 제한 + 10분 캐시)"""
+    _iss_ok, _iss_msg = check_issues_access_allowed(
+        admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
+        user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
+    )
+    if not _iss_ok:
+        raise HTTPException(status_code=403, detail=_iss_msg)
     from urllib.parse import quote
     from fastapi.responses import Response
 
@@ -3918,8 +3980,16 @@ def get_map_unexecuted_facilities(
     min_lat: Optional[float] = None,
     max_lat: Optional[float] = None,
     min_lng: Optional[float] = None,
-    max_lng: Optional[float] = None
+    max_lng: Optional[float] = None,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
 ):
+    _adv_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+    if not bool(_adv_st.get("user_can_map_advanced")):
+        raise HTTPException(
+            status_code=403,
+            detail="보상예정(장기미집행) 기능은 현재 1단계 기본 지도 전용 모드에서 제한되어 있습니다.",
+        )
     if not os.path.exists(DB_PATH):
         return {"status": "error", "message": "DB not found"}
         
@@ -4063,6 +4133,8 @@ def get_map_unpaid_land(
     jimoks: Optional[str] = "도,천,구",
     zoom: Optional[int] = 15,
     live_refresh: Optional[bool] = False,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
 ):
     """
     사전 적재 DB(unpaid_land_parcels) 기반 3단계 줌 고속 미불용지 조회 + 선택적 V-World 실시간 보완:
@@ -4072,6 +4144,12 @@ def get_map_unpaid_land(
       * zoom >= 15: 개별 필지 포인트 좌표 + 경계 폴리곤 (parcels)
     - live_refresh=True (zoom >= 15 수동 보완 클릭 시): V-World 실시간 조회 후 DB 자동 누적·갱신
     """
+    _adv_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+    if not bool(_adv_st.get("user_can_map_advanced")):
+        raise HTTPException(
+            status_code=403,
+            detail="미불용지 탐색 기능은 현재 1단계 기본 지도 전용 모드에서 제한되어 있습니다.",
+        )
     global _UNPAID_TABLES_ENSURED
     import time
     import urllib.request
@@ -4667,11 +4745,17 @@ def get_map_auctions(
     if not os.path.exists(DB_PATH):
         return {"status": "error", "message": "DB not found"}
 
-    # 권리분석·NPL 이용권한 서버 검증 (관리자 또는 관리자 지정 허용 회원만 NPL 물건 조회 가능)
+    # 3단계 이용권한 서버 검증 (1단계: 기본 지도만 / 2단계: 지도 전체[NPL·장기미집행·미불용지 포함] / 3단계: 전체)
     _npl_access_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
-    _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
+    _npl_allowed = bool(_npl_access_st.get("user_can_map_advanced"))
     # 인덱스 활용 극대화를 위해 정규화된 sale_type = 'NPL' 조건 사용
     _npl_sql_cond = "(sale_type = 'NPL')"
+
+    if unexecuted_only and not _npl_allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="보상예정(장기미집행) 기능은 현재 1단계 기본 지도 전용 모드에서 제한되어 있습니다.",
+        )
 
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.execute("PRAGMA busy_timeout=15000;")
@@ -4821,6 +4905,12 @@ def get_map_auctions(
     auctions = [dict(zip(col_names, r)) for r in rows]
     conn.close()
 
+    if not _npl_allowed:
+        for item in auctions:
+            item["is_unexecuted"] = 0
+            if "unexecuted_info" in item:
+                item["unexecuted_info"] = ""
+
     response.headers["Cache-Control"] = "private, max-age=60"
     return {"status": "success", "data": auctions}
 
@@ -4869,7 +4959,7 @@ def export_map_auctions(
 
     try:
         _npl_access_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
-        _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
+        _npl_allowed = bool(_npl_access_st.get("user_can_map_advanced"))
         _npl_sql_cond = "(COALESCE(sale_type,'') = 'NPL' OR COALESCE(sale_type,'') LIKE '%NPL%' OR COALESCE(sale_type,'') LIKE '%예정%' OR COALESCE(special_notes,'') LIKE '%NPL%' OR COALESCE(special_notes,'') LIKE '%경매예정%' OR COALESCE(special_notes,'') LIKE '%예정물건%')"
 
         conn = sqlite3.connect(DB_PATH)
@@ -5061,7 +5151,7 @@ def export_overlap_auctions_excel(req: OverlapExportRequest):
         raise HTTPException(status_code=400, detail="내보낼 중첩 물건 리스트가 비어 있습니다.")
 
     _npl_access_st = get_rights_analysis_access_state(user_pin=(req.admin_key or req.user_pin or ""))
-    _npl_allowed = bool(_npl_access_st.get("user_can_analyze"))
+    _npl_allowed = bool(_npl_access_st.get("user_can_map_advanced"))
 
     # DB에서 사건별 상세 컬럼(시가표준액·매각기일·특수권리·평당가 등) 배치 보강 (500건 단위 청크)
     db_map: Dict[str, Dict[str, Any]] = {}
@@ -8530,8 +8620,27 @@ def init_board_db():
     conn.close()
 
 
+def _normalize_access_tier_mode(raw_mode: str, admin_only_val: bool = False) -> tuple[str, int]:
+    """
+    3단계 이용권한 모드 정규화 (기존 값 자동 호환):
+    - tier1_basic_map (구 admin_only): 1단계 — 기본 지도보기만 허용 (NPL·장기미집행·미불용지·이슈보기·권리분석 차단)
+    - tier2_full_map  (구 selected)  : 2단계 — 지도보기 전체 허용 (NPL·장기미집행·미불용지 포함 / 이슈보기·권리분석 차단)
+    - tier3_all       (구 all)       : 3단계 — 이슈보기 · 지도보기(전체) · 권리분석 모두 허용
+    """
+    m = (raw_mode or "").strip().lower()
+    if m in ("tier1_basic_map", "tier1", "1", "admin_only"):
+        return "tier1_basic_map", 1
+    if m in ("tier2_full_map", "tier2", "2", "selected"):
+        return "tier2_full_map", 2
+    if m in ("tier3_all", "tier3", "3", "all"):
+        return "tier3_all", 3
+    if admin_only_val:
+        return "tier1_basic_map", 1
+    return "tier3_all", 3
+
+
 def get_rights_analysis_access_state(user_pin: Optional[str] = "") -> Dict[str, Any]:
-    default_msg = "현재 권리분석 기능은 시스템 운영 정책에 따라 [관리자 및 지정 허용 회원 전용 모드]로 이용이 제한되어 있습니다. 일반 회원분들은 지도·상권·실거래 시세 분석 기능을 이용해 주시기 바랍니다."
+    default_msg = "현재 이용 중인 계정은 운영 정책(단계별 권한 제어)에 따라 해당 기능이 제한되어 있습니다. 허용된 지도·상권·실거래 시세 분석 기능을 이용해 주시기 바랍니다."
     db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
     try:
         conn = sqlite3.connect(db_path)
@@ -8551,10 +8660,7 @@ def get_rights_analysis_access_state(user_pin: Optional[str] = "") -> Dict[str, 
 
         admin_only_val = str(kv.get("rights_analysis_admin_only", ("0", None))[0]).strip().lower() in ("1", "true", "yes", "on")
         raw_mode = str(kv.get("rights_analysis_access_mode", ("", None))[0]).strip().lower()
-        if raw_mode in ("all", "selected", "admin_only"):
-            access_mode = raw_mode
-        else:
-            access_mode = "admin_only" if admin_only_val else "all"
+        access_mode, tier = _normalize_access_tier_mode(raw_mode, admin_only_val)
 
         msg_val = kv.get("rights_analysis_restriction_message", (default_msg, None))[0] or default_msg
         updated_at = (
@@ -8590,20 +8696,33 @@ def get_rights_analysis_access_state(user_pin: Optional[str] = "") -> Dict[str, 
             if pin_h and u["pin_hash"] == pin_h and can_use:
                 member_allowed = True
 
-        user_can_analyze = (
-            True
-            if (access_mode == "all" or is_admin_pin or (access_mode == "selected" and member_allowed))
-            else False
-        )
+        # 관리자 또는 지정 특별회원은 어느 단계에서든 전체 기능 예외 허용
+        is_privileged = bool(is_admin_pin or member_allowed)
+        user_can_map_basic = True
+        user_can_map_advanced = bool(is_privileged or tier >= 2)
+        user_can_issues = bool(is_privileged or tier >= 3)
+        user_can_analyze = bool(is_privileged or tier >= 3)
+
+        tier_labels = {
+            1: "1단계: 기본 지도 전용 (NPL·장기미집행·미불용지·이슈·권리분석 제한)",
+            2: "2단계: 지도보기 전체 허용 (이슈보기·권리분석 제한)",
+            3: "3단계: 전체 기능 허용 (지도보기·이슈보기·권리분석 모두)",
+        }
 
         return {
             "access_mode": access_mode,
-            "admin_only": access_mode == "admin_only",
-            "restricted": access_mode in ("selected", "admin_only"),
+            "tier": tier,
+            "tier_label": tier_labels[tier],
+            "admin_only": tier == 1,
+            "restricted": tier < 3,
+            "is_admin": is_admin_pin,
             "allowed_user_ids": allowed_user_ids,
             "allowed_user_names": allowed_user_names,
             "allowed_users": allowed_users,
             "allowed_count": len(allowed_user_ids),
+            "user_can_map_basic": user_can_map_basic,
+            "user_can_map_advanced": user_can_map_advanced,
+            "user_can_issues": user_can_issues,
             "user_can_analyze": user_can_analyze,
             "member_allowed": member_allowed,
             "message": msg_val,
@@ -8612,13 +8731,19 @@ def get_rights_analysis_access_state(user_pin: Optional[str] = "") -> Dict[str, 
     except Exception as e:
         print(f"[AccessConfig] 조회 경고: {e}")
         return {
-            "access_mode": "all",
+            "access_mode": "tier3_all",
+            "tier": 3,
+            "tier_label": "3단계: 전체 기능 허용 (지도보기·이슈보기·권리분석 모두)",
             "admin_only": False,
             "restricted": False,
+            "is_admin": False,
             "allowed_user_ids": [],
             "allowed_user_names": [],
             "allowed_users": [],
             "allowed_count": 0,
+            "user_can_map_basic": True,
+            "user_can_map_advanced": True,
+            "user_can_issues": True,
             "user_can_analyze": True,
             "member_allowed": False,
             "message": default_msg,
@@ -8633,14 +8758,25 @@ def check_rights_analysis_allowed(admin_key: Optional[str] = "", user_pin: Optio
         return True, ""
 
     state = get_rights_analysis_access_state(user_pin=up or ak)
-    mode = state.get("access_mode", "all")
-    if mode == "all":
+    if state.get("user_can_analyze"):
         return True, ""
-    if mode == "selected":
-        if state.get("member_allowed"):
-            return True, ""
-        return False, state.get("message") or "현재 권리분석 기능은 관리자가 지정한 허용 회원만 이용할 수 있습니다."
-    return False, state.get("message") or "현재 권리분석은 관리자만 이용할 수 있습니다."
+    tier = state.get("tier", 1)
+    if tier == 2:
+        return False, state.get("message") or "현재 2단계(지도보기 전체 허용) 모드로 운영 중입니다. 권리분석은 3단계 또는 관리자·지정회원만 이용할 수 있습니다."
+    return False, state.get("message") or "현재 1단계(기본 지도보기 전용) 모드로 운영 중입니다. 권리분석은 3단계 또는 관리자·지정회원만 이용할 수 있습니다."
+
+
+def check_issues_access_allowed(admin_key: Optional[str] = "", user_pin: Optional[str] = "") -> tuple[bool, str]:
+    ak = (admin_key or "").strip()
+    up = (user_pin or "").strip()
+    if (ak and verify_admin_key(ak)) or (up and verify_admin_key(up)):
+        return True, ""
+
+    state = get_rights_analysis_access_state(user_pin=up or ak)
+    if state.get("user_can_issues"):
+        return True, ""
+    tier = state.get("tier", 1)
+    return False, f"현재 {tier}단계 운영 모드에서는 이슈보기 이용이 제한되어 있습니다. (이슈보기는 3단계 전체 허용 또는 관리자·지정회원 전용)"
 
 
 class AnalysisAccessUpdateRequest(BaseModel):
@@ -8693,12 +8829,10 @@ async def api_update_analysis_access_config(req: AnalysisAccessUpdateRequest):
     if "can_use_rights_analysis" not in u_cols:
         cursor.execute("ALTER TABLE approved_users ADD COLUMN can_use_rights_analysis INTEGER DEFAULT 0")
 
-    target_mode = (req.access_mode or "").strip().lower()
-    if target_mode not in ("all", "selected", "admin_only"):
-        if req.admin_only is not None:
-            target_mode = "admin_only" if req.admin_only else "all"
-        else:
-            target_mode = "all"
+    target_mode, target_tier = _normalize_access_tier_mode(
+        req.access_mode or "",
+        admin_only_val=bool(req.admin_only) if req.admin_only is not None else False,
+    )
 
     cursor.execute(
         "INSERT OR REPLACE INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)",
@@ -8706,7 +8840,7 @@ async def api_update_analysis_access_config(req: AnalysisAccessUpdateRequest):
     )
     cursor.execute(
         "INSERT OR REPLACE INTO system_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)",
-        ("rights_analysis_admin_only", "1" if target_mode == "admin_only" else "0", now_str),
+        ("rights_analysis_admin_only", "1" if target_tier == 1 else "0", now_str),
     )
     if req.message is not None and req.message.strip():
         cursor.execute(
@@ -8726,12 +8860,12 @@ async def api_update_analysis_access_config(req: AnalysisAccessUpdateRequest):
     conn.close()
     state = get_rights_analysis_access_state()
     mode_labels = {
-        "all": "전체 승인 회원 허용 모드(ALL)",
-        "selected": f"지정 회원만 허용 모드(선택 {state['allowed_count']}명 + 관리자)",
-        "admin_only": "관리자 1인 전용 제한 모드(ADMIN ONLY)",
+        "tier1_basic_map": "1단계: 기본 지도 전용 (NPL·장기미집행·미불용지·이슈·권리분석 차단)",
+        "tier2_full_map": "2단계: 지도보기 전체 허용 (NPL·장기미집행·미불용지 포함 / 이슈·권리분석 차단)",
+        "tier3_all": "3단계: 전체 기능 허용 (이슈보기·지도보기·권리분석 모두 허용)",
     }
     mode_txt = mode_labels.get(state["access_mode"], state["access_mode"])
-    return {"status": "success", "summary": f"권리분석 접근 권한이 [{mode_txt}]로 즉시 반영되었습니다.", **state}
+    return {"status": "success", "summary": f"이용권한 모드가 [{mode_txt}]로 즉시 반영되었습니다.", **state}
 
 
 @app.post("/api/admin/users/{user_id}/rights_access")
