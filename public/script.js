@@ -2669,9 +2669,11 @@ async function loadMembersIntoRestrictionModal() {
             };
             listEl.innerHTML = activeUsers.map(u => {
                 const checked = u.can_use_rights_analysis ? 'checked' : '';
-                return `<label style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:14px; background:rgba(30,41,59,0.9); border:1px solid rgba(56,189,248,0.3); color:#f8fafc; font-size:0.8rem; cursor:pointer;">
-                    <input type="checkbox" class="modal-member-rights-chk" value="${u.id}" ${checked}>
-                    <span>${u.username}</span>
+                const joinDate = (u.approved_at || '').slice(0, 10);
+                const joinMd = joinDate ? joinDate.slice(5, 10) : '';
+                return `<label title="가입일: ${joinDate || '-'}" style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:14px; background:rgba(30,41,59,0.9); border:1px solid rgba(56,189,248,0.3); color:#f8fafc; font-size:0.8rem; cursor:pointer;">
+                    <input type="checkbox" class="modal-member-rights-chk" value="${u.id}" data-join-date="${joinDate}" ${checked}>
+                    <span>${u.username}${joinMd ? ` <small style="color:#64748b;">(${joinMd})</small>` : ''}</span>
                 </label>`;
             }).join('');
             listEl.querySelectorAll('input.modal-member-rights-chk').forEach(chk => {
@@ -2683,6 +2685,38 @@ async function loadMembersIntoRestrictionModal() {
         }
     } catch (e) {
         console.warn("정회원 목록 로드 실패:", e);
+    }
+}
+
+function applyModalDateRangeSelection(checkFlag) {
+    const fEl = document.getElementById('modalRightsDateFrom');
+    const tEl = document.getElementById('modalRightsDateTo');
+    const listEl = document.getElementById('modalSelectedMembersList');
+    const countSpan = document.getElementById('modalSelectedCountSpan');
+    const dFrom = (fEl && fEl.value || '').trim();
+    const dTo = (tEl && tEl.value || '').trim() || dFrom;
+    if (!dFrom) {
+        alert('가입 시작일을 먼저 선택해 주세요.');
+        return;
+    }
+    const lo = dFrom <= dTo ? dFrom : dTo;
+    const hi = dFrom <= dTo ? dTo : dFrom;
+    if (!listEl) return;
+    const allChks = Array.from(listEl.querySelectorAll('input.modal-member-rights-chk'));
+    let matched = 0;
+    allChks.forEach(chk => {
+        const jd = (chk.dataset.joinDate || '').trim();
+        if (jd && jd >= lo && jd <= hi) {
+            chk.checked = Boolean(checkFlag);
+            matched += 1;
+        }
+    });
+    const checkedCnt = allChks.filter(c => c.checked).length;
+    if (countSpan) countSpan.innerText = `(${checkedCnt}명 선택됨 / 전체 ${allChks.length}명)`;
+    if (matched === 0) {
+        alert(`[${lo === hi ? lo : `${lo} ~ ${hi}`}] 기간 내 가입자가 없습니다.`);
+    } else {
+        alert(`[${lo === hi ? lo : `${lo} ~ ${hi}`}] 가입자 ${matched}명을 ${checkFlag ? '3단계 허용으로 체크' : '체크 해제'}했습니다. 하단 [권한 설정 저장 및 즉시 적용] 버튼을 눌러 반영하세요.`);
     }
 }
 

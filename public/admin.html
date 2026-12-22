@@ -505,15 +505,18 @@
                 <div style="flex: 1; min-width: 280px;">
                     <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
                         <span style="font-size: 1.05rem; font-weight: 800; color: #f8fafc;"><i
-                                class="fa-solid fa-scale-balanced" style="color: #00f0ff;"></i> 권리분석 및 지도보기 NPL 이용권한 제어 (3단계
+                                class="fa-solid fa-scale-balanced" style="color: #00f0ff;"></i> 권리분석 및 지도보기 NPL 이용권한 제어
+                            (3단계
                             모드)</span>
                         <span id="adminPageAccessBadge"
                             style="padding: 3px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 800; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #10b981;">확인
                             중...</span>
                     </div>
                     <div style="font-size: 0.78rem; color: #94a3b8; line-height: 1.5; margin-bottom: 6px;">
-                        • <strong style="color:#fca5a5;">1단계</strong>: 지도보기만 허용 (<span style="color:#fda4af;">NPL·장기미집행·미불용지탐색·이슈보기·권리분석 차단</span>)<br>
-                        • <strong style="color:#7dd3fc;">2단계</strong>: 지도보기 전체 허용 (NPL·장기미집행·미불용지탐색 포함 / <span style="color:#fde68a;">이슈보기·권리분석 차단</span>)<br>
+                        • <strong style="color:#fca5a5;">1단계</strong>: 지도보기만 허용 (<span
+                            style="color:#fda4af;">NPL·장기미집행·미불용지탐색·이슈보기·권리분석 차단</span>)<br>
+                        • <strong style="color:#7dd3fc;">2단계</strong>: 지도보기 전체 허용 (NPL·장기미집행·미불용지탐색 포함 / <span
+                            style="color:#fde68a;">이슈보기·권리분석 차단</span>)<br>
                         • <strong style="color:#6ee7b7;">3단계</strong>: 이슈보기 · 지도보기(전체) · 권리분석 모두 허용
                     </div>
                     <div style="display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap;">
@@ -532,8 +535,8 @@
                         style="background: rgba(56, 189, 248, 0.22); color: #38bdf8; border: 1px solid #0284c7; font-weight: 800; padding: 10px 14px;">
                         <i class="fa-solid fa-map-location-dot"></i> 2단계: 지도보기 전체
                     </button>
-                    <button type="button" id="btnModeTier3"
-                        onclick="updateRightsAnalysisAccessFromAdmin('tier3_all')" class="action-btn"
+                    <button type="button" id="btnModeTier3" onclick="updateRightsAnalysisAccessFromAdmin('tier3_all')"
+                        class="action-btn"
                         style="background: rgba(16, 185, 129, 0.22); color: #34d399; border: 1px solid #10b981; font-weight: 800; padding: 10px 14px;">
                         <i class="fa-solid fa-lock-open"></i> 3단계: 전체 허용
                     </button>
@@ -544,11 +547,43 @@
                 <div
                     style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
                     <span style="font-size: 0.84rem; font-weight: 700; color: #cbd5e1;">
-                        <i class="fa-solid fa-bullseye" style="color: #38bdf8;"></i> 특별 예외 허용 회원 지정 (1·2단계에서도 전체 기능 이용 가능) <span
-                            id="selectedRightsUsersCountLabel" style="color: #38bdf8;">(0명 지정됨)</span>
-                        <span style="font-size: 0.77rem; color: #94a3b8; font-weight: 400; margin-left: 6px;">※ 회원 이름을
-                            클릭하면 해당 회원만 예외로 이슈보기·지도전체·권리분석이 ON/OFF 됩니다.</span>
+                        <i class="fa-solid fa-bullseye" style="color: #38bdf8;"></i> 특별 예외 허용 회원 지정 (1·2단계에서도 3단계 전체
+                        기능 이용 가능) <span id="selectedRightsUsersCountLabel" style="color: #38bdf8;">(0명 지정됨)</span>
+                        <span style="font-size: 0.77rem; color: #94a3b8; font-weight: 400; margin-left: 6px;">※ 개별 클릭 또는
+                            아래 가입기간(시작일~종료일)으로 일괄 3단계 허용/해제할 수 있습니다.</span>
                     </span>
+                </div>
+                <!-- 가입기간(시작일~종료일) 일괄 3단계 허용 바 -->
+                <div
+                    style="margin-bottom: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(56, 189, 248, 0.28); display: flex; flex-direction: column; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <span style="font-size: 0.8rem; font-weight: 800; color: #7dd3fc;">
+                            <i class="fa-solid fa-calendar-check"></i> 가입기간별 3단계 일괄 허용:
+                        </span>
+                        <input type="date" id="adminRightsDateFrom" class="form-ctrl"
+                            onchange="onAdminRightsDateRangeChange(true)"
+                            style="width: auto; padding: 5px 9px; font-size: 0.8rem;" title="가입 시작일">
+                        <span style="color: #94a3b8; font-weight: 700;">~</span>
+                        <input type="date" id="adminRightsDateTo" class="form-ctrl"
+                            onchange="onAdminRightsDateRangeChange(false)"
+                            style="width: auto; padding: 5px 9px; font-size: 0.8rem;" title="가입 종료일 (특정 일자만 선택 시 시작일과 동일)">
+                        <span id="adminRightsDateMatchBadge"
+                            style="font-size: 0.76rem; font-weight: 700; color: #fde68a; background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(251, 191, 36, 0.4); padding: 3px 9px; border-radius: 999px;">
+                            기간을 선택하세요
+                        </span>
+                        <button type="button" onclick="applyRightsAccessByDateFromAdmin(true)" class="action-btn"
+                            style="background: rgba(16, 185, 129, 0.22); color: #34d399; border: 1px solid #10b981; font-weight: 800; padding: 6px 11px; font-size: 0.79rem;">
+                            <i class="fa-solid fa-check-double"></i> 기간 내 3단계 허용
+                        </button>
+                        <button type="button" onclick="applyRightsAccessByDateFromAdmin(false)" class="action-btn"
+                            style="background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.55); font-weight: 800; padding: 6px 11px; font-size: 0.79rem;">
+                            <i class="fa-solid fa-ban"></i> 기간 내 허용 해제
+                        </button>
+                    </div>
+                    <div id="adminSignupDateChips"
+                        style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.75rem;">
+                        <span style="color: #64748b;">가입일자별 빠른 선택 로딩 중...</span>
+                    </div>
                 </div>
                 <div id="adminSelectedUsersPills" style="display: flex; gap: 7px; flex-wrap: wrap;">
                     <span style="font-size: 0.8rem; color: #64748b;">승인 정회원 목록을 불러오는 중...</span>
@@ -564,7 +599,8 @@
                 <div style="flex: 1; min-width: 300px;">
                     <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
                         <span style="font-size: 1.05rem; font-weight: 800; color: #f8fafc;">
-                            <i class="fa-solid fa-shield-virus" style="color: #38bdf8;"></i> Gemini AI 모델 비용 제어 · API 키 보안 관리
+                            <i class="fa-solid fa-shield-virus" style="color: #38bdf8;"></i> Gemini AI 모델 비용 제어 · API 키
+                            보안 관리
                         </span>
                         <span id="geminiKeysSummaryBadge"
                             style="padding: 3px 10px; border-radius: 20px; font-size: 0.78rem; font-weight: 800; background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid #0284c7;">키
@@ -596,9 +632,11 @@
 
                     <!-- 권한별 AI 분석 모델 비용 제어 (일반회원 vs 관리자 구분 제한) -->
                     <div style="margin-top: 14px; padding-top: 14px; border-top: 1px dashed rgba(148, 163, 184, 0.28);">
-                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
+                        <div
+                            style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
                             <span style="font-size: 0.92rem; font-weight: 800; color: #e2e8f0;">
-                                <i class="fa-solid fa-coins" style="color: #fbbf24;"></i> 권리분석 AI 모델 비용 · 권한별 제한 (일반회원 vs 관리자)
+                                <i class="fa-solid fa-coins" style="color: #fbbf24;"></i> 권리분석 AI 모델 비용 · 권한별 제한 (일반회원
+                                vs 관리자)
                             </span>
                             <span id="aiModelPolicyBadge"
                                 style="padding: 3px 10px; border-radius: 20px; font-size: 0.76rem; font-weight: 700; background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid #10b981;">
@@ -606,24 +644,29 @@
                             </span>
                         </div>
                         <p style="margin: 0 0 10px; font-size: 0.79rem; color: #94a3b8; line-height: 1.45;">
-                            일반 회원은 비용 폭증 방지를 위해 <strong style="color:#6ee7b7;">Flash 계열(무료 등급 호환 · 비용 90%+ 절감)</strong>으로 서버에서 강제 제한되며,
+                            일반 회원은 비용 폭증 방지를 위해 <strong style="color:#6ee7b7;">Flash 계열(무료 등급 호환 · 비용 90%+
+                                절감)</strong>으로 서버에서 강제 제한되며,
                             고비용 <strong>Pro / Deep Research</strong> 모드는 관리자 로그인 시에만 선택·호출할 수 있습니다.
                         </p>
                         <div style="display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;">
                             <div style="flex: 1; min-width: 220px;">
-                                <label for="memberAiModeSelect" style="display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">
+                                <label for="memberAiModeSelect"
+                                    style="display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">
                                     👤 일반회원 허용 모델 (고비용 원천 차단)
                                 </label>
-                                <select id="memberAiModeSelect" class="form-ctrl" style="width: 100%; padding: 8px 10px;">
+                                <select id="memberAiModeSelect" class="form-ctrl"
+                                    style="width: 100%; padding: 8px 10px;">
                                     <option value="flash">⚡ Flash 저비용 모드 (무료 등급 호환 · 추천)</option>
                                     <option value="flash_search">🔍 Flash + 실시간 웹검색 (중저비용)</option>
                                 </select>
                             </div>
                             <div style="flex: 1; min-width: 220px;">
-                                <label for="adminAiModeSelect" style="display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">
+                                <label for="adminAiModeSelect"
+                                    style="display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 4px; font-weight: 700;">
                                     👑 관리자 기본 모델 (사건별 개별 전환 가능)
                                 </label>
-                                <select id="adminAiModeSelect" class="form-ctrl" style="width: 100%; padding: 8px 10px;">
+                                <select id="adminAiModeSelect" class="form-ctrl"
+                                    style="width: 100%; padding: 8px 10px;">
                                     <option value="flash">⚡ Flash 저비용 모드 (무료 등급 호환 · 기본 추천)</option>
                                     <option value="flash_search">🔍 Flash + 실시간 웹검색 (중저비용)</option>
                                     <option value="pro">🧠 Pro 정밀 추론 + 웹검색 (유료 · 고비용)</option>
@@ -643,9 +686,11 @@
         <!-- 조정대상지역(투기과열지구) 동적 지정·해제 관리 패널 -->
         <div class="panel"
             style="margin-bottom: 24px; padding: 18px 22px; border: 1px solid rgba(244, 63, 94, 0.4); background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(45, 20, 38, 0.85));">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
+            <div
+                style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
                 <span style="font-size: 1.02rem; font-weight: 800; color: #f8fafc;">
-                    <i class="fa-solid fa-scale-balanced" style="color: #fb7185;"></i> 조정대상지역 · 투기과열지구 동적 설정 관리 (해제 시 즉시 반영)
+                    <i class="fa-solid fa-scale-balanced" style="color: #fb7185;"></i> 조정대상지역 · 투기과열지구 동적 설정 관리 (해제 시 즉시
+                    반영)
                 </span>
                 <span id="regulatedAreasStatusBadge"
                     style="padding: 3px 10px; border-radius: 20px; font-size: 0.76rem; font-weight: 800; background: rgba(244, 63, 94, 0.2); color: #fda4af; border: 1px solid #f43f5e;">
@@ -653,25 +698,33 @@
                 </span>
             </div>
             <p style="margin: 0 0 10px; font-size: 0.8rem; color: #cbd5e1; line-height: 1.5;">
-                조정대상지역이 해제되거나 변경될 때 여기서 수정·저장하면 <strong>권리분석 AI 프롬프트, 취득세·양도세·LTV 계산, 메인 화면 자동판독</strong>에 재시작 없이 즉시 일괄 반영됩니다.
+                조정대상지역이 해제되거나 변경될 때 여기서 수정·저장하면 <strong>권리분석 AI 프롬프트, 취득세·양도세·LTV 계산, 메인 화면 자동판독</strong>에 재시작 없이 즉시 일괄
+                반영됩니다.
             </p>
             <div style="display: grid; grid-template-columns: 180px 1fr; gap: 10px; margin-bottom: 10px;">
                 <div>
-                    <label for="regEffectiveDateInput" style="display:block; font-size:0.77rem; color:#fda4af; font-weight:700; margin-bottom:4px;">기준 시점</label>
-                    <input type="text" id="regEffectiveDateInput" class="form-ctrl" style="width:100%;" placeholder="예: 2026년 7월">
+                    <label for="regEffectiveDateInput"
+                        style="display:block; font-size:0.77rem; color:#fda4af; font-weight:700; margin-bottom:4px;">기준
+                        시점</label>
+                    <input type="text" id="regEffectiveDateInput" class="form-ctrl" style="width:100%;"
+                        placeholder="예: 2026년 7월">
                 </div>
                 <div>
-                    <label style="display:flex; align-items:center; justify-content:space-between; font-size:0.77rem; color:#fda4af; font-weight:700; margin-bottom:4px;">
+                    <label
+                        style="display:flex; align-items:center; justify-content:space-between; font-size:0.77rem; color:#fda4af; font-weight:700; margin-bottom:4px;">
                         <span>서울특별시 지정 자치구 (쉼표 구분)</span>
-                        <span style="display:flex; align-items:center; gap:5px; color:#e2e8f0; font-weight:600; cursor:pointer;">
+                        <span
+                            style="display:flex; align-items:center; gap:5px; color:#e2e8f0; font-weight:600; cursor:pointer;">
                             <input type="checkbox" id="regSeoulAllChk" checked> 서울 전 지역(25개구) 일괄 지정
                         </span>
                     </label>
-                    <input type="text" id="regSeoulKeywordsInput" class="form-ctrl" style="width:100%;" placeholder="강남구, 서초구, 마포구, ...">
+                    <input type="text" id="regSeoulKeywordsInput" class="form-ctrl" style="width:100%;"
+                        placeholder="강남구, 서초구, 마포구, ...">
                 </div>
             </div>
             <div style="margin-bottom: 10px;">
-                <label for="regGyeonggiKeywordsInput" style="display:block; font-size:0.77rem; color:#fda4af; font-weight:700; margin-bottom:4px;">
+                <label for="regGyeonggiKeywordsInput"
+                    style="display:block; font-size:0.77rem; color:#fda4af; font-weight:700; margin-bottom:4px;">
                     경기도 지정 지역 (쉼표 구분 — 해제된 시/구는 목록에서 삭제 후 저장)
                 </label>
                 <input type="text" id="regGyeonggiKeywordsInput" class="form-ctrl" style="width:100%;"
@@ -727,34 +780,46 @@
         <!-- 회원가입 이메일 본인인증 SMTP 발송 설정 패널 (관리자 전용) -->
         <div class="panel"
             style="margin-bottom: 24px; padding: 18px 22px; border: 1px solid rgba(56, 189, 248, 0.45); background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(12, 74, 110, 0.45));">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div
+                style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                     <span style="font-size:1.03rem; font-weight:800; color:#f8fafc;">
-                        <i class="fa-solid fa-envelope-circle-check" style="color:#38bdf8;"></i> 회원가입 이메일 본인인증 SMTP 발송 설정
+                        <i class="fa-solid fa-envelope-circle-check" style="color:#38bdf8;"></i> 회원가입 이메일 본인인증 SMTP 발송
+                        설정
                     </span>
                     <span id="adminSmtpStatusBadge"
-                        style="padding:3px 10px; border-radius:20px; font-size:0.75rem; font-weight:800; background:rgba(245,158,11,0.2); color:#fde68a; border:1px solid #f59e0b;">설정 확인 중...</span>
+                        style="padding:3px 10px; border-radius:20px; font-size:0.75rem; font-weight:800; background:rgba(245,158,11,0.2); color:#fde68a; border:1px solid #f59e0b;">설정
+                        확인 중...</span>
                 </div>
                 <div style="display:flex; gap:6px;">
-                    <button type="button" onclick="applySmtpPreset('gmail')" class="action-btn" style="background:rgba(56,189,248,0.18); border:1px solid #38bdf8; color:#bae6fd; font-size:0.76rem;">Gmail 프리셋(465)</button>
-                    <button type="button" onclick="applySmtpPreset('naver')" class="action-btn" style="background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#a7f3d0; font-size:0.76rem;">Naver 프리셋(465)</button>
+                    <button type="button" onclick="applySmtpPreset('gmail')" class="action-btn"
+                        style="background:rgba(56,189,248,0.18); border:1px solid #38bdf8; color:#bae6fd; font-size:0.76rem;">Gmail
+                        프리셋(465)</button>
+                    <button type="button" onclick="applySmtpPreset('naver')" class="action-btn"
+                        style="background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#a7f3d0; font-size:0.76rem;">Naver
+                        프리셋(465)</button>
                 </div>
             </div>
             <p style="margin:0 0 10px; font-size:0.81rem; color:#94a3b8;">
                 실제 본인 이메일로 6자리 인증번호가 발송되어야만 가입 인증이 통과됩니다. (데모·자동입력 우회 전면 차단)
             </p>
-            <div style="display:grid; grid-template-columns:1.2fr 90px 1.4fr 1.4fr auto; gap:8px; align-items:center; margin-bottom:10px;">
+            <div
+                style="display:grid; grid-template-columns:1.2fr 90px 1.4fr 1.4fr auto; gap:8px; align-items:center; margin-bottom:10px;">
                 <input type="text" id="adminSmtpHost" class="form-ctrl" placeholder="SMTP 호스트 (예: smtp.gmail.com)">
                 <input type="number" id="adminSmtpPort" class="form-ctrl" placeholder="465" value="465">
                 <input type="email" id="adminSmtpUser" class="form-ctrl" placeholder="발신 이메일 (예: xxx@gmail.com)">
-                <input type="password" id="adminSmtpPass" class="form-ctrl" autocomplete="new-password" placeholder="앱 비밀번호 16자리 (변경 시 입력)">
-                <button type="button" onclick="saveAdminSmtpConfig()" class="action-btn" style="background:#0284c7; color:#fff; font-weight:800; padding:9px 16px;">
+                <input type="password" id="adminSmtpPass" class="form-ctrl" autocomplete="new-password"
+                    placeholder="앱 비밀번호 16자리 (변경 시 입력)">
+                <button type="button" onclick="saveAdminSmtpConfig()" class="action-btn"
+                    style="background:#0284c7; color:#fff; font-weight:800; padding:9px 16px;">
                     <i class="fa-solid fa-floppy-disk"></i> SMTP 저장
                 </button>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                <input type="email" id="adminSmtpTestEmail" class="form-ctrl" style="max-width:290px;" placeholder="테스트 수신 이메일 주소 입력">
-                <button type="button" id="btnTestAdminSmtp" onclick="testAdminSmtpConfig()" class="action-btn" style="background:#059669; color:#fff; font-weight:800; padding:8px 14px;">
+                <input type="email" id="adminSmtpTestEmail" class="form-ctrl" style="max-width:290px;"
+                    placeholder="테스트 수신 이메일 주소 입력">
+                <button type="button" id="btnTestAdminSmtp" onclick="testAdminSmtpConfig()" class="action-btn"
+                    style="background:#059669; color:#fff; font-weight:800; padding:8px 14px;">
                     <i class="fa-solid fa-paper-plane"></i> 실제 테스트 메일 발송
                 </button>
             </div>
@@ -1671,12 +1736,123 @@
                 const bg = on ? 'rgba(56, 189, 248, 0.22)' : 'rgba(15, 23, 42, 0.75)';
                 const border = on ? '#0284c7' : '#334155';
                 const color = on ? '#38bdf8' : '#94a3b8';
-                const icon = on ? '🎯 허용됨' : '⚪ 미지정';
-                return `<button type="button" onclick="toggleUserRightsAnalysis(${u.id}, ${!on})" style="cursor:pointer; padding:5px 11px; border-radius:16px; background:${bg}; border:1px solid ${border}; color:${color}; font-size:0.8rem; font-weight:700; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s;">
+                const icon = on ? '🎯 3단계허용' : '⚪ 미지정';
+                const joinMd = (u.approved_at || '').slice(5, 10);
+                return `<button type="button" onclick="toggleUserRightsAnalysis(${u.id}, ${!on})" title="가입일: ${escHtml((u.approved_at || '-').slice(0, 10))}" style="cursor:pointer; padding:5px 11px; border-radius:16px; background:${bg}; border:1px solid ${border}; color:${color}; font-size:0.8rem; font-weight:700; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s;">
                     <span>${icon}</span>
                     <span style="color:#f8fafc;">${escHtml(u.username)}</span>
+                    ${joinMd ? `<span style="font-size:0.69rem; color:#64748b; font-weight:600;">(${escHtml(joinMd)})</span>` : ''}
                 </button>`;
             }).join('');
+            renderSignupDateQuickChips(activeUsers);
+            updateAdminRightsDateMatchPreview();
+        }
+
+        function renderSignupDateQuickChips(activeUsers) {
+            const box = document.getElementById('adminSignupDateChips');
+            if (!box) return;
+            const byDate = {};
+            (activeUsers || []).forEach(u => {
+                const d = (u.approved_at || '').slice(0, 10);
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+                if (!byDate[d]) byDate[d] = { total: 0, allowed: 0 };
+                byDate[d].total += 1;
+                if (u.can_use_rights_analysis) byDate[d].allowed += 1;
+            });
+            const dates = Object.keys(byDate).sort().reverse().slice(0, 10);
+            if (dates.length === 0) {
+                box.innerHTML = `<span style="color:#64748b;">가입일 기록이 있는 회원이 없습니다.</span>`;
+                return;
+            }
+            box.innerHTML = `<span style="color:#94a3b8; font-weight:700;">최근 가입일 빠른선택:</span> ` + dates.map(d => {
+                const st = byDate[d];
+                const allOn = st.allowed === st.total && st.total > 0;
+                const bg = allOn ? 'rgba(16, 185, 129, 0.2)' : 'rgba(30, 41, 59, 0.85)';
+                const bd = allOn ? '#10b981' : 'rgba(148, 163, 184, 0.35)';
+                const col = allOn ? '#6ee7b7' : '#cbd5e1';
+                return `<button type="button" onclick="pickSingleSignupDateForAdmin('${d}')" style="cursor:pointer; padding:3px 9px; border-radius:12px; background:${bg}; border:1px solid ${bd}; color:${col}; font-size:0.74rem; font-weight:700;">
+                    ${d} (${st.total}명${st.allowed > 0 ? ` · 허용 ${st.allowed}` : ''})
+                </button>`;
+            }).join('');
+        }
+
+        function pickSingleSignupDateForAdmin(dateStr) {
+            const fEl = document.getElementById('adminRightsDateFrom');
+            const tEl = document.getElementById('adminRightsDateTo');
+            if (fEl) fEl.value = dateStr;
+            if (tEl) tEl.value = dateStr;
+            updateAdminRightsDateMatchPreview();
+        }
+
+        function onAdminRightsDateRangeChange(fromChanged) {
+            const fEl = document.getElementById('adminRightsDateFrom');
+            const tEl = document.getElementById('adminRightsDateTo');
+            if (fromChanged && fEl && tEl && fEl.value && (!tEl.value || tEl.value < fEl.value)) {
+                tEl.value = fEl.value;
+            }
+            updateAdminRightsDateMatchPreview();
+        }
+
+        function updateAdminRightsDateMatchPreview() {
+            const fEl = document.getElementById('adminRightsDateFrom');
+            const tEl = document.getElementById('adminRightsDateTo');
+            const badge = document.getElementById('adminRightsDateMatchBadge');
+            if (!badge) return;
+            const dFrom = (fEl && fEl.value || '').trim();
+            const dTo = (tEl && tEl.value || '').trim() || dFrom;
+            if (!dFrom) {
+                badge.innerText = '기간을 선택하세요';
+                return;
+            }
+            const lo = dFrom <= dTo ? dFrom : dTo;
+            const hi = dFrom <= dTo ? dTo : dFrom;
+            const activeUsers = (adminUsersData || []).filter(u => (u.status || 'active') === 'active');
+            const matched = activeUsers.filter(u => {
+                const jd = (u.approved_at || '').slice(0, 10);
+                return jd && jd >= lo && jd <= hi;
+            });
+            const allowedInRange = matched.filter(u => u.can_use_rights_analysis).length;
+            badge.innerText = `대상 ${matched.length}명 (현재 3단계 허용 ${allowedInRange}명)`;
+        }
+
+        async function applyRightsAccessByDateFromAdmin(allowFlag) {
+            const fEl = document.getElementById('adminRightsDateFrom');
+            const tEl = document.getElementById('adminRightsDateTo');
+            const dFrom = (fEl && fEl.value || '').trim();
+            const dTo = (tEl && tEl.value || '').trim() || dFrom;
+            if (!dFrom) {
+                alert('가입 시작일을 먼저 선택해 주세요. (특정 하루만 적용하려면 시작일과 종료일을 같은 날로 두면 됩니다.)');
+                return;
+            }
+            const label = allowFlag ? '3단계 전체 허용(ON)' : '3단계 허용 해제(OFF)';
+            const periodTxt = dFrom === dTo ? dFrom : `${dFrom} ~ ${dTo}`;
+            if (!confirm(`[${periodTxt}] 가입자 전체에 대해 [${label}]을 일괄 적용하시겠습니까?`)) return;
+            try {
+                const res = await fetch('/api/admin/users/rights_access_by_date', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        admin_key: currentAdminKey,
+                        date_from: dFrom,
+                        date_to: dTo,
+                        allow: Boolean(allowFlag)
+                    })
+                });
+                const json = await res.json();
+                if (json.status === 'success') {
+                    const idSet = new Set(json.matched_user_ids || []);
+                    (adminUsersData || []).forEach(u => {
+                        if (idSet.has(u.id)) u.can_use_rights_analysis = Boolean(allowFlag);
+                    });
+                    filterUsersList();
+                    await loadAnalysisAccessForAdmin();
+                    alert(json.message || '가입기간별 3단계 권한이 일괄 반영되었습니다.');
+                } else {
+                    alert('일괄 변경 실패: ' + (json.message || '오류'));
+                }
+            } catch (e) {
+                alert('통신 오류: ' + e.message);
+            }
         }
 
         async function toggleUserRightsAnalysis(userId, allowFlag) {

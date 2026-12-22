@@ -8868,6 +8868,81 @@ async def api_update_analysis_access_config(req: AnalysisAccessUpdateRequest):
     return {"status": "success", "summary": f"이용권한 모드가 [{mode_txt}]로 즉시 반영되었습니다.", **state}
 
 
+class UserRightsAccessByDateRequest(BaseModel):
+    admin_key: str
+    date_from: str
+    date_to: Optional[str] = ""
+    allow: bool = True
+
+
+@app.post("/api/admin/users/rights_access_by_date")
+async def update_admin_users_rights_access_by_date(req: UserRightsAccessByDateRequest):
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 인증 실패"}
+
+    d_from = (req.date_from or "").strip()[:10]
+    d_to = (req.date_to or "").strip()[:10] or d_from
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", d_from) or not re.match(r"^\d{4}-\d{2}-\d{2}$", d_to):
+        return {"status": "error", "message": "가입일 형식은 YYYY-MM-DD 여야 합니다."}
+    if d_from > d_to:
+        d_from, d_to = d_to, d_from
+
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("PRAGMA table_info(approved_users)")
+    u_cols = [col[1] for col in cursor.fetchall()]
+    if "can_use_rights_analysis" not in u_cols:
+        cursor.execute("ALTER TABLE approved_users ADD COLUMN can_use_rights_analysis INTEGER DEFAULT 0")
+
+    cursor.execute(
+        """
+        SELECT id, username, substr(COALESCE(approved_at, ''), 1, 10) AS join_date
+        FROM approved_users
+        WHERE COALESCE(status, 'active') = 'active'
+          AND substr(COALESCE(approved_at, ''), 1, 10) >= ?
+          AND substr(COALESCE(approved_at, ''), 1, 10) <= ?
+        ORDER BY id DESC
+        """,
+        (d_from, d_to),
+    )
+    matched = cursor.fetchall()
+    matched_ids = [int(r["id"]) for r in matched]
+    matched_names = [r["username"] for r in matched]
+
+    new_val = 1 if req.allow else 0
+    if matched_ids:
+        ph = ",".join(["?"] * len(matched_ids))
+        cursor.execute(
+            f"UPDATE approved_users SET can_use_rights_analysis = ? WHERE id IN ({ph})",
+            [new_val] + matched_ids,
+        )
+        conn.commit()
+    conn.close()
+
+    state = get_rights_analysis_access_state()
+    period_label = d_from if d_from == d_to else f"{d_from} ~ {d_to}"
+    action_label = "3단계 전체 허용(ON)" if new_val else "3단계 허용 해제(OFF)"
+    if not matched_ids:
+        msg = f"[{period_label}] 기간 내 가입(승인)된 정상 회원이 없습니다."
+    else:
+        preview = ", ".join(matched_names[:6]) + (f" 외 {len(matched_names) - 6}명" if len(matched_names) > 6 else "")
+        msg = f"[{period_label}] 가입자 {len(matched_ids)}명({preview})에 대해 [{action_label}]을 일괄 적용했습니다."
+
+    return {
+        "status": "success",
+        "date_from": d_from,
+        "date_to": d_to,
+        "allow": bool(new_val),
+        "matched_count": len(matched_ids),
+        "matched_user_ids": matched_ids,
+        "matched_usernames": matched_names,
+        "message": msg,
+        **state,
+    }
+
+
 @app.post("/api/admin/users/{user_id}/rights_access")
 async def update_admin_user_rights_access(user_id: int, req: UserRightsAccessToggleRequest):
     if not verify_admin_key(req.admin_key):

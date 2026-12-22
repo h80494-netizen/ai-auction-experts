@@ -403,9 +403,17 @@
                                 <div style="font-size:0.78rem; color:#94a3b8; font-weight:400; margin-top:2px;">승인된 정회원 및 관리자 모두 이슈보기, 지도보기 전체, 9단계 권리분석을 자유롭게 이용할 수 있습니다.</div>
                             </div>
                         </label>
-                        <div id="modalSelectedMembersBox" style="margin-top:4px; padding:10px 12px; border-radius:8px; background:rgba(15, 23, 42, 0.85); border:1px solid rgba(56, 189, 248, 0.35); max-height:165px; overflow-y:auto;">
+                        <div id="modalSelectedMembersBox" style="margin-top:4px; padding:10px 12px; border-radius:8px; background:rgba(15, 23, 42, 0.85); border:1px solid rgba(56, 189, 248, 0.35); max-height:220px; overflow-y:auto;">
                             <div style="font-size:0.79rem; color:#7dd3fc; font-weight:700; margin-bottom:6px;">
-                                <i class="fa-solid fa-user-check"></i> 특별 예외 허용 회원 (1·2단계에서도 전체 기능 이용 가능) <span id="modalSelectedCountSpan">(0명 선택됨)</span>
+                                <i class="fa-solid fa-user-check"></i> 특별 예외 허용 회원 (1·2단계에서도 3단계 전체 기능 이용 가능) <span id="modalSelectedCountSpan">(0명 선택됨)</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:8px; padding-bottom:7px; border-bottom:1px dashed rgba(148,163,184,0.22);">
+                                <span style="font-size:0.74rem; color:#94a3b8; font-weight:700;">📅 가입기간:</span>
+                                <input type="date" id="modalRightsDateFrom" onchange="if(this.value && (!document.getElementById('modalRightsDateTo').value || document.getElementById('modalRightsDateTo').value < this.value)) document.getElementById('modalRightsDateTo').value = this.value;" style="background:#0f172a; border:1px solid #334155; color:#f8fafc; border-radius:6px; padding:3px 6px; font-size:0.74rem;">
+                                <span style="color:#94a3b8; font-size:0.74rem;">~</span>
+                                <input type="date" id="modalRightsDateTo" style="background:#0f172a; border:1px solid #334155; color:#f8fafc; border-radius:6px; padding:3px 6px; font-size:0.74rem;">
+                                <button type="button" onclick="applyModalDateRangeSelection(true)" style="background:rgba(16,185,129,0.22); color:#34d399; border:1px solid #10b981; border-radius:6px; padding:3px 8px; font-size:0.72rem; font-weight:800; cursor:pointer;">3단계 체크</button>
+                                <button type="button" onclick="applyModalDateRangeSelection(false)" style="background:rgba(239,68,68,0.18); color:#fca5a5; border:1px solid rgba(239,68,68,0.5); border-radius:6px; padding:3px 8px; font-size:0.72rem; font-weight:800; cursor:pointer;">체크 해제</button>
                             </div>
                             <div id="modalSelectedMembersList" style="display:flex; flex-wrap:wrap; gap:6px;">
                                 <span style="font-size:0.78rem; color:#64748b;">정회원 명부를 불러오는 중...</span>
@@ -760,6 +768,6 @@
         </section>
     </main>
 
-    <script src="script.js?v=19"></script>
+    <script src="script.js?v=20"></script>
 </body>
 </html>
