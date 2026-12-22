@@ -969,21 +969,152 @@
         }
         .proc-tree-step {
             display: flex;
-            gap: 10px;
-            align-items: flex-start;
-            padding: 8px 10px;
+            flex-direction: column;
+            gap: 0;
+            padding: 9px 11px;
             border-radius: 9px;
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            background: rgba(30, 41, 59, 0.45);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            background: rgba(30, 41, 59, 0.48);
+            transition: border-color 0.18s, background 0.18s, transform 0.12s;
+        }
+        .proc-tree-step.clickable {
+            cursor: pointer;
+        }
+        .proc-tree-step.clickable:hover {
+            border-color: rgba(56, 189, 248, 0.72);
+            background: rgba(30, 41, 59, 0.8);
         }
         .proc-tree-step.done {
-            border-color: rgba(52, 211, 153, 0.35);
-            background: rgba(16, 185, 129, 0.08);
+            border-color: rgba(52, 211, 153, 0.38);
+            background: rgba(16, 185, 129, 0.09);
         }
         .proc-tree-step.current {
             border: 1.5px solid #38bdf8;
-            background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(37, 99, 235, 0.18));
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.18));
             box-shadow: 0 0 16px rgba(56, 189, 248, 0.22);
+        }
+        .proc-step-header {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            width: 100%;
+        }
+        .proc-step-chevron {
+            color: #94a3b8;
+            font-size: 0.76rem;
+            margin-left: auto;
+            padding: 2px 5px;
+            transition: transform 0.2s;
+        }
+        .proc-tree-step.expanded .proc-step-chevron {
+            transform: rotate(180deg);
+            color: #38bdf8;
+        }
+        .proc-step-detail {
+            display: none;
+            margin-top: 9px;
+            padding-top: 9px;
+            border-top: 1px dashed rgba(148, 163, 184, 0.28);
+            font-size: 0.77rem;
+            line-height: 1.55;
+            color: #e2e8f0;
+        }
+        .proc-tree-step.expanded .proc-step-detail {
+            display: block;
+        }
+        .step-detail-records {
+            margin: 6px 0;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+        }
+        .step-detail-records ul {
+            margin: 4px 0 0 0;
+            padding-left: 16px;
+            color: #cbd5e1;
+        }
+        .step-detail-records li { margin-bottom: 3px; }
+        .step-detail-invest {
+            margin-top: 6px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(251, 191, 36, 0.42);
+            color: #fef3c7;
+        }
+        .step-detail-checks {
+            margin-top: 6px;
+            font-size: 0.73rem;
+            color: #93c5fd;
+        }
+        .dossier-focus-box {
+            background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.85));
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            border-radius: 12px;
+            padding: 13px 15px;
+            margin-bottom: 14px;
+        }
+        .dossier-spec-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 8px;
+            margin: 9px 0 10px 0;
+        }
+        .dossier-spec-item {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 0.76rem;
+        }
+        .dossier-spec-item .lbl {
+            color: #94a3b8;
+            font-size: 0.69rem;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+        .dossier-spec-item .val {
+            color: #f8fafc;
+            font-weight: 700;
+            word-break: break-word;
+        }
+        .dossier-node-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 7px;
+            margin-top: 7px;
+        }
+        .dossier-node-card {
+            background: rgba(30, 41, 59, 0.72);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            border-radius: 8px;
+            padding: 7px 9px;
+            font-size: 0.74rem;
+        }
+        .access-guide-bar {
+            background: rgba(30, 58, 138, 0.24);
+            border: 1px solid rgba(96, 165, 250, 0.4);
+            border-radius: 10px;
+            padding: 10px 13px;
+            margin-bottom: 13px;
+            font-size: 0.77rem;
+            color: #dbeafe;
+        }
+        .access-btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 7px;
+            margin-top: 8px;
+        }
+        .act-btn-pdf {
+            background: linear-gradient(135deg, #e11d48, #be123c) !important;
+            color: #fff !important;
+            border: 1px solid rgba(251, 113, 133, 0.6) !important;
+            font-weight: 800 !important;
+        }
+        .act-btn-pdf:hover {
+            filter: brightness(1.1);
         }
         .proc-tree-conn {
             padding-left: 16px;
@@ -1227,22 +1358,28 @@
                 <button type="button" class="close-btn" onclick="closeModal('originalModal')"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; background:rgba(30,41,59,0.7); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px; font-size:0.81rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; background:rgba(30,41,59,0.7); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px; font-size:0.81rem;">
                     <div id="origDatesInfo" style="display:flex; gap:14px; flex-wrap:wrap;"></div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" id="btnDownloadSinglePdf" class="act-btn act-btn-pdf" onclick="downloadSingleIssuePdf()">
+                            <i class="fa-solid fa-file-pdf"></i> 심층 리포트 PDF 저장
+                        </button>
                         <button type="button" id="btnRefreshOrig" class="act-btn act-orig" onclick="refreshCurrentOriginal()">
-                            <i class="fa-solid fa-rotate"></i> 공식 사이트에서 원문 실시간 새로고침
+                            <i class="fa-solid fa-rotate"></i> 원문 실시간 새로고침
                         </button>
                         <a id="origExternalLink" href="#" target="_blank" rel="noopener" class="act-btn act-link">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i> 공식 원본 사이트 열기
                         </a>
                     </div>
                 </div>
+                <div id="origAccessBar" style="display:none;"></div>
+                <div id="origDomainFocusBox" style="display:none;"></div>
                 <div id="origProcessBox" style="display:none; margin-bottom:14px;"></div>
                 <div id="origAttachmentsBox" style="display:none; margin-bottom:12px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3); border-radius:10px; padding:10px 14px;">
                     <div style="font-size:0.78rem; font-weight:800; color:#34d399; margin-bottom:6px;"><i class="fa-solid fa-paperclip"></i> 공식 첨부파일 / 보고서</div>
                     <div id="origAttachmentsList" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
                 </div>
+                <div style="font-size:0.78rem; font-weight:800; color:#94a3b8; margin-bottom:6px;"><i class="fa-solid fa-file-lines"></i> 수집된 공식 공고 원문 전문</div>
                 <div id="origContentBox" class="orig-pre">원문을 불러오는 중입니다...</div>
             </div>
         </div>
@@ -1718,34 +1855,83 @@
             `;
         }
 
-        function renderVerticalProcessTree(p) {
+        function renderVerticalProcessTree(p, stepsDetail = null) {
             if (!p || !Array.isArray(p.steps) || !p.steps.length) return '';
             const accent = p.accent || '#38bdf8';
+            const detailByNo = {};
+            if (Array.isArray(stepsDetail)) {
+                stepsDetail.forEach(sd => { detailByNo[sd.no] = sd; });
+            }
+
             const rows = p.steps.map((st, idx) => {
+                const sd = detailByNo[st.no] || null;
                 const cls = st.status === 'done' ? 'done' : (st.status === 'current' ? 'current' : '');
+                const isExpanded = st.status === 'current';
                 const statusTag = st.status === 'done'
                     ? '<span style="font-size:0.68rem; font-weight:800; color:#34d399; background:rgba(16,185,129,0.16); padding:2px 7px; border-radius:999px;">✓ 완료</span>'
                     : (st.status === 'current'
                         ? `<span style="font-size:0.7rem; font-weight:900; color:#020617; background:${accent}; padding:2px 8px; border-radius:999px;">★ 현재 진행 단계 (${p.progress_pct}%)</span>`
-                        : '<span style="font-size:0.68rem; font-weight:700; color:#64748b; background:rgba(51,65,85,0.45); padding:2px 7px; border-radius:999px;">예정</span>');
+                        : '<span style="font-size:0.68rem; font-weight:700; color:#94a3b8; background:rgba(51,65,85,0.55); padding:2px 7px; border-radius:999px;">향후 예정</span>');
                 const conn = idx < p.steps.length - 1 ? '<div class="proc-tree-conn">│<br>▼</div>' : '';
-                return `
-                    <div class="proc-tree-step ${cls}" style="${st.status === 'current' ? `border-color:${accent};` : ''}">
-                        <span class="proc-num-dot" style="${st.status === 'current' ? `background:${accent};` : ''}">${st.status === 'done' ? '✓' : st.no}</span>
-                        <div style="flex:1; min-width:0;">
-                            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:7px;">
-                                <strong style="font-size:0.84rem; color:${st.status === 'upcoming' ? '#94a3b8' : '#fff'};">[${escapeHtml(st.name)}]</strong>
-                                ${statusTag}
-                                ${st.milestone ? `<span class="proc-ms-badge">★ ${escapeHtml(st.milestone)}</span>` : ''}
-                                <span style="font-size:0.74rem; color:#7dd3fc;">◀── ${escapeHtml(st.signal)}</span>
-                            </div>
-                            <div style="font-size:0.74rem; color:${st.status === 'current' ? '#e2e8f0' : '#94a3b8'}; margin-top:3px;">
-                                └─ ${escapeHtml(st.parallel)}
-                            </div>
-                            <div style="font-size:0.72rem; color:${st.status === 'current' ? '#fde68a' : '#64748b'}; margin-top:2px;">
-                                💡 ${escapeHtml(st.invest_tip)}
-                            </div>
+
+                const recordsHtml = (sd && Array.isArray(sd.records) && sd.records.length)
+                    ? `<div class="step-detail-records">
+                            <div style="font-size:0.72rem; font-weight:800; color:#7dd3fc;">📌 ${st.status === 'done' ? '완료된 선행 단계 이력·근거' : (st.status === 'current' ? '현재 단계 공식 원문 확인 내용' : '향후 추진 계획 · 감지 예정 시그널')}</div>
+                            <ul>${sd.records.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul>
+                       </div>`
+                    : '';
+
+                const relBtnsHtml = (sd && Array.isArray(sd.related_issues) && sd.related_issues.length)
+                    ? `<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                            <span style="font-size:0.71rem; color:#94a3b8; font-weight:700;">연관 공고 바로보기:</span>
+                            ${sd.related_issues.map(ri => `<button type="button" class="act-btn act-orig" style="font-size:0.7rem; padding:3px 8px;" onclick="event.stopPropagation(); openOriginalModal(${ri.id});">[${escapeHtml(ri.review_date || '-')}] ${escapeHtml((ri.title || '').slice(0, 32))}</button>`).join('')}
+                       </div>`
+                    : '';
+
+                const checksHtml = (sd && Array.isArray(sd.checks) && sd.checks.length)
+                    ? `<div class="step-detail-checks"><strong>✓ 핵심 체크리스트:</strong> ${sd.checks.map(c => escapeHtml(c)).join(' · ')}</div>`
+                    : '';
+
+                const detailInner = sd ? `
+                    <div class="proc-step-detail" onclick="event.stopPropagation()">
+                        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                            <span style="color:#e2e8f0;">${escapeHtml(sd.summary)}</span>
+                            ${sd.eta ? `<span style="font-size:0.71rem; color:#38bdf8; font-weight:800;">⏱ ${escapeHtml(sd.eta)}</span>` : ''}
                         </div>
+                        ${recordsHtml}
+                        <div class="step-detail-invest">
+                            <strong>💡 ${st.no}단계 실전 투자 포인트:</strong> ${escapeHtml(sd.invest_point || st.invest_tip || '')}
+                        </div>
+                        ${checksHtml}
+                        ${relBtnsHtml}
+                    </div>
+                ` : `
+                    <div class="proc-step-detail" onclick="event.stopPropagation()">
+                        <div>${escapeHtml(st.parallel || '')}</div>
+                        <div class="step-detail-invest"><strong>💡 투자 포인트:</strong> ${escapeHtml(st.invest_tip || '')}</div>
+                    </div>
+                `;
+
+                return `
+                    <div class="proc-tree-step clickable ${cls} ${isExpanded ? 'expanded' : ''}"
+                         style="${st.status === 'current' ? `border-color:${accent};` : ''}"
+                         onclick="toggleProcessStepCard(this)">
+                        <div class="proc-step-header">
+                            <span class="proc-num-dot" style="${st.status === 'current' ? `background:${accent};` : ''}">${st.status === 'done' ? '✓' : st.no}</span>
+                            <div style="flex:1; min-width:0;">
+                                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:7px;">
+                                    <strong style="font-size:0.85rem; color:${st.status === 'upcoming' ? '#cbd5e1' : '#fff'};">[${escapeHtml(st.name)}]</strong>
+                                    ${statusTag}
+                                    ${st.milestone ? `<span class="proc-ms-badge">★ ${escapeHtml(st.milestone)}</span>` : ''}
+                                    <span style="font-size:0.73rem; color:#7dd3fc;">◀── ${escapeHtml(st.signal)}</span>
+                                </div>
+                                <div style="font-size:0.73rem; color:${st.status === 'current' ? '#e2e8f0' : '#94a3b8'}; margin-top:3px;">
+                                    └─ ${escapeHtml(st.parallel)}
+                                </div>
+                            </div>
+                            <span class="proc-step-chevron" title="클릭하여 단계 상세 내용 펼치기/접기"><i class="fa-solid fa-chevron-down"></i></span>
+                        </div>
+                        ${detailInner}
                     </div>
                     ${conn}
                 `;
@@ -1756,12 +1942,115 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                         <div style="font-size:0.86rem; font-weight:900; color:${accent};">
                             <i class="fa-solid fa-diagram-project"></i> ${escapeHtml(p.track_name)}
+                            <span style="font-size:0.72rem; color:#94a3b8; font-weight:600; margin-left:6px;">(각 단계를 클릭하면 1~7단계 완료 이력·향후 계획·투자 포인트가 펼쳐집니다)</span>
                         </div>
-                        <div style="font-size:0.74rem; color:#cbd5e1;">
-                            ${p.matched_reason ? `판정 근거: <strong style="color:#6ee7b7;">${escapeHtml(p.matched_reason)}</strong>` : '표준 7단계 인허가 프로세스'}
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <button type="button" class="act-btn act-orig" style="font-size:0.71rem; padding:3px 9px;" onclick="toggleAllProcessSteps(true)">전체 펼치기</button>
+                            <button type="button" class="act-btn act-orig" style="font-size:0.71rem; padding:3px 9px;" onclick="toggleAllProcessSteps(false)">현재만 보기</button>
                         </div>
                     </div>
                     ${rows}
+                </div>
+            `;
+        }
+
+        function toggleProcessStepCard(el) {
+            if (!el) return;
+            el.classList.toggle('expanded');
+        }
+
+        function toggleAllProcessSteps(expandAll) {
+            document.querySelectorAll('#origProcessBox .proc-tree-step').forEach(el => {
+                if (expandAll) {
+                    el.classList.add('expanded');
+                } else {
+                    if (el.classList.contains('current')) el.classList.add('expanded');
+                    else el.classList.remove('expanded');
+                }
+            });
+        }
+
+        function copyTextToClipboard(text, btnEl) {
+            if (!text) return;
+            const done = () => {
+                if (btnEl) {
+                    const prev = btnEl.innerHTML;
+                    btnEl.innerHTML = '<i class="fa-solid fa-check"></i> 복사됨!';
+                    setTimeout(() => { btnEl.innerHTML = prev; }, 1600);
+                }
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done).catch(() => {
+                    window.prompt('아래 코드를 복사하세요 (Ctrl+C):', text);
+                });
+            } else {
+                window.prompt('아래 코드를 복사하세요 (Ctrl+C):', text);
+            }
+        }
+
+        function renderDomainFocusCard(dossier) {
+            const parsed = dossier.parsed || {};
+            const df = dossier.domain_focus || {};
+            const nodes = Array.isArray(df.nodes) ? df.nodes : [];
+            const extraNotes = Array.isArray(df.extra_notes) ? df.extra_notes : [];
+            const invPts = Array.isArray(df.core_invest_points) ? df.core_invest_points : [];
+            const riskPts = Array.isArray(df.risk_points) ? df.risk_points : [];
+
+            const specItems = [
+                { lbl: '사업시행자', val: parsed.developer || '-' },
+                { lbl: '승인 · 협의기관', val: [parsed.approver, parsed.reviewer].filter(Boolean).join(' / ') || '-' },
+                { lbl: '규모 · 사업비', val: [parsed.scale, parsed.budget].filter(Boolean).join(' · ') || '원문 세부참조' },
+                { lbl: '사업기간', val: parsed.period || '-' },
+            ];
+            if (parsed.location_summary) {
+                specItems.push({ lbl: '위치 · 시점/종점', val: parsed.location_summary });
+            }
+
+            const nodesHtml = nodes.length
+                ? `<div style="margin-top:9px;">
+                        <div style="font-size:0.76rem; font-weight:800; color:#7dd3fc; margin-bottom:4px;">📍 ${escapeHtml(df.nodes_label || '핵심 입지 거점')} (${nodes.length}건)</div>
+                        <div class="dossier-node-grid">
+                            ${nodes.map(n => `
+                                <div class="dossier-node-card">
+                                    <div style="display:flex; justify-content:space-between; gap:5px; align-items:center;">
+                                        <strong style="color:#fff;">${escapeHtml(n.name)}</strong>
+                                        <span style="font-size:0.65rem; background:rgba(56,189,248,0.2); color:#7dd3fc; padding:1px 6px; border-radius:999px;">${escapeHtml(n.tag)}</span>
+                                    </div>
+                                    <div style="color:#94a3b8; font-size:0.7rem; margin-top:2px;">${escapeHtml(n.sub || '')}</div>
+                                    ${n.detail ? `<div style="color:#cbd5e1; font-size:0.71rem; margin-top:2px;">${escapeHtml(n.detail)}</div>` : ''}
+                                </div>
+                            `).join('')}
+                        </div>
+                   </div>`
+                : `<div style="margin-top:8px; font-size:0.74rem; color:#94a3b8; background:rgba(15,23,42,0.55); padding:7px 10px; border-radius:7px;">※ 현재 공고 단계에서는 개별 확정 거점(IC·역사·구역)이 원문/DB에 미공개 상태이며, 향후 기본설계·공람 고시 시 자동 연동됩니다.</div>`;
+
+            const extraHtml = extraNotes.length
+                ? `<div style="margin-top:7px; font-size:0.74rem; color:#a7f3d0; background:rgba(16,185,129,0.1); border:1px solid rgba(52,211,153,0.28); border-radius:7px; padding:6px 10px;">
+                        ${extraNotes.map(x => `<div>• ${escapeHtml(x)}</div>`).join('')}
+                   </div>`
+                : '';
+
+            return `
+                <div class="dossier-focus-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div style="font-size:0.88rem; font-weight:900; color:#38bdf8;">${escapeHtml(df.title || '핵심 입지 및 제원 요약')}</div>
+                        <span style="font-size:0.7rem; font-weight:800; background:rgba(56,189,248,0.18); color:#7dd3fc; padding:2px 9px; border-radius:999px;">${escapeHtml(df.badge || '')}</span>
+                    </div>
+                    <div class="dossier-spec-grid">
+                        ${specItems.map(s => `<div class="dossier-spec-item"><div class="lbl">${escapeHtml(s.lbl)}</div><div class="val">${escapeHtml(s.val)}</div></div>`).join('')}
+                    </div>
+                    ${nodesHtml}
+                    ${extraHtml}
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:8px; margin-top:10px;">
+                        <div style="background:rgba(245,158,11,0.1); border:1px solid rgba(251,191,36,0.35); border-radius:8px; padding:8px 10px; font-size:0.75rem; color:#fef3c7;">
+                            <div style="font-weight:900; color:#fbbf24; margin-bottom:4px;">💡 핵심 투자 포인트</div>
+                            <ul style="margin:0; padding-left:15px;">${invPts.map(x => `<li style="margin-bottom:3px;">${escapeHtml(x)}</li>`).join('')}</ul>
+                        </div>
+                        <div style="background:rgba(239,68,68,0.09); border:1px solid rgba(248,113,113,0.32); border-radius:8px; padding:8px 10px; font-size:0.75rem; color:#fecaca;">
+                            <div style="font-weight:900; color:#f87171; margin-bottom:4px;">⚠️ 주요 리스크 체크</div>
+                            <ul style="margin:0; padding-left:15px;">${riskPts.map(x => `<li style="margin-bottom:3px;">${escapeHtml(x)}</li>`).join('')}</ul>
+                        </div>
+                    </div>
                 </div>
             `;
         }
@@ -2308,26 +2597,41 @@
         }
 
         // ============================================================
-        // 1. 원문 보기 모달
+        // 1. 원문 보기 & 개별 사업 심층 분석 모달
         // ============================================================
         async function openOriginalModal(issueId, refresh = false) {
             currentOrigIssueId = issueId;
             document.getElementById('originalModal').classList.add('open');
             document.getElementById('origContentBox').textContent = refresh
-                ? '공식 포털에서 최신 원문을 실시간으로 불러오는 중입니다...'
-                : '공고 원문을 불러오는 중입니다...';
+                ? '공식 포털에서 최신 원문과 단계별 심층 분석을 실시간으로 불러오는 중입니다...'
+                : '공고 원문 및 1~7단계 심층 분석 데이터를 불러오는 중입니다...';
+            const focusBox = document.getElementById('origDomainFocusBox');
+            const accessBar = document.getElementById('origAccessBar');
+            const procBox = document.getElementById('origProcessBox');
+            if (focusBox) { focusBox.style.display = 'none'; focusBox.innerHTML = ''; }
+            if (accessBar) { accessBar.style.display = 'none'; accessBar.innerHTML = ''; }
+            if (procBox) { procBox.style.display = 'none'; procBox.innerHTML = ''; }
 
             try {
-                const res = await fetch(`/api/issues/original/${issueId}?refresh=${refresh ? 'true' : 'false'}`);
+                const res = await fetch(`/api/issues/${issueId}/dossier?refresh=${refresh ? 'true' : 'false'}`);
                 const json = await res.json();
                 if (json.status !== 'success') {
                     document.getElementById('origContentBox').textContent = json.message || '원문을 불러올 수 없습니다.';
                     return;
                 }
-                const d = json.data;
+                const dossier = json.data;
+                const d = dossier.issue || {};
+                const sacc = dossier.source_access || {};
+                const procInfo = dossier.process_info || d.process_info;
+                const stepsDetail = dossier.steps_detail || [];
+
                 document.getElementById('origMetaBadge').textContent = `${d.stage_label} · ${d.category} · ${d.source} (No.${d.notice_no})`;
                 document.getElementById('origTitle').textContent = d.title;
-                document.getElementById('origExternalLink').href = d.url || '#';
+
+                const extLink = document.getElementById('origExternalLink');
+                extLink.href = sacc.primary_url || d.url || '#';
+                extLink.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> ${escapeHtml(sacc.primary_label || '공식 원본 사이트 열기')}`;
+
                 document.getElementById('origDatesInfo').innerHTML = `
                     <span><strong>기관:</strong> ${escapeHtml(d.agency)}</span>
                     <span><strong>지역:</strong> ${escapeHtml(d.region)}</span>
@@ -2335,18 +2639,42 @@
                     <span><strong>완료일:</strong> <span style="color:#38bdf8; font-weight:800;">${escapeHtml(d.completion_date)}</span> (${escapeHtml(d.dday_label)})</span>
                     <span><strong>중요도:</strong> <span style="color:#fbbf24; font-weight:800;">${d.importance_score}점 (★${d.importance_stars})</span></span>
                 `;
-                document.getElementById('origContentBox').textContent = d.original_content || '원문 내용이 없습니다.';
 
-                const procBox = document.getElementById('origProcessBox');
+                // 공식 링크 접근 가이드 + 원클릭 코드복사 + 네이버/구글/국토부 연관 바로검색
+                if (accessBar) {
+                    const searchLinks = Array.isArray(sacc.search_links) ? sacc.search_links : [];
+                    const copyCodeEsc = escapeHtml(sacc.copy_code || '').replace(/'/g, '&#39;');
+                    accessBar.className = 'access-guide-bar';
+                    accessBar.innerHTML = `
+                        ${!sacc.is_direct_url && sacc.redirect_reason
+                            ? `<div style="margin-bottom:4px;"><i class="fa-solid fa-circle-info" style="color:#60a5fa;"></i> <strong>공식 사이트 바로찾기 안내:</strong> ${escapeHtml(sacc.redirect_reason)}</div>`
+                            : `<div style="margin-bottom:4px;"><i class="fa-solid fa-link" style="color:#34d399;"></i> <strong>연관 공고·고시 바로찾기:</strong> 공식 원본 및 관련 보도·고시 자료를 바로 확인할 수 있습니다.</div>`}
+                        <div class="access-btn-row">
+                            ${sacc.copy_code ? `<button type="button" class="act-btn act-orig" style="font-size:0.73rem; padding:4px 10px;" onclick="copyTextToClipboard('${copyCodeEsc}', this)"><i class="fa-regular fa-copy"></i> ${escapeHtml(sacc.copy_label || '코드 복사')}</button>` : ''}
+                            ${searchLinks.map(sl => `<a href="${escapeHtml(sl.url)}" target="_blank" rel="noopener" class="act-btn act-link" style="font-size:0.73rem; padding:4px 10px;"><i class="fa-solid ${escapeHtml(sl.icon || 'fa-magnifying-glass')}"></i> ${escapeHtml(sl.label)}</a>`).join('')}
+                        </div>
+                    `;
+                    accessBar.style.display = 'block';
+                }
+
+                // 유형별 핵심 입지 정리 카드 (도로→나들목IC / 철도→예정역사 / 재개발 / 택지 / 산단)
+                if (focusBox) {
+                    focusBox.innerHTML = renderDomainFocusCard(dossier);
+                    focusBox.style.display = 'block';
+                }
+
+                // 클릭 가능한 1~7단계 아코디언 절차도
                 if (procBox) {
-                    if (d.process_info) {
-                        procBox.innerHTML = renderVerticalProcessTree(d.process_info);
+                    if (procInfo) {
+                        procBox.innerHTML = renderVerticalProcessTree(procInfo, stepsDetail);
                         procBox.style.display = 'block';
                     } else {
                         procBox.style.display = 'none';
                         procBox.innerHTML = '';
                     }
                 }
+
+                document.getElementById('origContentBox').textContent = d.original_content || '원문 내용이 없습니다.';
 
                 const atts = d.attachments || [];
                 const attBox = document.getElementById('origAttachmentsBox');
@@ -2368,6 +2696,47 @@
 
         function refreshCurrentOriginal() {
             if (currentOrigIssueId) openOriginalModal(currentOrigIssueId, true);
+        }
+
+        async function downloadSingleIssuePdf() {
+            if (!currentOrigIssueId) return;
+            const btn = document.getElementById('btnDownloadSinglePdf');
+            const prevHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 심층 PDF 생성 중... (5~12초)';
+            }
+            try {
+                const res = await fetch(`/api/issues/${currentOrigIssueId}/report/pdf`);
+                if (!res.ok) {
+                    let msg = `HTTP ${res.status}`;
+                    try { const j = await res.json(); msg = j.detail || j.message || msg; } catch (_) {}
+                    alert('PDF 생성 중 오류가 발생했습니다: ' + msg);
+                    return;
+                }
+                const blob = await res.blob();
+                const cd = res.headers.get('Content-Disposition') || '';
+                let filename = `심층리포트_${currentOrigIssueId}.pdf`;
+                const mUtf = cd.match(/filename\*=UTF-8''([^;]+)/i);
+                if (mUtf && mUtf[1]) {
+                    try { filename = decodeURIComponent(mUtf[1]); } catch (_) {}
+                }
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 3000);
+            } catch (e) {
+                alert('PDF 다운로드 실패: ' + e.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = prevHtml;
+                }
+            }
         }
 
         // ============================================================

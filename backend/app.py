@@ -2490,6 +2490,92 @@ def api_get_issue_original(issue_id: int, refresh: bool = False):
         return {"status": "error", "message": str(e)}
 
 
+@app.get("/api/issues/{issue_id}/dossier")
+def api_get_issue_dossier(issue_id: int, refresh: bool = False):
+    """개별 사업 심층 분석(1~7단계 완료/현재/향후 내용·투자포인트·유형별 IC/예정역사/정비구역/택지/산단·검색링크) 반환"""
+    try:
+        from crawler.issue_dossier_service import build_issue_dossier
+        return build_issue_dossier(issue_id=issue_id, refresh=refresh)
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_get_issue_dossier: {str(e)}\n{traceback.format_exc()}")
+        return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/issues/{issue_id}/report/pdf")
+def api_download_single_issue_pdf(issue_id: int):
+    """개별 개발사업 심층 분석 A4 벡터 PDF 다운로드 (동시 생성 1건 제한 + 10분 캐시)"""
+    from urllib.parse import quote
+    from fastapi.responses import Response
+
+    cache_key = ("single_issue_pdf", int(issue_id))
+    now_ts = time.time()
+    cached = _PDF_RESULT_CACHE.get(cache_key)
+    if cached and (now_ts - cached[0]) < _PDF_CACHE_TTL_SEC:
+        _, pdf_bytes, filename, meta = cached
+        encoded_fn = quote(filename)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"issue_{issue_id}_report.pdf\"; filename*=UTF-8''{encoded_fn}",
+                "X-Report-Cache": "HIT",
+            },
+        )
+
+    acquired = _PDF_GEN_LOCK.acquire(timeout=25)
+    if not acquired:
+        raise HTTPException(
+            status_code=429,
+            detail="다른 PDF 리포트를 생성 중입니다. 잠시 후 다시 시도해 주세요.",
+        )
+
+    try:
+        now_ts = time.time()
+        cached = _PDF_RESULT_CACHE.get(cache_key)
+        if cached and (now_ts - cached[0]) < _PDF_CACHE_TTL_SEC:
+            _, pdf_bytes, filename, meta = cached
+            encoded_fn = quote(filename)
+            return Response(
+                content=pdf_bytes,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": f"attachment; filename=\"issue_{issue_id}_report.pdf\"; filename*=UTF-8''{encoded_fn}",
+                    "X-Report-Cache": "HIT",
+                },
+            )
+
+        from crawler.issue_dossier_service import build_single_issue_pdf_bytes
+        pdf_bytes, filename, meta = build_single_issue_pdf_bytes(issue_id=issue_id)
+
+        for k in list(_PDF_RESULT_CACHE.keys()):
+            if (now_ts - _PDF_RESULT_CACHE[k][0]) >= _PDF_CACHE_TTL_SEC:
+                _PDF_RESULT_CACHE.pop(k, None)
+        while len(_PDF_RESULT_CACHE) >= _PDF_CACHE_MAX_ITEMS:
+            oldest_k = min(_PDF_RESULT_CACHE.keys(), key=lambda k: _PDF_RESULT_CACHE[k][0])
+            _PDF_RESULT_CACHE.pop(oldest_k, None)
+        _PDF_RESULT_CACHE[cache_key] = (time.time(), pdf_bytes, filename, meta)
+
+        encoded_fn = quote(filename)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"issue_{issue_id}_report.pdf\"; filename*=UTF-8''{encoded_fn}",
+                "X-Report-Cache": "MISS",
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_download_single_issue_pdf: {str(e)}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"개별 PDF 리포트 생성 오류: {str(e)}")
+    finally:
+        _PDF_GEN_LOCK.release()
+        gc.collect()
+
+
 @app.post("/api/issues/scan")
 def api_trigger_early_detection_scan():
     """KDI PIMAC, EIASS, 서울시, 인천시, 나라장터 공식 포털 실시간 조기감지 수집 실행"""
