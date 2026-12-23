@@ -15,6 +15,29 @@
                 localStorage.removeItem('agy_auth_exp');
                 localStorage.removeItem('agy_admin_key');
                 localStorage.removeItem('agy_admin_exp');
+                // 새 탭/페이지 이동 시에도 현재 로그인 세션 자동 복원 (잠금·로그아웃 시 즉시 삭제됨)
+                if (sessionStorage.getItem('agy_session_v2') !== 'active') {
+                    const rawBridge = localStorage.getItem('agy_live_session_v3');
+                    if (rawBridge) {
+                        const s = JSON.parse(rawBridge);
+                        if (s && s.exp && Date.now() < s.exp && s.auth_token === 'verified') {
+                            sessionStorage.setItem('agy_session_v2', 'active');
+                            sessionStorage.setItem('auth_token', 'verified');
+                            if (s.is_admin && s.admin_board_key) {
+                                sessionStorage.setItem('admin_board_key', s.admin_board_key);
+                                sessionStorage.setItem('is_admin_verified', '1');
+                                sessionStorage.setItem('agy_admin_session_v2', 'active');
+                                sessionStorage.setItem('member_can_analyze', '1');
+                            } else if (s.member_auth_pin) {
+                                sessionStorage.setItem('member_auth_pin', s.member_auth_pin);
+                                sessionStorage.setItem('member_can_analyze', s.member_can_analyze ? '1' : '0');
+                                if (s.member_user_name) sessionStorage.setItem('member_user_name', s.member_user_name);
+                            }
+                        } else {
+                            localStorage.removeItem('agy_live_session_v3');
+                        }
+                    }
+                }
                 if (sessionStorage.getItem('agy_session_v2') === 'active') {
                     sessionStorage.setItem('auth_token', 'verified');
                     document.documentElement.classList.add('session-authenticated');
@@ -768,6 +791,6 @@
         </section>
     </main>
 
-    <script src="script.js?v=20"></script>
+    <script src="script.js?v=21"></script>
 </body>
 </html>

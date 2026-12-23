@@ -3,9 +3,35 @@
 
 <head>
     <script>
-        if (sessionStorage.getItem('auth_token') !== 'verified') {
-            window.location.href = '/index.html' + window.location.search + window.location.hash;
-        }
+        (function () {
+            try {
+                if (sessionStorage.getItem('auth_token') !== 'verified') {
+                    const rawBridge = localStorage.getItem('agy_live_session_v3');
+                    if (rawBridge) {
+                        const s = JSON.parse(rawBridge);
+                        if (s && s.exp && Date.now() < s.exp && s.auth_token === 'verified') {
+                            sessionStorage.setItem('agy_session_v2', 'active');
+                            sessionStorage.setItem('auth_token', 'verified');
+                            if (s.is_admin && s.admin_board_key) {
+                                sessionStorage.setItem('admin_board_key', s.admin_board_key);
+                                sessionStorage.setItem('is_admin_verified', '1');
+                                sessionStorage.setItem('agy_admin_session_v2', 'active');
+                                sessionStorage.setItem('member_can_analyze', '1');
+                            } else if (s.member_auth_pin) {
+                                sessionStorage.setItem('member_auth_pin', s.member_auth_pin);
+                                sessionStorage.setItem('member_can_analyze', s.member_can_analyze ? '1' : '0');
+                                if (s.member_user_name) sessionStorage.setItem('member_user_name', s.member_user_name);
+                            }
+                        } else {
+                            localStorage.removeItem('agy_live_session_v3');
+                        }
+                    }
+                }
+            } catch (e) { }
+            if (sessionStorage.getItem('auth_token') !== 'verified') {
+                window.location.href = '/index.html' + window.location.search + window.location.hash;
+            }
+        })();
     </script>
     <meta charset="UTF-8">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1856,6 +1882,37 @@
                         </div>
                         <div id="subway-5th-lines-list"
                             style="max-height: 165px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; background: #fff; border: 1px solid #fed7aa; border-radius: 5px; padding: 4px;">
+                        </div>
+                    </div>
+                </div>
+                <!-- 예정노선만 하위: 제1차 철도지하화 통합개발 (전국 12개 구간) 단독 필터 패널 -->
+                <div id="subway-planned-underground-box"
+                    style="display: none; margin-top: 3px; border: 1.5px solid #c4b5fd; border-radius: 6px; background: #f5f3ff; padding: 5px 7px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
+                        <label title="체크 시 제1차 철도지하화 통합개발 12개 구간(선도 3·신규 7·조건부 2)만 단독 표시"
+                            style="display: flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800; color: #6d28d9; cursor: pointer; flex: 1;">
+                            <input type="checkbox" id="chk-subway-underground-rail"
+                                onchange="toggleSubwayUndergroundInclude(this.checked)"
+                                style="margin: 0; accent-color: #7c3aed; cursor: pointer;">
+                            <span>🚇 1차 철도지하화만 보기 (12구간)</span>
+                        </label>
+                        <button type="button" id="btn-subway-ug-expand" onclick="toggleSubwayUndergroundListPanel()"
+                            style="display: none; padding: 1px 5px; font-size: 0.66rem; border: 1px solid #ddd6fe; border-radius: 4px; background: #fff; color: #5b21b6; cursor: pointer;">▲</button>
+                    </div>
+                    <div id="subway-ug-lines-wrap"
+                        style="display: none; margin-top: 5px; border-top: 1px dashed #c4b5fd; padding-top: 4px;">
+                        <div
+                            style="display: flex; justify-content: space-between; align-items: center; font-size: 0.67rem; color: #5b21b6; margin-bottom: 3px;">
+                            <span id="subway-ug-count-label">12 / 12개 구간 선택됨</span>
+                            <span style="display: flex; gap: 6px;">
+                                <span onclick="setAllSubwayUndergroundLines(true)"
+                                    style="cursor:pointer; color:#2563eb; font-weight:700;">전체</span>
+                                <span onclick="setAllSubwayUndergroundLines(false)"
+                                    style="cursor:pointer; color:#64748b; font-weight:700;">해제</span>
+                            </span>
+                        </div>
+                        <div id="subway-ug-lines-list"
+                            style="max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; background: #fff; border: 1px solid #ddd6fe; border-radius: 5px; padding: 4px;">
                         </div>
                     </div>
                 </div>
@@ -3808,6 +3865,10 @@
         function getGlobalLineColor(lineName) {
             if (!lineName) return '#94a3b8';
             const s = String(lineName).trim();
+            if (s.startsWith('철도지하화(선도')) return '#e11d48';
+            if (s.startsWith('철도지하화(신규')) return '#7c3aed';
+            if (s.startsWith('철도지하화(조건부')) return '#d97706';
+            if (s.includes('철도지하화')) return '#7c3aed';
             if (SUBWAY_COLORS[s]) return SUBWAY_COLORS[s];
             for (let i = 0; i < SUBWAY_COLOR_KEYS_SORTED.length; i++) {
                 const key = SUBWAY_COLOR_KEYS_SORTED[i];
@@ -5004,6 +5065,98 @@
         window.subwayOnly5thRail = false;
         window.selected5thRailLines = new Set(FIFTH_RAIL_11_LINES);
 
+        const RAIL_UNDERGROUND_12_LINES = [
+            '철도지하화(선도·안산선 초지~중앙)',
+            '철도지하화(선도·부산역~부산진역)',
+            '철도지하화(선도·대전조차장)',
+            '철도지하화(신규·서울 경부선)',
+            '철도지하화(신규·서울 경원선)',
+            '철도지하화(신규·경인선 온수~인천)',
+            '철도지하화(신규·부산 구포~가야)',
+            '철도지하화(신규·광주선 광주역)',
+            '철도지하화(신규·대전역 일대)',
+            '철도지하화(신규·평택 서정리역)',
+            '철도지하화(조건부·안양 경부선)',
+            '철도지하화(조건부·파주 경의선 운정)'
+        ];
+        const RAIL_UNDERGROUND_12_SET = new Set(RAIL_UNDERGROUND_12_LINES);
+        window.subwayOnlyUnderground = false;
+        window.selectedUndergroundLines = new Set(RAIL_UNDERGROUND_12_LINES);
+
+        function renderSubwayUndergroundList() {
+            const listEl = document.getElementById('subway-ug-lines-list');
+            const cntEl = document.getElementById('subway-ug-count-label');
+            if (cntEl) cntEl.textContent = `${window.selectedUndergroundLines.size} / ${RAIL_UNDERGROUND_12_LINES.length}개 구간 선택됨`;
+            if (!listEl) return;
+            listEl.innerHTML = RAIL_UNDERGROUND_12_LINES.map(ln => {
+                const checked = window.selectedUndergroundLines.has(ln) ? 'checked' : '';
+                const col = getGlobalLineColor(ln);
+                const safeLn = ln.replace(/"/g, '&quot;');
+                const disp = ln.replace(/^철도지하화\(/, '').replace(/\)$/, '');
+                return `<label style="display:flex;align-items:flex-start;gap:5px;padding:3px 4px;border-radius:4px;cursor:pointer;${checked ? 'background:#f5f3ff;font-weight:700;' : ''}">
+                    <input type="checkbox" value="${safeLn}" ${checked} onchange="onSubwayUndergroundLineToggle(this.value, this.checked)" style="margin:2px 0 0 0;accent-color:#7c3aed;cursor:pointer;flex-shrink:0;">
+                    <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};flex-shrink:0;margin-top:4px;"></span>
+                    <span style="flex:1;font-size:0.71rem;line-height:1.3;color:#0f172a;white-space:normal;word-break:keep-all;">${disp}</span>
+                </label>`;
+            }).join('');
+        }
+
+        window.toggleSubwayUndergroundInclude = async function (checked) {
+            window.subwayOnlyUnderground = Boolean(checked);
+            if (window.subwayOnlyUnderground) {
+                // 5차철도망 단독 필터와 상호 배타
+                window.subwayOnly5thRail = false;
+                window.subwayInclude5thRail = false;
+                const chk5 = document.getElementById('chk-subway-5th-rail');
+                if (chk5) chk5.checked = false;
+                const wrap5 = document.getElementById('subway-5th-lines-wrap');
+                if (wrap5) wrap5.style.display = 'none';
+                const exp5 = document.getElementById('btn-subway-5th-expand');
+                if (exp5) exp5.style.display = 'none';
+                if (window.selectedUndergroundLines.size === 0) {
+                    RAIL_UNDERGROUND_12_LINES.forEach(ln => window.selectedUndergroundLines.add(ln));
+                }
+            }
+            const wrapEl = document.getElementById('subway-ug-lines-wrap');
+            const expBtn = document.getElementById('btn-subway-ug-expand');
+            if (wrapEl) wrapEl.style.display = window.subwayOnlyUnderground ? 'block' : 'none';
+            if (expBtn) {
+                expBtn.style.display = window.subwayOnlyUnderground ? 'inline-block' : 'none';
+                expBtn.textContent = '▲';
+            }
+            renderSubwayUndergroundList();
+            if (layers.subwayLine.getLayers().length === 0) {
+                await fetchSubwayLines(true);
+            }
+            renderSubwayCheckboxList();
+            applySubwayLineHighlight();
+        };
+
+        window.toggleSubwayUndergroundListPanel = function () {
+            const wrapEl = document.getElementById('subway-ug-lines-wrap');
+            const expBtn = document.getElementById('btn-subway-ug-expand');
+            if (!wrapEl) return;
+            const open = wrapEl.style.display !== 'none';
+            wrapEl.style.display = open ? 'none' : 'block';
+            if (expBtn) expBtn.textContent = open ? '▼' : '▲';
+        };
+
+        window.onSubwayUndergroundLineToggle = function (lineName, isChecked) {
+            if (isChecked) window.selectedUndergroundLines.add(lineName);
+            else window.selectedUndergroundLines.delete(lineName);
+            renderSubwayUndergroundList();
+            renderSubwayCheckboxList();
+            applySubwayLineHighlight();
+        };
+
+        window.setAllSubwayUndergroundLines = function (checkAll) {
+            window.selectedUndergroundLines.clear();
+            if (checkAll) RAIL_UNDERGROUND_12_LINES.forEach(ln => window.selectedUndergroundLines.add(ln));
+            renderSubwayUndergroundList();
+            renderSubwayCheckboxList();
+            applySubwayLineHighlight();
+        };
+
         function renderSubway5thRailList() {
             const listEl = document.getElementById('subway-5th-lines-list');
             const cntEl = document.getElementById('subway-5th-count-label');
@@ -5024,6 +5177,15 @@
         window.toggleSubway5thRailInclude = async function (checked) {
             window.subwayInclude5thRail = Boolean(checked);
             window.subwayOnly5thRail = Boolean(checked);
+            if (window.subwayOnly5thRail) {
+                window.subwayOnlyUnderground = false;
+                const chkUg = document.getElementById('chk-subway-underground-rail');
+                if (chkUg) chkUg.checked = false;
+                const wrapUg = document.getElementById('subway-ug-lines-wrap');
+                if (wrapUg) wrapUg.style.display = 'none';
+                const expUg = document.getElementById('btn-subway-ug-expand');
+                if (expUg) expUg.style.display = 'none';
+            }
             if (window.subwayOnly5thRail && window.selected5thRailLines.size === 0) {
                 FIFTH_RAIL_11_LINES.forEach(ln => window.selected5thRailLines.add(ln));
             }
@@ -5114,6 +5276,13 @@
                     renderSubway5thRailList();
                 }
             }
+            const boxUg = document.getElementById('subway-planned-underground-box');
+            if (boxUg) {
+                boxUg.style.display = (window.subwayDisplayMode === 'planned') ? 'block' : 'none';
+                if (window.subwayDisplayMode === 'planned') {
+                    renderSubwayUndergroundList();
+                }
+            }
             if (layers.subwayLine.getLayers().length === 0) {
                 await fetchSubwayLines(true);
             }
@@ -5169,6 +5338,8 @@
                     if (!item.hasPlanned) return;
                     if (window.subwayOnly5thRail) {
                         if (!FIFTH_RAIL_11_SET.has(item.line) || !window.selected5thRailLines.has(item.line)) return;
+                    } else if (window.subwayOnlyUnderground) {
+                        if (!RAIL_UNDERGROUND_12_SET.has(item.line) || !window.selectedUndergroundLines.has(item.line)) return;
                     }
                 }
                 if (mode === 'active' && !item.hasActive) return;
@@ -5305,6 +5476,9 @@
                     if (!isPlanned) return false;
                     if (window.subwayOnly5thRail) {
                         return FIFTH_RAIL_11_SET.has(lineName) && window.selected5thRailLines.has(lineName);
+                    }
+                    if (window.subwayOnlyUnderground) {
+                        return RAIL_UNDERGROUND_12_SET.has(lineName) && window.selectedUndergroundLines.has(lineName);
                     }
                     return true;
                 }
@@ -5443,7 +5617,7 @@
             // 2. 반경 100m 복합역세권(더블/트리플/쿼드러플/펜타+) — 줌아웃(광역 뷰) 포함 전체 역 마스터 기반 고속 표시
             const selectedTiers = window.selectedSubwayTransferTiers;
             const transferFilterActive = Boolean(selectedTiers && selectedTiers.size > 0);
-            const isCapacityUpgradeLine = (ln) => /복복선|3복선|고속화|전철화/.test(ln || '');
+            const isCapacityUpgradeLine = (ln) => /복복선|3복선|고속화|전철화|철도지하화/.test(ln || '');
             if (layers.subwayTransferBadges) layers.subwayTransferBadges.clearLayers();
             let matchedHubCount = 0;
 
@@ -5862,7 +6036,7 @@
 
                             let color = getGlobalLineColor(line.line);
                             let isPlannedLine = !!(line.status && line.status.includes('예정'));
-                            let isExistingExpansionLine = isPlannedLine && /복복선|3복선|복선화|고속화|전철화/.test(line.line || '');
+                            let isExistingExpansionLine = isPlannedLine && /복복선|3복선|복선화|고속화|전철화|철도지하화/.test(line.line || '');
                             let dashArray = (isPlannedLine && !isExistingExpansionLine) ? '10, 10' : null;
                             let statusBadge = isPlannedLine
                                 ? `<span style="background:rgba(249,115,22,0.22);color:#fdba74;padding:1px 6px;border-radius:4px;font-size:0.72rem;margin-left:5px;">${isExistingExpansionLine ? '기존선 확충 · ' : ''}${line.status}</span>`

@@ -2603,6 +2603,30 @@
             document.getElementById('procGuideBody').innerHTML = renderVerticalProcessTree(viewModel);
         }
 
+        // 새 탭에서 열려도 로그인 세션(관리자키·회원PIN) 자동 복원
+        (function restoreLiveSessionForIssues() {
+            try {
+                if (!sessionStorage.getItem('admin_board_key') && !sessionStorage.getItem('member_auth_pin')) {
+                    const rawBridge = localStorage.getItem('agy_live_session_v3');
+                    if (rawBridge) {
+                        const s = JSON.parse(rawBridge);
+                        if (s && s.exp && Date.now() < s.exp && s.auth_token === 'verified') {
+                            sessionStorage.setItem('agy_session_v2', 'active');
+                            sessionStorage.setItem('auth_token', 'verified');
+                            if (s.is_admin && s.admin_board_key) {
+                                sessionStorage.setItem('admin_board_key', s.admin_board_key);
+                                sessionStorage.setItem('is_admin_verified', '1');
+                                sessionStorage.setItem('agy_admin_session_v2', 'active');
+                            } else if (s.member_auth_pin) {
+                                sessionStorage.setItem('member_auth_pin', s.member_auth_pin);
+                                sessionStorage.setItem('member_can_analyze', s.member_can_analyze ? '1' : '0');
+                            }
+                        }
+                    }
+                }
+            } catch (_) {}
+        })();
+
         // 모든 /api/issues 요청에 관리자키·회원PIN 헤더 자동 첨부 (3단계 권한 제어 연동)
         (function installIssuesAuthFetchHook() {
             const origFetch = window.fetch.bind(window);

@@ -1454,6 +1454,15 @@
                     sessionStorage.setItem('agy_session_v2', 'active');
                     sessionStorage.setItem('auth_token', 'verified');
                     try {
+                        localStorage.setItem('agy_live_session_v3', JSON.stringify({
+                            auth_token: 'verified',
+                            is_admin: true,
+                            admin_board_key: inputKey,
+                            member_can_analyze: true,
+                            exp: Date.now() + 12 * 3600 * 1000
+                        }));
+                    } catch (e) { }
+                    try {
                         if (typeof BroadcastChannel !== 'undefined') {
                             const ch = new BroadcastChannel('agy_admin_sync');
                             ch.postMessage({ type: 'ADMIN_SESSION_ACTIVE', key: inputKey });
@@ -1488,6 +1497,7 @@
                     localStorage.removeItem('agy_auth_exp');
                     localStorage.removeItem('agy_admin_key');
                     localStorage.removeItem('agy_admin_exp');
+                    localStorage.removeItem('agy_live_session_v3');
                     if (typeof BroadcastChannel !== 'undefined') {
                         const ch = new BroadcastChannel('agy_admin_sync');
                         ch.postMessage({ type: 'ADMIN_LOGOUT' });
