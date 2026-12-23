@@ -4076,6 +4076,21 @@ def _ensure_unpaid_land_tables(conn: sqlite3.Connection) -> None:
     cur.execute("CREATE INDEX IF NOT EXISTS idx_unpaid_lat_lng ON unpaid_land_parcels(lat, lng)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_unpaid_jimok_lat_lng ON unpaid_land_parcels(jimok_char, lat, lng)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_unpaid_sigungu ON unpaid_land_parcels(sido, sigungu, dong)")
+    # 공도(법정도로·도시계획시설 도로·지자체 관리도로) vs 사도 판별 컬럼 자동 보강
+    existing_cols = {r[1] for r in cur.execute("PRAGMA table_info(unpaid_land_parcels)").fetchall()}
+    for col_name, col_def in (
+        ("road_public_status", "TEXT DEFAULT '미분류'"),
+        ("road_public_grade", "TEXT DEFAULT ''"),
+        ("road_public_basis", "TEXT DEFAULT ''"),
+        ("road_public_score", "INTEGER DEFAULT 0"),
+        ("land_use_json", "TEXT DEFAULT ''"),
+        ("land_use_checked_at", "TEXT DEFAULT ''"),
+    ):
+        if col_name not in existing_cols:
+            cur.execute(f"ALTER TABLE unpaid_land_parcels ADD COLUMN {col_name} {col_def}")
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_unpaid_public_status ON unpaid_land_parcels(road_public_status, jimok_char, lat, lng)"
+    )
     cur.execute(
         """
         CREATE TABLE IF NOT EXISTS unpaid_land_owner_cache (
@@ -4124,6 +4139,86 @@ _UNPAID_TABLES_ENSURED = False
 _UNPAID_WIDE_CACHE: Dict[str, Any] = {}
 
 
+def _quick_classify_unpaid_parcel_db(
+    cur: sqlite3.Cursor, lat: float, lng: float, jimok_char: str
+) -> tuple[str, str, str, int]:
+    """실시간 V-World 보완으로 신규 유입된 필지를 DB 도로 테이블(도시계획·미집행·도로폭원·법정도로)로 즉시 1차 공도 판별한다."""
+    if jimok_char != "도":
+        lbl = "하천" if jimok_char == "천" else ("구거" if jimok_char == "구" else jimok_char)
+        return ("하천·구거", f"공공용수({lbl})", f"지목 '{lbl}' 개인소유 미불용지 후보", 80)
+
+    pad_tight = 0.00014  # ~15m
+    pad_near = 0.00022   # ~24m
+    tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+
+    if "unexecuted_facilities" in tables:
+        row = cur.execute(
+            """
+            SELECT name, gosi_year FROM unexecuted_facilities
+            WHERE (name LIKE '%도로%' OR name LIKE '%대로%' OR name LIKE '%중로%' OR name LIKE '%소로%' OR name LIKE '%광로%')
+              AND min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?
+            LIMIT 1
+            """,
+            (lat + pad_tight, lat - pad_tight, lng + pad_tight, lng - pad_tight),
+        ).fetchone()
+        if row:
+            yr = f" {row[1]}년 고시" if row[1] else ""
+            return ("공도확정", "도시계획도로", f"미집행 도시계획도로({row[0]}{yr})", 96)
+
+    if "planning_roads" in tables:
+        row = cur.execute(
+            """
+            SELECT road_class, name FROM planning_roads
+            WHERE min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?
+            LIMIT 1
+            """,
+            (lat + pad_tight, lat - pad_tight, lng + pad_tight, lng - pad_tight),
+        ).fetchone()
+        if row:
+            lbl = row[0] or row[1] or "도시계획도로"
+            return ("공도확정", "도시계획도로", f"도시계획시설({lbl})", 94)
+
+    if "road_widths" in tables:
+        row = cur.execute(
+            """
+            SELECT road_name, road_bt, road_grade FROM road_widths
+            WHERE min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?
+            ORDER BY road_bt DESC LIMIT 1
+            """,
+            (lat + pad_tight, lat - pad_tight, lng + pad_tight, lng - pad_tight),
+        ).fetchone()
+        if row:
+            rnm, rbt, rgr = row[0] or "현황도로", float(row[1] or 0), row[2] or ""
+            w_lbl = f"{rnm} 폭 {rbt:.1f}m" if rbt > 0 else rnm
+            if rbt >= 8.0 or "간선" in rgr:
+                return ("공도확정", "법정도로", f"현황개통 공도({w_lbl})", 90)
+            return ("공도유력", "지자체 관리도로", f"현황개통도로({w_lbl})", 70)
+
+    if "road_segments" in tables:
+        row = cur.execute(
+            """
+            SELECT name FROM road_segments
+            WHERE min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?
+            LIMIT 1
+            """,
+            (lat + pad_near, lat - pad_near, lng + pad_near, lng - pad_near),
+        ).fetchone()
+        if row:
+            return ("공도유력", "법정도로", f"법정도로망 인접({row[0] or '시도·구도'})", 72)
+
+    return ("사도의심", "사도의심", "도시계획·법정도로 DB 미매칭 (토지이음 확인 권장)", 15)
+
+
+def _unpaid_public_filter_sql(public_road_mode: str) -> str:
+    mode = (public_road_mode or "public").strip().lower()
+    if mode == "all":
+        return ""
+    if mode == "confirmed":
+        return " AND (jimok_char != '도' OR road_public_status = '공도확정')"
+    # 기본값("public"): 공도확정 + 공도유력까지 표시, 사도의심·미분류 제외
+    return " AND (jimok_char != '도' OR road_public_status IN ('공도확정', '공도유력'))"
+
+
 @app.get("/api/map/unpaid_land")
 def get_map_unpaid_land(
     min_lat: Optional[float] = None,
@@ -4131,18 +4226,22 @@ def get_map_unpaid_land(
     min_lng: Optional[float] = None,
     max_lng: Optional[float] = None,
     jimoks: Optional[str] = "도,천,구",
-    zoom: Optional[int] = 15,
+    zoom: Optional[float] = 15.0,
+    public_road_mode: Optional[str] = "public",
     live_refresh: Optional[bool] = False,
     user_pin: Optional[str] = None,
     admin_key: Optional[str] = None,
 ):
     """
-    사전 적재 DB(unpaid_land_parcels) 기반 3단계 줌 고속 미불용지 조회 + 선택적 V-World 실시간 보완:
-    - 기본(live_refresh=False): 로컬/EC2 SQLite DB에서 20ms 이내 응답 (V-World 502 영향 ZERO!)
-      * zoom <= 11: 시군구별 밀집 버블 집계 (cluster_wide, 60초 TTL 캐시)
-      * zoom 12~14: 읍면동별 클러스터 배지 집계 (cluster_dong)
-      * zoom >= 15: 개별 필지 포인트 좌표 + 경계 폴리곤 (parcels)
-    - live_refresh=True (zoom >= 15 수동 보완 클릭 시): V-World 실시간 조회 후 DB 자동 누적·갱신
+    사전 적재 DB(unpaid_land_parcels) 기반 3단계 줌 고속 미불용지 조회 + 공도(법정·도시계획·관리도로) 판별 필터 + 선택적 V-World 실시간 보완:
+    - zoom: 소수 줌(0.25 단위: 14.25, 15.5, 16.25 등) 완벽 지원!
+      * zoom < 11.75: 시군구별 밀집 버블 집계 (cluster_wide, 60초 TTL 캐시)
+      * 11.75 <= zoom < 14.0: 읍면동별 클러스터 배지 집계 (cluster_dong)
+      * zoom >= 14.0: 개별 필지 포인트 좌표 + 경계 폴리곤 (parcels, 16 이하·이상 끊김 없이 연속 표시)
+    - public_road_mode:
+      * 'public' (기본): 공도확정 + 공도유력만 표시 (사도의심 자동 숨김, 천·구는 정상 표시)
+      * 'confirmed': 공도확정(도시계획시설 도로·법정도로)만 엄격 표시
+      * 'all': 사도의심 포함 전체 표시
     """
     _adv_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
     if not bool(_adv_st.get("user_can_map_advanced")):
@@ -4160,10 +4259,14 @@ def get_map_unpaid_land(
     if not allowed_jimoks:
         return {"status": "success", "mode": "parcels", "data": [], "clusters": [], "personal_count": 0, "db_total_count": 0}
 
-    z_val = int(zoom or 15)
-    # 줌 11 이하 광역 집계 고속 메모리 캐시 (60초 TTL, DB 락 제로)
-    if not live_refresh and z_val <= 11:
-        ckey = f"{','.join(allowed_jimoks)}|{round(min_lat or 0, 1)}|{round(max_lat or 0, 1)}|{round(min_lng or 0, 1)}|{round(max_lng or 0, 1)}"
+    z_float = float(zoom if zoom is not None else 15.0)
+    pub_mode = (public_road_mode or "public").strip().lower()
+    if pub_mode not in ("public", "confirmed", "all"):
+        pub_mode = "public"
+
+    # 줌 11.75 미만 광역 집계 고속 메모리 캐시 (60초 TTL, DB 락 제로)
+    ckey = f"{pub_mode}|{','.join(allowed_jimoks)}|{round(min_lat or 0, 1)}|{round(max_lat or 0, 1)}|{round(min_lng or 0, 1)}|{round(max_lng or 0, 1)}"
+    if not live_refresh and z_float < 11.75:
         cached_entry = _UNPAID_WIDE_CACHE.get(ckey)
         if cached_entry and (time.time() - cached_entry[0]) < 60.0:
             return cached_entry[1]
@@ -4177,7 +4280,14 @@ def get_map_unpaid_land(
     cur = conn.cursor()
 
     j_ph = ",".join("?" for _ in allowed_jimoks)
+    pub_sql = _unpaid_public_filter_sql(pub_mode)
     db_total_count = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_parcels").fetchone()[0] or 0)
+    db_public_count = int(
+        cur.execute(
+            "SELECT COUNT(*) FROM unpaid_land_parcels WHERE jimok_char != '도' OR road_public_status IN ('공도확정', '공도유력')"
+        ).fetchone()[0]
+        or 0
+    )
     sync_done = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_sync_cells WHERE status='done'").fetchone()[0] or 0)
     sync_total = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_sync_cells").fetchone()[0] or 0)
 
@@ -4355,12 +4465,29 @@ def get_map_unpaid_land(
                     sido, sigungu, dong = _parse_addr_admin_parts(c["addr"])
                     area_sqm = round(float(ow.get("area_sqm") or 0), 2)
                     area_py = round(area_sqm / 3.305785, 2) if area_sqm > 0 else 0.0
+                    # 기존 토지이음 검증 결과가 있으면 유지, 없으면 DB 공도 즉시 판별
+                    prev_row = cur.execute(
+                        "SELECT road_public_status, road_public_grade, road_public_basis, road_public_score, land_use_json, land_use_checked_at FROM unpaid_land_parcels WHERE pnu = ?",
+                        (c["pnu"],),
+                    ).fetchone()
+                    if prev_row and prev_row["land_use_checked_at"]:
+                        r_st, r_gr, r_bs, r_sc = (
+                            prev_row["road_public_status"],
+                            prev_row["road_public_grade"],
+                            prev_row["road_public_basis"],
+                            int(prev_row["road_public_score"] or 0),
+                        )
+                        lu_js, lu_at = prev_row["land_use_json"] or "", prev_row["land_use_checked_at"] or ""
+                    else:
+                        r_st, r_gr, r_bs, r_sc = _quick_classify_unpaid_parcel_db(cur, c["lat"], c["lng"], c["jimok_char"])
+                        lu_js, lu_at = "", ""
                     cur.execute(
                         """
                         INSERT OR REPLACE INTO unpaid_land_parcels
                         (pnu, sido, sigungu, dong, addr, jibun, jimok_char, jimok_name,
-                         posesn_code, posesn_name, area_sqm, area_py, jiga, share_cnt, lat, lng, geojson, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         posesn_code, posesn_name, area_sqm, area_py, jiga, share_cnt, lat, lng, geojson, updated_at,
+                         road_public_status, road_public_grade, road_public_basis, road_public_score, land_use_json, land_use_checked_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             c["pnu"], sido, sigungu, dong, c["addr"], c["jibun"], c["jimok_char"],
@@ -4368,6 +4495,7 @@ def get_map_unpaid_land(
                             p_code or "01", p_name or "개인", area_sqm, area_py, c["jiga"],
                             int(ow.get("share_cnt") or 0), c["lat"], c["lng"],
                             json.dumps(c["geojson"], ensure_ascii=False), now_iso,
+                            r_st, r_gr, r_bs, r_sc, lu_js, lu_at,
                         ),
                     )
                 else:
@@ -4375,18 +4503,24 @@ def get_map_unpaid_land(
                     cur.execute("DELETE FROM unpaid_land_parcels WHERE pnu = ?", (c["pnu"],))
             conn.commit()
             db_total_count = int(cur.execute("SELECT COUNT(*) FROM unpaid_land_parcels").fetchone()[0] or 0)
+            db_public_count = int(
+                cur.execute(
+                    "SELECT COUNT(*) FROM unpaid_land_parcels WHERE jimok_char != '도' OR road_public_status IN ('공도확정', '공도유력')"
+                ).fetchone()[0]
+                or 0
+            )
+            _UNPAID_WIDE_CACHE.clear()
 
     # ------------------------------------------------------------------
-    # 모드 B: DB 기반 3단계 줌 고속 조회 (50ms 이내, 줌아웃 광역 뷰 지원)
+    # 모드 B: DB 기반 3단계 줌 고속 조회 (소수 줌 완벽 지원, 14+ 개별 필지 연속 표시)
     # ------------------------------------------------------------------
-    z_val = int(zoom or 15)
     bbox_cond = ""
     bbox_params: list = list(allowed_jimoks)
     if min_lat is not None and max_lat is not None and min_lng is not None and max_lng is not None:
         bbox_cond = " AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?"
         bbox_params.extend([min_lat, max_lat, min_lng, max_lng])
 
-    if z_val <= 11:
+    if z_float < 11.75:
         rows = cur.execute(
             f"""
             SELECT COALESCE(NULLIF(sido, ''), '기타') AS sido,
@@ -4395,10 +4529,12 @@ def get_map_unpaid_land(
                    SUM(CASE WHEN jimok_char='도' THEN 1 ELSE 0 END) AS do_cnt,
                    SUM(CASE WHEN jimok_char='천' THEN 1 ELSE 0 END) AS cheon_cnt,
                    SUM(CASE WHEN jimok_char='구' THEN 1 ELSE 0 END) AS gu_cnt,
+                   SUM(CASE WHEN jimok_char='도' AND road_public_status='공도확정' THEN 1 ELSE 0 END) AS confirmed_cnt,
+                   SUM(CASE WHEN jimok_char='도' AND road_public_status='공도유력' THEN 1 ELSE 0 END) AS likely_cnt,
                    AVG(lat) AS lat,
                    AVG(lng) AS lng
             FROM unpaid_land_parcels
-            WHERE jimok_char IN ({j_ph}){bbox_cond}
+            WHERE jimok_char IN ({j_ph}){pub_sql}{bbox_cond}
             GROUP BY sido, sigungu
             ORDER BY total DESC
             LIMIT 200
@@ -4414,6 +4550,8 @@ def get_map_unpaid_land(
                 "do_cnt": int(r["do_cnt"] or 0),
                 "cheon_cnt": int(r["cheon_cnt"] or 0),
                 "gu_cnt": int(r["gu_cnt"] or 0),
+                "confirmed_cnt": int(r["confirmed_cnt"] or 0),
+                "likely_cnt": int(r["likely_cnt"] or 0),
                 "lat": round(float(r["lat"]), 6),
                 "lng": round(float(r["lng"]), 6),
             }
@@ -4424,10 +4562,12 @@ def get_map_unpaid_land(
         resp_wide = {
             "status": "success",
             "mode": "cluster_wide",
+            "public_road_mode": pub_mode,
             "clusters": clusters,
             "data": [],
             "personal_count": view_total,
             "db_total_count": db_total_count,
+            "db_public_count": db_public_count,
             "sync_done": sync_done,
             "sync_total": sync_total,
         }
@@ -4435,7 +4575,7 @@ def get_map_unpaid_land(
             _UNPAID_WIDE_CACHE[ckey] = (time.time(), resp_wide)
         return resp_wide
 
-    if z_val <= 14:
+    if z_float < 14.0:
         rows = cur.execute(
             f"""
             SELECT COALESCE(NULLIF(sigungu, ''), '기타') AS sigungu,
@@ -4444,10 +4584,12 @@ def get_map_unpaid_land(
                    SUM(CASE WHEN jimok_char='도' THEN 1 ELSE 0 END) AS do_cnt,
                    SUM(CASE WHEN jimok_char='천' THEN 1 ELSE 0 END) AS cheon_cnt,
                    SUM(CASE WHEN jimok_char='구' THEN 1 ELSE 0 END) AS gu_cnt,
+                   SUM(CASE WHEN jimok_char='도' AND road_public_status='공도확정' THEN 1 ELSE 0 END) AS confirmed_cnt,
+                   SUM(CASE WHEN jimok_char='도' AND road_public_status='공도유력' THEN 1 ELSE 0 END) AS likely_cnt,
                    AVG(lat) AS lat,
                    AVG(lng) AS lng
             FROM unpaid_land_parcels
-            WHERE jimok_char IN ({j_ph}){bbox_cond}
+            WHERE jimok_char IN ({j_ph}){pub_sql}{bbox_cond}
             GROUP BY sigungu, dong
             ORDER BY total DESC
             LIMIT 300
@@ -4463,6 +4605,8 @@ def get_map_unpaid_land(
                 "do_cnt": int(r["do_cnt"] or 0),
                 "cheon_cnt": int(r["cheon_cnt"] or 0),
                 "gu_cnt": int(r["gu_cnt"] or 0),
+                "confirmed_cnt": int(r["confirmed_cnt"] or 0),
+                "likely_cnt": int(r["likely_cnt"] or 0),
                 "lat": round(float(r["lat"]), 6),
                 "lng": round(float(r["lng"]), 6),
             }
@@ -4473,27 +4617,47 @@ def get_map_unpaid_land(
         return {
             "status": "success",
             "mode": "cluster_dong",
+            "public_road_mode": pub_mode,
             "clusters": clusters,
             "data": [],
             "personal_count": view_total,
             "db_total_count": db_total_count,
+            "db_public_count": db_public_count,
             "sync_done": sync_done,
             "sync_total": sync_total,
         }
 
-    # zoom >= 15: 개별 필지 포인트 + 폴리곤 반환
+    # zoom >= 14.0 (14, 14.5, 15, 15.5, 16, 16.5, 17, 18, 19+): 개별 필지 포인트 + 폴리곤 연속 반환
+    excluded_private_count = 0
+    if pub_mode != "all" and "도" in allowed_jimoks:
+        ex_sql = (
+            "SELECT COUNT(*) FROM unpaid_land_parcels WHERE jimok_char='도' AND "
+            + ("COALESCE(road_public_status, '미분류') != '공도확정'" if pub_mode == "confirmed" else "COALESCE(road_public_status, '미분류') NOT IN ('공도확정', '공도유력')")
+            + (" AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?" if bbox_cond else "")
+        )
+        ex_params = [min_lat, max_lat, min_lng, max_lng] if bbox_cond else []
+        excluded_private_count = int(cur.execute(ex_sql, ex_params).fetchone()[0] or 0)
+
     rows = cur.execute(
         f"""
         SELECT pnu, sido, sigungu, dong, addr, jibun, jimok_char, jimok_name,
-               posesn_code, posesn_name, area_sqm, area_py, jiga, share_cnt, lat, lng, geojson, updated_at
+               posesn_code, posesn_name, area_sqm, area_py, jiga, share_cnt, lat, lng, geojson, updated_at,
+               COALESCE(road_public_status, '미분류') AS road_public_status,
+               COALESCE(road_public_grade, '') AS road_public_grade,
+               COALESCE(road_public_basis, '') AS road_public_basis,
+               COALESCE(road_public_score, 0) AS road_public_score,
+               COALESCE(land_use_json, '') AS land_use_json,
+               COALESCE(land_use_checked_at, '') AS land_use_checked_at
         FROM unpaid_land_parcels
-        WHERE jimok_char IN ({j_ph}){bbox_cond}
-        ORDER BY area_sqm DESC
-        LIMIT 600
+        WHERE jimok_char IN ({j_ph}){pub_sql}{bbox_cond}
+        ORDER BY COALESCE(road_public_score, 0) DESC, area_sqm DESC
+        LIMIT 800
         """,
         bbox_params,
     ).fetchall()
     results = []
+    confirmed_cnt = 0
+    likely_cnt = 0
     for r in rows:
         gj = None
         if r["geojson"]:
@@ -4501,8 +4665,22 @@ def get_map_unpaid_land(
                 gj = json.loads(r["geojson"])
             except Exception:
                 gj = None
+        lu_obj = None
+        if r["land_use_json"]:
+            try:
+                lu_obj = json.loads(r["land_use_json"])
+            except Exception:
+                lu_obj = None
+        rps = r["road_public_status"] or "미분류"
+        if rps == "공도확정":
+            confirmed_cnt += 1
+        elif rps == "공도유력":
+            likely_cnt += 1
         results.append({
             "pnu": r["pnu"],
+            "sido": r["sido"],
+            "sigungu": r["sigungu"],
+            "dong": r["dong"],
             "addr": r["addr"],
             "jibun": r["jibun"],
             "jimok_char": r["jimok_char"],
@@ -4517,17 +4695,224 @@ def get_map_unpaid_land(
             "lng": r["lng"],
             "geojson": gj,
             "updated_at": r["updated_at"],
+            "road_public_status": rps,
+            "road_public_grade": r["road_public_grade"] or "",
+            "road_public_basis": r["road_public_basis"] or "",
+            "road_public_score": int(r["road_public_score"] or 0),
+            "land_use_checked_at": r["land_use_checked_at"] or "",
+            "land_use_summary": lu_obj,
         })
     conn.close()
     return {
         "status": "success",
         "mode": "parcels",
+        "public_road_mode": pub_mode,
         "data": results,
         "clusters": [],
         "personal_count": len(results),
+        "confirmed_count": confirmed_cnt,
+        "likely_count": likely_cnt,
+        "excluded_private_count": excluded_private_count,
         "db_total_count": db_total_count,
+        "db_public_count": db_public_count,
         "sync_done": sync_done,
         "sync_total": sync_total,
+    }
+
+
+def _verify_single_pnu_land_use(pnu: str, existing_status: str = "", existing_basis: str = "") -> Dict[str, Any]:
+    """V-World 토지이음(getLandUseAttr) API로 개별 PNU의 공도(도시계획시설 도로·법정도로·접도구역) 여부를 공식 검증한다."""
+    from vworld_land_service import fetch_vworld_land_use_attr
+    from scripts.classify_unpaid_public_roads import classify_from_land_use_zones
+
+    lu = fetch_vworld_land_use_attr(pnu)
+    now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if not lu:
+        return {
+            "ok": False,
+            "pnu": pnu,
+            "checked_at": now_iso,
+            "message": "V-World 토지이용계획(토지이음) 응답 없음 (일시 지연 또는 미제공 필지)",
+        }
+
+    raw_zones = lu.get("raw_zones") or []
+    urban_facilities = lu.get("urban_facilities") or []
+    verdict = classify_from_land_use_zones(raw_zones, urban_facilities)
+    status = verdict["status"]
+    grade = verdict["grade"]
+    basis = verdict["basis"]
+    score = int(verdict["score"])
+
+    # DB 공간매칭에서 이미 장기미집행/도시계획도로로 확정되었는데 토지이음 응답이 빈 경우 보수적으로 기존 확정 근거 유지
+    if not raw_zones and existing_status == "공도확정":
+        status = existing_status
+        basis = existing_basis or basis
+        score = max(score, 90)
+
+    summary = {
+        "zoning": lu.get("zoning") or [],
+        "urban_facilities": urban_facilities[:10],
+        "raw_zones": raw_zones[:15],
+        "urban_hits": verdict.get("urban_hits") or [],
+        "statutory_hits": verdict.get("statutory_hits") or [],
+        "private_clues": verdict.get("private_clues") or [],
+    }
+    return {
+        "ok": True,
+        "pnu": pnu,
+        "road_public_status": status,
+        "road_public_grade": grade,
+        "road_public_basis": basis,
+        "road_public_score": score,
+        "land_use_summary": summary,
+        "checked_at": now_iso,
+    }
+
+
+@app.get("/api/map/unpaid_land/verify_public_road")
+def verify_unpaid_land_public_road(
+    pnu: str,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
+):
+    """개별 미불용지 필지(PNU)에 대해 V-World 토지이음 공식 토지이용계획을 조회해 공도 여부를 확정·캐싱한다."""
+    _adv_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+    if not bool(_adv_st.get("user_can_map_advanced")):
+        raise HTTPException(status_code=403, detail="미불용지 정밀검증 권한이 제한되어 있습니다.")
+    pnu_clean = str(pnu or "").strip()
+    if len(pnu_clean) != 19 or not pnu_clean.isdigit():
+        return {"status": "error", "message": "유효한 19자리 PNU 코드가 필요합니다."}
+
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.row_factory = sqlite3.Row
+    _ensure_unpaid_land_tables(conn)
+    cur = conn.cursor()
+    row = cur.execute(
+        "SELECT road_public_status, road_public_basis FROM unpaid_land_parcels WHERE pnu = ?",
+        (pnu_clean,),
+    ).fetchone()
+    ex_st = row["road_public_status"] if row else ""
+    ex_bs = row["road_public_basis"] if row else ""
+
+    res = _verify_single_pnu_land_use(pnu_clean, ex_st, ex_bs)
+    if res.get("ok"):
+        cur.execute(
+            """
+            UPDATE unpaid_land_parcels
+            SET road_public_status = ?, road_public_grade = ?, road_public_basis = ?,
+                road_public_score = ?, land_use_json = ?, land_use_checked_at = ?
+            WHERE pnu = ?
+            """,
+            (
+                res["road_public_status"],
+                res["road_public_grade"],
+                res["road_public_basis"],
+                res["road_public_score"],
+                json.dumps(res["land_use_summary"], ensure_ascii=False),
+                res["checked_at"],
+                pnu_clean,
+            ),
+        )
+        conn.commit()
+        _UNPAID_WIDE_CACHE.clear()
+        conn.close()
+        return {"status": "success", **res}
+
+    conn.close()
+    return {"status": "error", "message": res.get("message") or "토지이음 조회 실패"}
+
+
+@app.post("/api/map/unpaid_land/verify_viewport")
+def verify_unpaid_land_viewport(
+    min_lat: float,
+    max_lat: float,
+    min_lng: float,
+    max_lng: float,
+    limit: int = 24,
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
+):
+    """현재 지도 화면 내 미검증 '도' 필지(최대 24건)를 V-World 토지이음 API로 병렬 검증해 공도/사도를 확정·저장한다."""
+    _adv_st = get_rights_analysis_access_state(user_pin=(admin_key or user_pin or ""))
+    if not bool(_adv_st.get("user_can_map_advanced")):
+        raise HTTPException(status_code=403, detail="미불용지 정밀검증 권한이 제한되어 있습니다.")
+    from concurrent.futures import ThreadPoolExecutor
+
+    eff_limit = max(1, min(int(limit or 24), 30))
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.row_factory = sqlite3.Row
+    _ensure_unpaid_land_tables(conn)
+    cur = conn.cursor()
+
+    # 아직 토지이음 검증이 안 된 '도' 필지 우선 추출 (공도유력 -> 사도의심 -> 공도확정 순으로 재검증)
+    targets = cur.execute(
+        """
+        SELECT pnu, COALESCE(road_public_status, '') AS st, COALESCE(road_public_basis, '') AS bs
+        FROM unpaid_land_parcels
+        WHERE jimok_char = '도'
+          AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+          AND COALESCE(land_use_checked_at, '') = ''
+        ORDER BY CASE road_public_status
+                    WHEN '공도유력' THEN 1
+                    WHEN '사도의심' THEN 2
+                    WHEN '공도확정' THEN 3
+                    ELSE 4 END, area_sqm DESC
+        LIMIT ?
+        """,
+        (min_lat, max_lat, min_lng, max_lng, eff_limit),
+    ).fetchall()
+
+    if not targets:
+        conn.close()
+        return {"status": "success", "checked": 0, "confirmed": 0, "private_excluded": 0, "message": "현재 화면의 도로 필지는 모두 토지이음 검증이 완료되었습니다."}
+
+    def _job(item):
+        return _verify_single_pnu_land_use(item["pnu"], item["st"], item["bs"])
+
+    results = []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for r in ex.map(_job, targets):
+            results.append(r)
+
+    checked = 0
+    confirmed = 0
+    private_excluded = 0
+    for r in results:
+        if not r.get("ok"):
+            continue
+        checked += 1
+        if r["road_public_status"] == "공도확정":
+            confirmed += 1
+        elif r["road_public_status"] == "사도의심":
+            private_excluded += 1
+        cur.execute(
+            """
+            UPDATE unpaid_land_parcels
+            SET road_public_status = ?, road_public_grade = ?, road_public_basis = ?,
+                road_public_score = ?, land_use_json = ?, land_use_checked_at = ?
+            WHERE pnu = ?
+            """,
+            (
+                r["road_public_status"],
+                r["road_public_grade"],
+                r["road_public_basis"],
+                r["road_public_score"],
+                json.dumps(r["land_use_summary"], ensure_ascii=False),
+                r["checked_at"],
+                r["pnu"],
+            ),
+        )
+    conn.commit()
+    _UNPAID_WIDE_CACHE.clear()
+    conn.close()
+    return {
+        "status": "success",
+        "checked": checked,
+        "confirmed": confirmed,
+        "private_excluded": private_excluded,
+        "message": f"토지이음 정밀검증 완료: {checked}필지 확인 (공도확정 {confirmed} · 사도제외 {private_excluded})",
     }
 
 @app.get("/api/map/subway_lines")
