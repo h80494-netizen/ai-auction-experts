@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
     <script>
         if (sessionStorage.getItem('auth_token') !== 'verified') {
@@ -9,7 +10,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>부동산·SOC 조기감지 및 주제별·일자별 종합 분석 센터</title>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Outfit:wght@500;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -30,21 +33,29 @@
             --text-main: #f1f5f9;
             --text-muted: #94a3b8;
         }
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
         body {
             font-family: 'Noto Sans KR', 'Outfit', sans-serif;
-            background: radial-gradient(circle at 12% 8%, rgba(99,102,241,0.16), transparent 36%),
-                        radial-gradient(circle at 88% 12%, rgba(56,189,248,0.13), transparent 32%),
-                        var(--bg-dark);
+            background: radial-gradient(circle at 12% 8%, rgba(99, 102, 241, 0.16), transparent 36%),
+                radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.13), transparent 32%),
+                var(--bg-dark);
             color: var(--text-main);
             min-height: 100vh;
             line-height: 1.5;
         }
+
         .container {
             max-width: 1280px;
             margin: 0 auto;
             padding: 26px 20px 64px;
         }
+
         /* Top Nav Bar */
         .top-nav {
             display: flex;
@@ -56,6 +67,7 @@
             padding-bottom: 16px;
             border-bottom: 1px solid var(--border-subtle);
         }
+
         .brand-wrap h1 {
             font-size: 1.75rem;
             font-weight: 900;
@@ -64,17 +76,20 @@
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
+
         .brand-wrap p {
             font-size: 0.84rem;
             color: var(--text-muted);
             margin-top: 3px;
         }
+
         .nav-actions {
             display: flex;
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
         }
+
         .btn {
             border: 1px solid var(--border-subtle);
             background: rgba(30, 41, 59, 0.8);
@@ -91,24 +106,33 @@
             text-decoration: none;
             font-family: inherit;
         }
-        .btn:hover { transform: translateY(-1px); border-color: var(--cyan); color: #fff; }
+
+        .btn:hover {
+            transform: translateY(-1px);
+            border-color: var(--cyan);
+            color: #fff;
+        }
+
         .btn-primary {
             background: linear-gradient(135deg, #0284c7, #4f46e5);
-            border-color: rgba(56,189,248,0.6);
+            border-color: rgba(56, 189, 248, 0.6);
             color: #fff;
-            box-shadow: 0 4px 16px rgba(56,189,248,0.25);
+            box-shadow: 0 4px 16px rgba(56, 189, 248, 0.25);
         }
+
         .btn-analytics {
             background: linear-gradient(135deg, #7c3aed, #db2777);
-            border-color: rgba(244,114,182,0.6);
+            border-color: rgba(244, 114, 182, 0.6);
             color: #fff;
-            box-shadow: 0 4px 18px rgba(168,85,247,0.32);
+            box-shadow: 0 4px 18px rgba(168, 85, 247, 0.32);
         }
+
         .btn-success {
             background: rgba(16, 185, 129, 0.16);
             border-color: rgba(16, 185, 129, 0.5);
             color: #34d399;
         }
+
         .btn-warning {
             background: rgba(245, 158, 11, 0.16);
             border-color: rgba(245, 158, 11, 0.5);
@@ -122,12 +146,19 @@
             gap: 8px;
             margin-bottom: 14px;
         }
+
         @media (max-width: 1120px) {
-            .domain-grid { grid-template-columns: repeat(4, 1fr); }
+            .domain-grid {
+                grid-template-columns: repeat(4, 1fr);
+            }
         }
+
         @media (max-width: 640px) {
-            .domain-grid { grid-template-columns: repeat(2, 1fr); }
+            .domain-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
         }
+
         .domain-card {
             background: var(--bg-panel);
             border: 1.5px solid var(--border-subtle);
@@ -142,16 +173,19 @@
             flex-direction: column;
             gap: 4px;
         }
+
         .domain-card:hover {
             border-color: var(--cyan);
             transform: translateY(-2px);
             background: rgba(30, 41, 59, 0.92);
         }
+
         .domain-card.active {
             border-color: var(--cyan);
-            background: linear-gradient(135deg, rgba(14,165,233,0.24), rgba(99,102,241,0.22));
-            box-shadow: 0 0 18px rgba(56,189,248,0.24);
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(99, 102, 241, 0.22));
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.24);
         }
+
         .domain-card-top {
             display: flex;
             justify-content: space-between;
@@ -160,6 +194,7 @@
             font-weight: 800;
             gap: 4px;
         }
+
         .domain-card-num {
             font-size: 1.25rem;
             font-weight: 900;
@@ -167,6 +202,7 @@
             color: #fff;
             line-height: 1.2;
         }
+
         .new-pill {
             display: inline-flex;
             align-items: center;
@@ -179,6 +215,7 @@
             color: #34d399;
             border: 1px solid rgba(16, 185, 129, 0.45);
         }
+
         .entity-strip {
             display: flex;
             flex-wrap: wrap;
@@ -190,6 +227,7 @@
             border-radius: 9px;
             font-size: 0.75rem;
         }
+
         .ent-chip {
             display: inline-flex;
             align-items: center;
@@ -198,10 +236,31 @@
             border-radius: 6px;
             font-weight: 700;
         }
-        .ent-loc { background: rgba(56,189,248,0.14); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35); }
-        .ent-st  { background: rgba(168,85,247,0.16); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.4); }
-        .ent-ic  { background: rgba(245,158,11,0.16); color: #fde68a; border: 1px solid rgba(245,158,11,0.4); }
-        .ent-sp  { background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
+
+        .ent-loc {
+            background: rgba(56, 189, 248, 0.14);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .ent-st {
+            background: rgba(168, 85, 247, 0.16);
+            color: #e9d5ff;
+            border: 1px solid rgba(168, 85, 247, 0.4);
+        }
+
+        .ent-ic {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fde68a;
+            border: 1px solid rgba(245, 158, 11, 0.4);
+        }
+
+        .ent-sp {
+            background: rgba(16, 185, 129, 0.14);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+
         .drop-zone {
             border: 2px dashed rgba(56, 189, 248, 0.55);
             border-radius: 14px;
@@ -211,18 +270,25 @@
             cursor: pointer;
             transition: all 0.2s;
         }
-        .drop-zone:hover, .drop-zone.dragover {
+
+        .drop-zone:hover,
+        .drop-zone.dragover {
             border-color: #38bdf8;
             background: rgba(14, 165, 233, 0.14);
         }
+
         .sync-form-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 10px;
         }
+
         @media (max-width: 720px) {
-            .sync-form-grid { grid-template-columns: 1fr; }
+            .sync-form-grid {
+                grid-template-columns: 1fr;
+            }
         }
+
         .sync-field label {
             display: block;
             font-size: 0.74rem;
@@ -230,7 +296,10 @@
             color: #94a3b8;
             margin-bottom: 4px;
         }
-        .sync-field input, .sync-field select, .sync-field textarea {
+
+        .sync-field input,
+        .sync-field select,
+        .sync-field textarea {
             width: 100%;
             background: #0f172a;
             border: 1px solid var(--border-subtle);
@@ -241,7 +310,9 @@
             font-family: inherit;
             outline: none;
         }
-        .sync-field input:focus, .sync-field select:focus {
+
+        .sync-field input:focus,
+        .sync-field select:focus {
             border-color: var(--cyan);
         }
 
@@ -252,6 +323,7 @@
             gap: 14px;
             margin-bottom: 18px;
         }
+
         .kpi-card {
             background: var(--bg-panel);
             border: 1px solid var(--border-subtle);
@@ -263,17 +335,41 @@
             cursor: pointer;
             transition: all 0.2s;
         }
+
         .kpi-card:hover {
             border-color: var(--cyan);
             transform: translateY(-2px);
             box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
         }
-        .kpi-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; }
-        .kpi-value { font-size: 1.65rem; font-weight: 900; font-family: 'Outfit', sans-serif; color: #fff; margin-top: 2px; }
-        .kpi-sub { font-size: 0.72rem; color: #38bdf8; margin-top: 2px; font-weight: 600; }
+
+        .kpi-label {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .kpi-value {
+            font-size: 1.65rem;
+            font-weight: 900;
+            font-family: 'Outfit', sans-serif;
+            color: #fff;
+            margin-top: 2px;
+        }
+
+        .kpi-sub {
+            font-size: 0.72rem;
+            color: #38bdf8;
+            margin-top: 2px;
+            font-weight: 600;
+        }
+
         .kpi-icon {
-            width: 44px; height: 44px; border-radius: 12px;
-            display: flex; align-items: center; justify-content: center;
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             font-size: 1.25rem;
         }
 
@@ -284,9 +380,13 @@
             gap: 10px;
             margin-bottom: 18px;
         }
+
         @media (max-width: 960px) {
-            .pipeline-bar { grid-template-columns: repeat(2, 1fr); }
+            .pipeline-bar {
+                grid-template-columns: repeat(2, 1fr);
+            }
         }
+
         .stage-pill {
             background: var(--bg-panel);
             border: 1.5px solid var(--border-subtle);
@@ -298,16 +398,34 @@
             color: var(--text-main);
             font-family: inherit;
         }
-        .stage-pill:hover { border-color: var(--cyan); background: rgba(30,41,59,0.9); }
+
+        .stage-pill:hover {
+            border-color: var(--cyan);
+            background: rgba(30, 41, 59, 0.9);
+        }
+
         .stage-pill.active {
             border-color: var(--cyan);
-            background: linear-gradient(135deg, rgba(14,165,233,0.22), rgba(99,102,241,0.2));
-            box-shadow: 0 0 18px rgba(56,189,248,0.22);
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(99, 102, 241, 0.2));
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
         }
-        .stage-pill-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; font-weight: 800; }
-        .stage-pill-lead { font-size: 0.7rem; color: var(--text-muted); margin-top: 3px; }
+
+        .stage-pill-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+
+        .stage-pill-lead {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 3px;
+        }
+
         .stage-count-badge {
-            background: rgba(255,255,255,0.1);
+            background: rgba(255, 255, 255, 0.1);
             padding: 1px 8px;
             border-radius: 999px;
             font-size: 0.74rem;
@@ -326,17 +444,20 @@
             flex-direction: column;
             gap: 14px;
         }
+
         .search-grid {
             display: flex;
             gap: 10px;
             flex-wrap: wrap;
             align-items: center;
         }
+
         .input-box {
             position: relative;
             flex: 1;
             min-width: 210px;
         }
+
         .input-box i {
             position: absolute;
             left: 13px;
@@ -345,6 +466,7 @@
             color: var(--text-muted);
             font-size: 0.9rem;
         }
+
         .input-box input {
             width: 100%;
             background: rgba(15, 23, 42, 0.95);
@@ -357,7 +479,10 @@
             outline: none;
             transition: border-color 0.2s;
         }
-        .input-box input:focus { border-color: var(--cyan); }
+
+        .input-box input:focus {
+            border-color: var(--cyan);
+        }
 
         .tabs-row {
             display: flex;
@@ -365,6 +490,7 @@
             gap: 8px;
             align-items: center;
         }
+
         .cat-tab {
             background: rgba(30, 41, 59, 0.75);
             border: 1px solid var(--border-subtle);
@@ -380,12 +506,17 @@
             transition: all 0.18s;
             font-family: inherit;
         }
-        .cat-tab:hover { border-color: var(--cyan); color: #fff; }
+
+        .cat-tab:hover {
+            border-color: var(--cyan);
+            color: #fff;
+        }
+
         .cat-tab.active {
             background: linear-gradient(135deg, #0284c7, #6366f1);
             border-color: transparent;
             color: #fff;
-            box-shadow: 0 3px 12px rgba(56,189,248,0.28);
+            box-shadow: 0 3px 12px rgba(56, 189, 248, 0.28);
         }
 
         /* 4대 개발유형별 7단계 인허가 상세필터 패널 */
@@ -398,6 +529,7 @@
             border-radius: 10px;
             padding: 10px 12px;
         }
+
         .proc-track-row {
             display: flex;
             align-items: center;
@@ -409,10 +541,12 @@
             border: 1px solid rgba(148, 163, 184, 0.14);
             transition: border-color 0.18s, background 0.18s;
         }
+
         .proc-track-row.track-focus {
             border-color: rgba(56, 189, 248, 0.55);
             background: rgba(30, 41, 59, 0.85);
         }
+
         .proc-track-label {
             min-width: 158px;
             font-size: 0.76rem;
@@ -427,11 +561,16 @@
             background: transparent;
             font-family: inherit;
         }
-        .proc-track-label:hover { background: rgba(148, 163, 184, 0.12); }
+
+        .proc-track-label:hover {
+            background: rgba(148, 163, 184, 0.12);
+        }
+
         .proc-track-label.active {
             background: rgba(56, 189, 248, 0.18);
             border-color: rgba(56, 189, 248, 0.55);
         }
+
         .proc-step-chip {
             background: rgba(15, 23, 42, 0.85);
             border: 1px solid rgba(148, 163, 184, 0.25);
@@ -448,17 +587,20 @@
             font-family: inherit;
             white-space: nowrap;
         }
+
         .proc-step-chip:hover {
             border-color: var(--cyan);
             color: #fff;
             transform: translateY(-1px);
         }
+
         .proc-step-chip.active {
             background: linear-gradient(135deg, #0284c7, #6366f1);
             border-color: #7dd3fc;
             color: #fff;
             box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
         }
+
         .proc-step-chip .cnt-b {
             font-size: 0.66rem;
             padding: 1px 5px;
@@ -467,11 +609,15 @@
             color: #e2e8f0;
             font-weight: 800;
         }
+
         .proc-step-chip.active .cnt-b {
             background: rgba(255, 255, 255, 0.24);
             color: #fff;
         }
-        .proc-step-chip.zero-cnt { opacity: 0.5; }
+
+        .proc-step-chip.zero-cnt {
+            opacity: 0.5;
+        }
 
         .sort-bar {
             display: flex;
@@ -480,14 +626,16 @@
             flex-wrap: wrap;
             gap: 10px;
             padding-top: 10px;
-            border-top: 1px dashed rgba(148,163,184,0.2);
+            border-top: 1px dashed rgba(148, 163, 184, 0.2);
         }
+
         .sort-group {
             display: flex;
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
         }
+
         .sort-btn {
             background: rgba(15, 23, 42, 0.9);
             border: 1px solid var(--border-subtle);
@@ -502,11 +650,13 @@
             gap: 5px;
             font-family: inherit;
         }
+
         .sort-btn.active {
             background: rgba(56, 189, 248, 0.18);
             border-color: var(--cyan);
             color: #38bdf8;
         }
+
         .toggle-chip {
             background: rgba(245, 158, 11, 0.1);
             border: 1px solid rgba(245, 158, 11, 0.35);
@@ -518,6 +668,7 @@
             cursor: pointer;
             font-family: inherit;
         }
+
         .toggle-chip.active {
             background: rgba(245, 158, 11, 0.28);
             border-color: #fbbf24;
@@ -530,6 +681,7 @@
             flex-direction: column;
             gap: 14px;
         }
+
         .issue-card {
             background: var(--bg-card);
             border: 1px solid var(--border-subtle);
@@ -540,14 +692,19 @@
             gap: 18px;
             transition: all 0.2s;
         }
+
         .issue-card:hover {
             border-color: var(--cyan);
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
             transform: translateY(-2px);
         }
+
         @media (max-width: 860px) {
-            .issue-card { grid-template-columns: 1fr; }
+            .issue-card {
+                grid-template-columns: 1fr;
+            }
         }
+
         .badges-row {
             display: flex;
             flex-wrap: wrap;
@@ -555,6 +712,7 @@
             gap: 6px;
             margin-bottom: 8px;
         }
+
         .badge {
             font-size: 0.72rem;
             font-weight: 800;
@@ -564,13 +722,48 @@
             align-items: center;
             gap: 4px;
         }
-        .stage-1 { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
-        .stage-2 { background: rgba(168,85,247,0.18); color: #d8b4fe; border: 1px solid rgba(168,85,247,0.45); }
-        .stage-3 { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
-        .stage-4 { background: rgba(244,63,94,0.18); color: #fda4af; border: 1px solid rgba(244,63,94,0.45); }
-        .badge-cat { background: rgba(56,189,248,0.14); color: #38bdf8; border: 1px solid rgba(56,189,248,0.35); }
-        .badge-src { background: rgba(99,102,241,0.16); color: #a5b4fc; border: 1px solid rgba(99,102,241,0.35); }
-        .badge-region { background: rgba(148,163,184,0.14); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.3); }
+
+        .stage-1 {
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.4);
+        }
+
+        .stage-2 {
+            background: rgba(168, 85, 247, 0.18);
+            color: #d8b4fe;
+            border: 1px solid rgba(168, 85, 247, 0.45);
+        }
+
+        .stage-3 {
+            background: rgba(245, 158, 11, 0.18);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+        }
+
+        .stage-4 {
+            background: rgba(244, 63, 94, 0.18);
+            color: #fda4af;
+            border: 1px solid rgba(244, 63, 94, 0.45);
+        }
+
+        .badge-cat {
+            background: rgba(56, 189, 248, 0.14);
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .badge-src {
+            background: rgba(99, 102, 241, 0.16);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.35);
+        }
+
+        .badge-region {
+            background: rgba(148, 163, 184, 0.14);
+            color: #e2e8f0;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+        }
 
         .issue-title {
             font-size: 1.06rem;
@@ -580,7 +773,11 @@
             line-height: 1.42;
             cursor: pointer;
         }
-        .issue-title:hover { color: var(--cyan); }
+
+        .issue-title:hover {
+            color: var(--cyan);
+        }
+
         .issue-desc {
             font-size: 0.84rem;
             color: #cbd5e1;
@@ -589,27 +786,31 @@
             margin-bottom: 10px;
             line-height: 1.55;
         }
+
         .kw-row {
             display: flex;
             flex-wrap: wrap;
             gap: 5px;
             margin-bottom: 11px;
         }
+
         .kw-tag {
             font-size: 0.71rem;
             font-weight: 600;
             color: #93c5fd;
-            background: rgba(59,130,246,0.1);
-            border: 1px solid rgba(59,130,246,0.22);
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.22);
             padding: 2px 7px;
             border-radius: 4px;
         }
+
         .card-actions {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
             align-items: center;
         }
+
         .act-btn {
             padding: 6px 12px;
             border-radius: 8px;
@@ -624,24 +825,40 @@
             transition: all 0.18s;
             font-family: inherit;
         }
+
         .act-orig {
             background: rgba(56, 189, 248, 0.16);
             border-color: rgba(56, 189, 248, 0.45);
             color: #38bdf8;
         }
-        .act-orig:hover { background: rgba(56, 189, 248, 0.3); color: #fff; }
+
+        .act-orig:hover {
+            background: rgba(56, 189, 248, 0.3);
+            color: #fff;
+        }
+
         .act-link {
             background: rgba(16, 185, 129, 0.14);
             border-color: rgba(16, 185, 129, 0.4);
             color: #34d399;
         }
-        .act-link:hover { background: rgba(16, 185, 129, 0.28); color: #fff; }
+
+        .act-link:hover {
+            background: rgba(16, 185, 129, 0.28);
+            color: #fff;
+        }
+
         .act-map {
             background: rgba(168, 85, 247, 0.14);
             border-color: rgba(168, 85, 247, 0.4);
             color: #d8b4fe;
         }
-        .act-map:hover { background: rgba(168, 85, 247, 0.28); color: #fff; }
+
+        .act-map:hover {
+            background: rgba(168, 85, 247, 0.28);
+            color: #fff;
+        }
+
         .act-copy {
             background: rgba(148, 163, 184, 0.12);
             border-color: rgba(148, 163, 184, 0.3);
@@ -657,9 +874,16 @@
             justify-content: space-between;
             gap: 10px;
         }
+
         @media (max-width: 860px) {
-            .meta-col { border-left: none; border-top: 1px dashed rgba(148,163,184,0.22); padding-left: 0; padding-top: 12px; }
+            .meta-col {
+                border-left: none;
+                border-top: 1px dashed rgba(148, 163, 184, 0.22);
+                padding-left: 0;
+                padding-top: 12px;
+            }
         }
+
         .score-box {
             background: rgba(15, 23, 42, 0.72);
             border: 1px solid rgba(245, 158, 11, 0.32);
@@ -667,8 +891,20 @@
             padding: 9px 11px;
             text-align: center;
         }
-        .stars-row { color: #fbbf24; font-size: 0.92rem; letter-spacing: 2px; }
-        .score-num { font-size: 0.78rem; color: #fde68a; font-weight: 800; margin-top: 2px; }
+
+        .stars-row {
+            color: #fbbf24;
+            font-size: 0.92rem;
+            letter-spacing: 2px;
+        }
+
+        .score-num {
+            font-size: 0.78rem;
+            color: #fde68a;
+            font-weight: 800;
+            margin-top: 2px;
+        }
+
         .date-box {
             background: rgba(15, 23, 42, 0.65);
             border: 1px solid rgba(148, 163, 184, 0.18);
@@ -679,9 +915,25 @@
             flex-direction: column;
             gap: 5px;
         }
-        .date-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-        .date-label { color: var(--text-muted); font-weight: 600; }
-        .date-val { font-weight: 800; color: #f8fafc; font-family: 'Outfit', monospace; }
+
+        .date-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .date-label {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .date-val {
+            font-weight: 800;
+            color: #f8fafc;
+            font-family: 'Outfit', monospace;
+        }
+
         .dday-badge {
             display: inline-block;
             text-align: center;
@@ -691,9 +943,24 @@
             border-radius: 6px;
             margin-top: 2px;
         }
-        .dday-urgent { background: rgba(244, 63, 94, 0.22); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.5); }
-        .dday-normal { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.38); }
-        .dday-past { background: rgba(100, 116, 139, 0.2); color: #94a3b8; border: 1px solid rgba(100, 116, 139, 0.35); }
+
+        .dday-urgent {
+            background: rgba(244, 63, 94, 0.22);
+            color: #fda4af;
+            border: 1px solid rgba(244, 63, 94, 0.5);
+        }
+
+        .dday-normal {
+            background: rgba(56, 189, 248, 0.16);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.38);
+        }
+
+        .dday-past {
+            background: rgba(100, 116, 139, 0.2);
+            color: #94a3b8;
+            border: 1px solid rgba(100, 116, 139, 0.35);
+        }
 
         /* Modals */
         .modal-backdrop {
@@ -707,7 +974,11 @@
             justify-content: center;
             padding: 18px;
         }
-        .modal-backdrop.open { display: flex; }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
         .modal-dialog {
             background: #0f172a;
             border: 1.5px solid rgba(56, 189, 248, 0.45);
@@ -720,6 +991,7 @@
             overflow: hidden;
             box-shadow: 0 25px 70px rgba(0, 0, 0, 0.7);
         }
+
         .modal-header {
             padding: 16px 22px;
             background: rgba(15, 23, 42, 0.96);
@@ -729,14 +1001,16 @@
             align-items: center;
             gap: 12px;
         }
+
         .modal-body {
             padding: 20px 22px;
             overflow-y: auto;
             flex: 1;
         }
+
         .close-btn {
-            background: rgba(148,163,184,0.14);
-            border: 1px solid rgba(148,163,184,0.3);
+            background: rgba(148, 163, 184, 0.14);
+            border: 1px solid rgba(148, 163, 184, 0.3);
             color: #e2e8f0;
             width: 34px;
             height: 34px;
@@ -744,12 +1018,17 @@
             cursor: pointer;
             font-size: 1rem;
         }
-        .close-btn:hover { background: rgba(244,63,94,0.28); border-color: #f43f5e; color: #fff; }
+
+        .close-btn:hover {
+            background: rgba(244, 63, 94, 0.28);
+            border-color: #f43f5e;
+            color: #fff;
+        }
 
         /* Original Text Viewer Box */
         .orig-pre {
             background: #020617;
-            border: 1px solid rgba(148,163,184,0.25);
+            border: 1px solid rgba(148, 163, 184, 0.25);
             border-radius: 12px;
             padding: 18px;
             color: #e2e8f0;
@@ -769,8 +1048,9 @@
             flex-wrap: wrap;
             margin-bottom: 16px;
         }
+
         .an-tab {
-            background: rgba(30,41,59,0.85);
+            background: rgba(30, 41, 59, 0.85);
             border: 1px solid var(--border-subtle);
             color: #cbd5e1;
             padding: 9px 16px;
@@ -780,26 +1060,42 @@
             cursor: pointer;
             font-family: inherit;
         }
+
         .an-tab.active {
             background: linear-gradient(135deg, #2563eb, #7c3aed);
             border-color: transparent;
             color: #fff;
         }
+
         .report-sheet {
             background: #ffffff;
             color: #0f172a;
             border-radius: 14px;
             padding: 24px 26px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
         }
-        .report-sheet h2 { font-size: 1.25rem; font-weight: 900; color: #0f172a; margin-bottom: 6px; }
-        .report-sheet h3 { font-size: 1.02rem; font-weight: 800; color: #1e293b; margin: 18px 0 10px; }
+
+        .report-sheet h2 {
+            font-size: 1.25rem;
+            font-weight: 900;
+            color: #0f172a;
+            margin-bottom: 6px;
+        }
+
+        .report-sheet h3 {
+            font-size: 1.02rem;
+            font-weight: 800;
+            color: #1e293b;
+            margin: 18px 0 10px;
+        }
+
         .sheet-table {
             width: 100%;
             border-collapse: collapse;
             font-size: 0.8rem;
             margin-top: 8px;
         }
+
         .sheet-table th {
             background: #f1f5f9;
             color: #0f172a;
@@ -808,17 +1104,20 @@
             font-weight: 800;
             text-align: center;
         }
+
         .sheet-table td {
             padding: 8px 9px;
             border: 1px solid #e2e8f0;
             vertical-align: middle;
         }
+
         .check-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
             gap: 10px;
             margin: 12px 0;
         }
+
         .check-card {
             background: #f8fafc;
             border: 1px solid #cbd5e1;
@@ -826,8 +1125,20 @@
             border-radius: 8px;
             padding: 12px 14px;
         }
-        .check-card h4 { font-size: 0.85rem; font-weight: 800; color: #1d4ed8; margin-bottom: 4px; }
-        .check-card p { font-size: 0.78rem; color: #334155; line-height: 1.5; }
+
+        .check-card h4 {
+            font-size: 0.85rem;
+            font-weight: 800;
+            color: #1d4ed8;
+            margin-bottom: 4px;
+        }
+
+        .check-card p {
+            font-size: 0.78rem;
+            color: #334155;
+            line-height: 1.5;
+        }
+
         .mini-btn {
             padding: 3px 8px;
             border-radius: 5px;
@@ -843,11 +1154,13 @@
             gap: 4px;
             margin: 2px;
         }
+
         .mini-btn-green {
             border-color: #059669;
             background: #ecfdf5;
             color: #047857;
         }
+
         .empty-box {
             text-align: center;
             padding: 48px 20px;
@@ -856,6 +1169,7 @@
             border-radius: 14px;
             color: var(--text-muted);
         }
+
         .toast {
             position: fixed;
             bottom: 24px;
@@ -868,7 +1182,7 @@
             font-size: 0.84rem;
             font-weight: 700;
             z-index: 12000;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
             display: none;
         }
 
@@ -880,6 +1194,7 @@
             background: rgba(15, 23, 42, 0.72);
             border: 1px solid rgba(148, 163, 184, 0.22);
         }
+
         .proc-head {
             display: flex;
             align-items: center;
@@ -889,6 +1204,7 @@
             margin-bottom: 7px;
             font-size: 0.73rem;
         }
+
         .proc-track-tag {
             font-weight: 800;
             color: #e2e8f0;
@@ -897,6 +1213,7 @@
             gap: 6px;
             flex-wrap: wrap;
         }
+
         .proc-cur-badge {
             padding: 2px 8px;
             border-radius: 999px;
@@ -906,6 +1223,7 @@
             background: linear-gradient(135deg, #0284c7, #2563eb);
             box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
         }
+
         .proc-ms-badge {
             padding: 2px 7px;
             border-radius: 6px;
@@ -915,12 +1233,14 @@
             border: 1px solid rgba(251, 191, 36, 0.55);
             color: #fde68a;
         }
+
         .proc-steps-row {
             display: flex;
             align-items: center;
             flex-wrap: wrap;
             gap: 3px;
         }
+
         .proc-step-pill {
             display: inline-flex;
             align-items: center;
@@ -935,11 +1255,13 @@
             white-space: nowrap;
             cursor: help;
         }
+
         .proc-step-pill.done {
             background: rgba(16, 185, 129, 0.14);
             border-color: rgba(52, 211, 153, 0.42);
             color: #6ee7b7;
         }
+
         .proc-step-pill.current {
             background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(59, 130, 246, 0.38));
             border: 1.5px solid #38bdf8;
@@ -947,11 +1269,13 @@
             font-weight: 900;
             box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
         }
+
         .proc-step-arrow {
             color: #475569;
             font-size: 0.65rem;
             user-select: none;
         }
+
         .proc-signal-line {
             margin-top: 6px;
             font-size: 0.72rem;
@@ -961,12 +1285,14 @@
             gap: 8px;
             line-height: 1.4;
         }
+
         .proc-tree-wrap {
             background: rgba(15, 23, 42, 0.85);
             border: 1px solid rgba(56, 189, 248, 0.35);
             border-radius: 12px;
             padding: 13px 15px;
         }
+
         .proc-tree-step {
             display: flex;
             flex-direction: column;
@@ -977,28 +1303,34 @@
             background: rgba(30, 41, 59, 0.48);
             transition: border-color 0.18s, background 0.18s, transform 0.12s;
         }
+
         .proc-tree-step.clickable {
             cursor: pointer;
         }
+
         .proc-tree-step.clickable:hover {
             border-color: rgba(56, 189, 248, 0.72);
             background: rgba(30, 41, 59, 0.8);
         }
+
         .proc-tree-step.done {
             border-color: rgba(52, 211, 153, 0.38);
             background: rgba(16, 185, 129, 0.09);
         }
+
         .proc-tree-step.current {
             border: 1.5px solid #38bdf8;
             background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.18));
             box-shadow: 0 0 16px rgba(56, 189, 248, 0.22);
         }
+
         .proc-step-header {
             display: flex;
             gap: 10px;
             align-items: flex-start;
             width: 100%;
         }
+
         .proc-step-chevron {
             color: #94a3b8;
             font-size: 0.76rem;
@@ -1006,10 +1338,12 @@
             padding: 2px 5px;
             transition: transform 0.2s;
         }
+
         .proc-tree-step.expanded .proc-step-chevron {
             transform: rotate(180deg);
             color: #38bdf8;
         }
+
         .proc-step-detail {
             display: none;
             margin-top: 9px;
@@ -1019,9 +1353,11 @@
             line-height: 1.55;
             color: #e2e8f0;
         }
+
         .proc-tree-step.expanded .proc-step-detail {
             display: block;
         }
+
         .step-detail-records {
             margin: 6px 0;
             padding: 7px 10px;
@@ -1029,12 +1365,17 @@
             background: rgba(15, 23, 42, 0.65);
             border: 1px solid rgba(148, 163, 184, 0.18);
         }
+
         .step-detail-records ul {
             margin: 4px 0 0 0;
             padding-left: 16px;
             color: #cbd5e1;
         }
-        .step-detail-records li { margin-bottom: 3px; }
+
+        .step-detail-records li {
+            margin-bottom: 3px;
+        }
+
         .step-detail-invest {
             margin-top: 6px;
             padding: 8px 10px;
@@ -1043,11 +1384,13 @@
             border: 1px solid rgba(251, 191, 36, 0.42);
             color: #fef3c7;
         }
+
         .step-detail-checks {
             margin-top: 6px;
             font-size: 0.73rem;
             color: #93c5fd;
         }
+
         .dossier-focus-box {
             background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.85));
             border: 1px solid rgba(56, 189, 248, 0.4);
@@ -1055,12 +1398,14 @@
             padding: 13px 15px;
             margin-bottom: 14px;
         }
+
         .dossier-spec-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
             gap: 8px;
             margin: 9px 0 10px 0;
         }
+
         .dossier-spec-item {
             background: rgba(15, 23, 42, 0.72);
             border: 1px solid rgba(148, 163, 184, 0.18);
@@ -1068,23 +1413,27 @@
             padding: 7px 10px;
             font-size: 0.76rem;
         }
+
         .dossier-spec-item .lbl {
             color: #94a3b8;
             font-size: 0.69rem;
             font-weight: 700;
             margin-bottom: 2px;
         }
+
         .dossier-spec-item .val {
             color: #f8fafc;
             font-weight: 700;
             word-break: break-word;
         }
+
         .dossier-node-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
             gap: 7px;
             margin-top: 7px;
         }
+
         .dossier-node-card {
             background: rgba(30, 41, 59, 0.72);
             border: 1px solid rgba(56, 189, 248, 0.25);
@@ -1092,6 +1441,7 @@
             padding: 7px 9px;
             font-size: 0.74rem;
         }
+
         .access-guide-bar {
             background: rgba(30, 58, 138, 0.24);
             border: 1px solid rgba(96, 165, 250, 0.4);
@@ -1101,21 +1451,25 @@
             font-size: 0.77rem;
             color: #dbeafe;
         }
+
         .access-btn-row {
             display: flex;
             flex-wrap: wrap;
             gap: 7px;
             margin-top: 8px;
         }
+
         .act-btn-pdf {
             background: linear-gradient(135deg, #e11d48, #be123c) !important;
             color: #fff !important;
             border: 1px solid rgba(251, 113, 133, 0.6) !important;
             font-weight: 800 !important;
         }
+
         .act-btn-pdf:hover {
             filter: brightness(1.1);
         }
+
         .proc-tree-conn {
             padding-left: 16px;
             color: #64748b;
@@ -1124,6 +1478,7 @@
             font-family: monospace;
             user-select: none;
         }
+
         .proc-num-dot {
             width: 22px;
             height: 22px;
@@ -1137,8 +1492,16 @@
             background: #334155;
             color: #94a3b8;
         }
-        .proc-tree-step.done .proc-num-dot { background: #10b981; color: #022c22; }
-        .proc-tree-step.current .proc-num-dot { background: #38bdf8; color: #082f49; }
+
+        .proc-tree-step.done .proc-num-dot {
+            background: #10b981;
+            color: #022c22;
+        }
+
+        .proc-tree-step.current .proc-num-dot {
+            background: #38bdf8;
+            color: #082f49;
+        }
 
         /* ==================== SHP 업로드/다운로드 패널 ==================== */
         .shp-panel {
@@ -1151,12 +1514,14 @@
             gap: 8px;
             transition: border-color 0.2s, background 0.2s;
         }
+
         .shp-panel.dragover {
             border-color: #38bdf8;
             background: rgba(56, 189, 248, 0.16);
         }
     </style>
 </head>
+
 <body>
     <div class="container">
         <!-- Top Header (간소화·핵심 액션 중심) -->
@@ -1168,13 +1533,19 @@
             <div class="nav-actions">
                 <a href="/index.html" class="btn"><i class="fa-solid fa-house"></i> 메인</a>
                 <a href="/map.html?v=35" class="btn btn-primary"><i class="fa-solid fa-map-location-dot"></i> 지도보기</a>
-                <button type="button" class="btn" style="background:rgba(139,92,246,0.22); border-color:rgba(167,139,250,0.55); color:#ede9fe;" onclick="openProcessGuideModal('SOC')">
+                <button type="button" class="btn"
+                    style="background:rgba(139,92,246,0.22); border-color:rgba(167,139,250,0.55); color:#ede9fe;"
+                    onclick="openProcessGuideModal('SOC')">
                     <i class="fa-solid fa-diagram-project"></i> 4대 인허가 절차도
                 </button>
-                <button type="button" class="btn" style="background:linear-gradient(135deg,#059669,#0d9488); border-color:rgba(52,211,153,0.6); color:#fff; box-shadow:0 4px 16px rgba(16,185,129,0.32);" onclick="openDocAnalyzerModal()">
+                <button type="button" class="btn"
+                    style="background:linear-gradient(135deg,#059669,#0d9488); border-color:rgba(52,211,153,0.6); color:#fff; box-shadow:0 4px 16px rgba(16,185,129,0.32);"
+                    onclick="openDocAnalyzerModal()">
                     <i class="fa-solid fa-file-circle-check"></i> HWP·PDF 확정 도면 분석
                 </button>
-                <button type="button" class="btn" style="background:linear-gradient(135deg,#dc2626,#ea580c); border-color:rgba(252,165,165,0.6); color:#fff;" onclick="openPdfExportModal()">
+                <button type="button" class="btn"
+                    style="background:linear-gradient(135deg,#dc2626,#ea580c); border-color:rgba(252,165,165,0.6); color:#fff;"
+                    onclick="openPdfExportModal()">
                     <i class="fa-solid fa-file-pdf"></i> 심층 PDF 보고서
                 </button>
                 <button type="button" id="btnLiveScan" class="btn btn-success" onclick="triggerRealCrawl()">
@@ -1186,37 +1557,45 @@
         <!-- 지도 레이어 연동 6대 핵심 분야 카드 (신규 7일 배지 포함) -->
         <section class="domain-grid" id="domainCardsGrid">
             <button type="button" class="domain-card active" data-domain="all" onclick="selectMapDomain('all')">
-                <div class="domain-card-top"><span><i class="fa-solid fa-layer-group" style="color:#38bdf8;"></i> 전체 6대 핵심</span><span class="new-pill" id="domNewAll">+0</span></div>
+                <div class="domain-card-top"><span><i class="fa-solid fa-layer-group" style="color:#38bdf8;"></i> 전체 6대
+                        핵심</span><span class="new-pill" id="domNewAll">+0</span></div>
                 <div class="domain-card-num" id="domCntAll">0</div>
                 <div style="font-size:0.68rem; color:#94a3b8;">지도 레이어 연동 대상</div>
             </button>
             <button type="button" class="domain-card" data-domain="ROAD" onclick="selectMapDomain('ROAD')">
-                <div class="domain-card-top"><span><i class="fa-solid fa-road" style="color:#fb923c;"></i> 광역도로·IC</span><span class="new-pill" id="domNewROAD">+0</span></div>
+                <div class="domain-card-top"><span><i class="fa-solid fa-road" style="color:#fb923c;"></i>
+                        광역도로·IC</span><span class="new-pill" id="domNewROAD">+0</span></div>
                 <div class="domain-card-num" id="domCntROAD">0</div>
                 <div style="font-size:0.68rem; color:#94a3b8;">고속·국도·나들목(IC)</div>
             </button>
             <button type="button" class="domain-card" data-domain="RAIL" onclick="selectMapDomain('RAIL')">
-                <div class="domain-card-top"><span><i class="fa-solid fa-train-subway" style="color:#60a5fa;"></i> 지하철·철도</span><span class="new-pill" id="domNewRAIL">+0</span></div>
+                <div class="domain-card-top"><span><i class="fa-solid fa-train-subway" style="color:#60a5fa;"></i>
+                        지하철·철도</span><span class="new-pill" id="domNewRAIL">+0</span></div>
                 <div class="domain-card-num" id="domCntRAIL">0</div>
                 <div style="font-size:0.68rem; color:#94a3b8;">예정역사·GTX·연장선</div>
             </button>
             <button type="button" class="domain-card" data-domain="REDEV" onclick="selectMapDomain('REDEV')">
-                <div class="domain-card-top"><span><i class="fa-solid fa-trowel-bricks" style="color:#f472b6;"></i> 재개발·재건축</span><span class="new-pill" id="domNewREDEV">+0</span></div>
+                <div class="domain-card-top"><span><i class="fa-solid fa-trowel-bricks" style="color:#f472b6;"></i>
+                        재개발·재건축</span><span class="new-pill" id="domNewREDEV">+0</span></div>
                 <div class="domain-card-num" id="domCntREDEV">0</div>
                 <div style="font-size:0.68rem; color:#94a3b8;">정비구역 지정·모아타운</div>
             </button>
             <button type="button" class="domain-card" data-domain="INDUSTRIAL" onclick="selectMapDomain('INDUSTRIAL')">
-                <div class="domain-card-top"><span><i class="fa-solid fa-industry" style="color:#a78bfa;"></i> 산업단지</span><span class="new-pill" id="domNewINDUSTRIAL">+0</span></div>
+                <div class="domain-card-top"><span><i class="fa-solid fa-industry" style="color:#a78bfa;"></i>
+                        산업단지</span><span class="new-pill" id="domNewINDUSTRIAL">+0</span></div>
                 <div class="domain-card-num" id="domCntINDUSTRIAL">0</div>
                 <div style="font-size:0.68rem; color:#94a3b8;">국가·일반·첨단 산단</div>
             </button>
-            <button type="button" class="domain-card" data-domain="PUBLIC_HOUSING" onclick="selectMapDomain('PUBLIC_HOUSING')">
-                <div class="domain-card-top"><span><i class="fa-solid fa-city" style="color:#34d399;"></i> 공공택지지구</span><span class="new-pill" id="domNewPUBLIC_HOUSING">+0</span></div>
+            <button type="button" class="domain-card" data-domain="PUBLIC_HOUSING"
+                onclick="selectMapDomain('PUBLIC_HOUSING')">
+                <div class="domain-card-top"><span><i class="fa-solid fa-city" style="color:#34d399;"></i>
+                        공공택지지구</span><span class="new-pill" id="domNewPUBLIC_HOUSING">+0</span></div>
                 <div class="domain-card-num" id="domCntPUBLIC_HOUSING">0</div>
                 <div style="font-size:0.68rem; color:#94a3b8;">공공주택·신도시 지구</div>
             </button>
             <button type="button" class="domain-card" data-domain="URBAN_DEV" onclick="selectMapDomain('URBAN_DEV')">
-                <div class="domain-card-top"><span><i class="fa-solid fa-building" style="color:#fbbf24;"></i> 일반택지·도시개발</span><span class="new-pill" id="domNewURBAN_DEV">+0</span></div>
+                <div class="domain-card-top"><span><i class="fa-solid fa-building" style="color:#fbbf24;"></i>
+                        일반택지·도시개발</span><span class="new-pill" id="domNewURBAN_DEV">+0</span></div>
                 <div class="domain-card-num" id="domCntURBAN_DEV">0</div>
                 <div style="font-size:0.68rem; color:#94a3b8;">도시개발·지구단위</div>
             </button>
@@ -1227,19 +1606,26 @@
             <div class="search-grid">
                 <div class="input-box" style="min-width:170px; max-width:260px;">
                     <i class="fa-solid fa-location-dot"></i>
-                    <input type="text" id="regionInput" placeholder="지역 또는 사업명 (예: 화성, 하남, 제2순환)" oninput="onSearchBoxInput()" onkeydown="if(event.key==='Enter') fetchIssues(false)">
+                    <input type="text" id="regionInput" placeholder="지역 또는 사업명 (예: 화성, 하남, 제2순환)"
+                        oninput="onSearchBoxInput()" onkeydown="if(event.key==='Enter') fetchIssues(false)">
                 </div>
                 <div class="input-box">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="keywordInput" placeholder="사업·노선·도로번호·IC·지구명 (예: 제5차 철도망, 국도 38호선, 국지도 57, 제2서울외곽순환도로, GTX-D, 재개발)" oninput="onSearchBoxInput()" onkeydown="if(event.key==='Enter') fetchIssues(false)">
+                    <input type="text" id="keywordInput"
+                        placeholder="사업·보도자료·노선·도로번호 (예: 철도지하화, 5차 철도망, 국도 38호선, 용인, 수원, GTX-D)"
+                        oninput="onSearchBoxInput()" onkeydown="if(event.key==='Enter') fetchIssues(false)">
                 </div>
                 <div class="sort-group" id="periodChips">
-                    <button type="button" class="sort-btn" data-period="today" onclick="selectPeriod('today')">오늘</button>
-                    <button type="button" class="sort-btn" data-period="7d" onclick="selectPeriod('7d')">🆕 최근 7일</button>
-                    <button type="button" class="sort-btn active" data-period="30d" onclick="selectPeriod('30d')">최근 30일</button>
+                    <button type="button" class="sort-btn" data-period="today"
+                        onclick="selectPeriod('today')">오늘</button>
+                    <button type="button" class="sort-btn" data-period="7d" onclick="selectPeriod('7d')">🆕 최근
+                        7일</button>
+                    <button type="button" class="sort-btn active" data-period="30d" onclick="selectPeriod('30d')">최근
+                        30일</button>
                     <button type="button" class="sort-btn" data-period="all" onclick="selectPeriod('all')">전체</button>
                 </div>
-                <button type="button" id="btnToggleAdvanced" class="btn" style="padding:8px 12px; font-size:0.78rem;" onclick="toggleAdvancedFilters()">
+                <button type="button" id="btnToggleAdvanced" class="btn" style="padding:8px 12px; font-size:0.78rem;"
+                    onclick="toggleAdvancedFilters()">
                     <i class="fa-solid fa-sliders"></i> 상세필터 ▾
                 </button>
             </div>
@@ -1247,16 +1633,19 @@
             <!-- 정렬 & 핵심필터 바 -->
             <div class="sort-bar" style="padding-top:8px;">
                 <div class="sort-group">
-                    <button type="button" class="sort-btn active" data-sort="review_desc" onclick="setSortMode('review_desc')">
+                    <button type="button" class="sort-btn active" data-sort="review_desc"
+                        onclick="setSortMode('review_desc')">
                         <i class="fa-solid fa-sparkles" style="color:#38bdf8;"></i> 신규·최신순
                     </button>
                     <button type="button" class="sort-btn" data-sort="importance" onclick="setSortMode('importance')">
                         <i class="fa-solid fa-star" style="color:#fbbf24;"></i> 중요도순
                     </button>
-                    <button type="button" class="sort-btn" data-sort="completion_asc" onclick="setSortMode('completion_asc')">
+                    <button type="button" class="sort-btn" data-sort="completion_asc"
+                        onclick="setSortMode('completion_asc')">
                         <i class="fa-solid fa-hourglass-half" style="color:#fb7185;"></i> 마감임박순
                     </button>
-                    <button type="button" id="btnCoreOnly" class="toggle-chip active" onclick="toggleCoreOnly()" title="태양광·하천정비·풍력 등 부동산·지도 레이어와 무관한 공고를 숨깁니다">
+                    <button type="button" id="btnCoreOnly" class="toggle-chip active" onclick="toggleCoreOnly()"
+                        title="태양광·하천정비·풍력 등 부동산·지도 레이어와 무관한 공고를 숨깁니다">
                         <i class="fa-solid fa-filter"></i> 6대 핵심 개발만 (잡음제외)
                     </button>
                     <button type="button" id="btnStar5" class="toggle-chip" onclick="toggleStar5Only()">
@@ -1264,26 +1653,34 @@
                     </button>
                 </div>
                 <div class="sort-group">
-                    <button type="button" class="btn btn-analytics" style="padding:5px 11px; font-size:0.76rem;" onclick="openAnalyticsModal('transit')">
+                    <button type="button" class="btn btn-analytics" style="padding:5px 11px; font-size:0.76rem;"
+                        onclick="openAnalyticsModal('transit')">
                         <i class="fa-solid fa-chart-pie"></i> 종합 분석표
                     </button>
-                    <span id="resultCountText" style="font-size:0.79rem; color:#94a3b8; font-weight:700;">표시 중: 0건</span>
+                    <span id="resultCountText" style="font-size:0.79rem; color:#94a3b8; font-weight:700;">표시 중:
+                        0건</span>
                 </div>
             </div>
 
             <!-- 접이식 상세 필터 (4대 개발유형별 7단계 + 공통 4단계 + 기관별 필터) -->
-            <div id="advancedFiltersBox" style="display:none; flex-direction:column; gap:10px; padding-top:10px; border-top:1px dashed rgba(148,163,184,0.22);">
+            <div id="advancedFiltersBox"
+                style="display:none; flex-direction:column; gap:10px; padding-top:10px; border-top:1px dashed rgba(148,163,184,0.22);">
                 <!-- 4대 개발유형별 7단계 인허가 필터 (도시계획시설 철도·도로 / 재개발·재건축 / 택지·도시개발 / 산업단지) -->
                 <div class="proc-filter-panel" id="processTrackFilterPanel">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <div style="font-size:0.76rem; font-weight:800; color:#e2e8f0; display:flex; align-items:center; gap:6px;">
+                    <div
+                        style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div
+                            style="font-size:0.76rem; font-weight:800; color:#e2e8f0; display:flex; align-items:center; gap:6px;">
                             <i class="fa-solid fa-layer-group" style="color:#38bdf8;"></i>
                             <span>4대 개발유형별 7단계 인허가 필터</span>
-                            <span style="font-size:0.7rem; color:#94a3b8; font-weight:600;">(원하는 분야의 단계를 클릭하면 해당 단계 공고만 필터링)</span>
+                            <span style="font-size:0.7rem; color:#94a3b8; font-weight:600;">(원하는 분야의 단계를 클릭하면 해당 단계 공고만
+                                필터링)</span>
                         </div>
                         <div style="display:flex; align-items:center; gap:6px;">
-                            <span id="activeProcessFilterBadge" style="display:none; font-size:0.72rem; font-weight:800; color:#fde68a; background:rgba(245,158,11,0.18); border:1px solid rgba(251,191,36,0.45); padding:2px 8px; border-radius:999px;"></span>
-                            <button type="button" id="btnResetProcessStep" onclick="clearProcessStepFilter()" style="display:none; padding:3px 9px; font-size:0.71rem; font-weight:700; border-radius:6px; border:1px solid rgba(248,113,113,0.5); background:rgba(239,68,68,0.14); color:#fca5a5; cursor:pointer; font-family:inherit;">
+                            <span id="activeProcessFilterBadge"
+                                style="display:none; font-size:0.72rem; font-weight:800; color:#fde68a; background:rgba(245,158,11,0.18); border:1px solid rgba(251,191,36,0.45); padding:2px 8px; border-radius:999px;"></span>
+                            <button type="button" id="btnResetProcessStep" onclick="clearProcessStepFilter()"
+                                style="display:none; padding:3px 9px; font-size:0.71rem; font-weight:700; border-radius:6px; border:1px solid rgba(248,113,113,0.5); background:rgba(239,68,68,0.14); color:#fca5a5; cursor:pointer; font-family:inherit;">
                                 ✕ 단계 필터 해제
                             </button>
                         </div>
@@ -1294,46 +1691,72 @@
                 <!-- 공통 조기감지 4단계 요약 바 -->
                 <div class="pipeline-bar" style="margin-bottom:0;">
                     <button type="button" class="stage-pill active" data-stage="all" onclick="selectStage('all')">
-                        <div class="stage-pill-top"><span>전체 단계</span><span class="stage-count-badge" id="stCntAll">0</span></div>
+                        <div class="stage-pill-top"><span>전체 단계</span><span class="stage-count-badge"
+                                id="stCntAll">0</span></div>
                         <div class="stage-pill-lead">전 단계 통합</div>
                     </button>
                     <button type="button" class="stage-pill" data-stage="1단계_구상발주" onclick="selectStage('1단계_구상발주')">
-                        <div class="stage-pill-top"><span style="color:#34d399;">1단계 구상·발주</span><span class="stage-count-badge" id="stCnt1">0</span></div>
+                        <div class="stage-pill-top"><span style="color:#34d399;">1단계 구상·발주</span><span
+                                class="stage-count-badge" id="stCnt1">0</span></div>
                         <div class="stage-pill-lead">나라장터·타당성</div>
                     </button>
                     <button type="button" class="stage-pill" data-stage="2단계_타당성환경" onclick="selectStage('2단계_타당성환경')">
-                        <div class="stage-pill-top"><span style="color:#d8b4fe;">2단계 타당성·환경</span><span class="stage-count-badge" id="stCnt2">0</span></div>
+                        <div class="stage-pill-top"><span style="color:#d8b4fe;">2단계 타당성·환경</span><span
+                                class="stage-count-badge" id="stCnt2">0</span></div>
                         <div class="stage-pill-lead">KDI·EIASS 평가</div>
                     </button>
                     <button type="button" class="stage-pill" data-stage="3단계_입안열람" onclick="selectStage('3단계_입안열람')">
-                        <div class="stage-pill-top"><span style="color:#fcd34d;">3단계 입안·열람</span><span class="stage-count-badge" id="stCnt3">0</span></div>
+                        <div class="stage-pill-top"><span style="color:#fcd34d;">3단계 입안·열람</span><span
+                                class="stage-count-badge" id="stCnt3">0</span></div>
                         <div class="stage-pill-lead">공람·구역지정안</div>
                     </button>
                     <button type="button" class="stage-pill" data-stage="4단계_설계보상" onclick="selectStage('4단계_설계보상')">
-                        <div class="stage-pill-top"><span style="color:#fda4af;">4단계 설계·보상</span><span class="stage-count-badge" id="stCnt4">0</span></div>
+                        <div class="stage-pill-top"><span style="color:#fda4af;">4단계 설계·보상</span><span
+                                class="stage-count-badge" id="stCnt4">0</span></div>
                         <div class="stage-pill-lead">실시설계·지형도면</div>
                     </button>
                 </div>
                 <div class="tabs-row" id="sourceTabs">
-                    <span style="font-size:0.74rem; color:#94a3b8; font-weight:700;"><i class="fa-solid fa-building-columns"></i> 기관:</span>
-                    <button type="button" class="cat-tab active" data-src="all" onclick="selectSource('all')">전체</button>
-                    <button type="button" class="cat-tab" data-src="g2b" onclick="selectSource('g2b')" style="border-color:rgba(16,185,129,0.45); color:#6ee7b7;">🏛️ 나라장터 (<span id="srcCntG2b">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="전략환경영향평가" onclick="selectSource('전략환경영향평가')">🌿 전략환경 (<span id="srcCntS">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="환경영향평가" onclick="selectSource('환경영향평가')">🌍 환경영향 (<span id="srcCntE">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="소규모환경영향평가" onclick="selectSource('소규모환경영향평가')">🌱 소규모 (<span id="srcCntM">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="사후환경영향조사" onclick="selectSource('사후환경영향조사')">🔎 사후 (<span id="srcCntA">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="사전환경성검토" onclick="selectSource('사전환경성검토')">📋 사전 (<span id="srcCntP">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="기후변화영향평가" onclick="selectSource('기후변화영향평가')">🌡️ 기후 (<span id="srcCntW">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="kdi" onclick="selectSource('kdi')">📊 KDI (<span id="srcCntKdi">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="local" onclick="selectSource('local')">🏢 시·도 (<span id="srcCntLocal">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="rail_plan" onclick="selectSource('rail_plan')" style="border-color:rgba(167,139,250,0.55); color:#ddd6fe;">🚆 5차철도·예정철도 (<span id="srcCntRailPlan">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="road_plan" onclick="selectSource('road_plan')" style="border-color:rgba(251,146,60,0.55); color:#fed7aa;">🛣️ 고속·광역·국도·국지도 (<span id="srcCntRoadPlan">0</span>)</button>
+                    <span style="font-size:0.74rem; color:#94a3b8; font-weight:700;"><i
+                            class="fa-solid fa-building-columns"></i> 기관:</span>
+                    <button type="button" class="cat-tab active" data-src="all"
+                        onclick="selectSource('all')">전체</button>
+                    <button type="button" class="cat-tab" data-src="g2b" onclick="selectSource('g2b')"
+                        style="border-color:rgba(16,185,129,0.45); color:#6ee7b7;">🏛️ 나라장터 (<span
+                            id="srcCntG2b">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="전략환경영향평가" onclick="selectSource('전략환경영향평가')">🌿 전략환경
+                        (<span id="srcCntS">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="환경영향평가" onclick="selectSource('환경영향평가')">🌍 환경영향
+                        (<span id="srcCntE">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="소규모환경영향평가" onclick="selectSource('소규모환경영향평가')">🌱
+                        소규모 (<span id="srcCntM">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="사후환경영향조사" onclick="selectSource('사후환경영향조사')">🔎 사후
+                        (<span id="srcCntA">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="사전환경성검토" onclick="selectSource('사전환경성검토')">📋 사전
+                        (<span id="srcCntP">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="기후변화영향평가" onclick="selectSource('기후변화영향평가')">🌡️ 기후
+                        (<span id="srcCntW">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="kdi" onclick="selectSource('kdi')">📊 KDI (<span
+                            id="srcCntKdi">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="local" onclick="selectSource('local')">🏢 시·도 (<span
+                            id="srcCntLocal">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="rail_plan" onclick="selectSource('rail_plan')"
+                        style="border-color:rgba(167,139,250,0.55); color:#ddd6fe;">🚆 5차철도·예정철도 (<span
+                            id="srcCntRailPlan">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="road_plan" onclick="selectSource('road_plan')"
+                        style="border-color:rgba(251,146,60,0.55); color:#fed7aa;">🛣️ 고속·광역·국도·국지도 (<span
+                            id="srcCntRoadPlan">0</span>)</button>
+                    <button type="button" class="cat-tab" data-src="press" onclick="selectSource('press')"
+                        style="border-color:rgba(56,189,248,0.6); color:#bae6fd;">📰 국토부·지자체 보도자료 (<span
+                            id="srcCntPress">0</span>)</button>
                 </div>
             </div>
         </section>
 
         <!-- 지도보기 확정·예정 도로/IC/철도 노선 매칭 카드 (사업명·노선명 검색 시 자동 연동 표시) -->
-        <section id="matchedMapPlansBox" style="display:none; margin-bottom:14px; background:linear-gradient(135deg, rgba(15,118,110,0.18), rgba(3,105,161,0.16)); border:1px solid rgba(45,212,191,0.45); border-radius:12px; padding:12px 15px;"></section>
+        <section id="matchedMapPlansBox"
+            style="display:none; margin-bottom:14px; background:linear-gradient(135deg, rgba(15,118,110,0.18), rgba(3,105,161,0.16)); border:1px solid rgba(45,212,191,0.45); border-radius:12px; padding:12px 15px;">
+        </section>
 
         <!-- Issues List Container -->
         <section id="issuesList" class="issues-list">
@@ -1343,7 +1766,8 @@
             </div>
         </section>
         <div id="loadMoreWrap" style="display:none; text-align:center; margin-top:20px;">
-            <button type="button" id="btnLoadMore" class="btn btn-primary" style="padding:11px 28px; font-size:0.9rem;" onclick="loadMoreIssues()">
+            <button type="button" id="btnLoadMore" class="btn btn-primary" style="padding:11px 28px; font-size:0.9rem;"
+                onclick="loadMoreIssues()">
                 <i class="fa-solid fa-angles-down"></i> 다음 공고 80건 더 보기
             </button>
         </div>
@@ -1354,19 +1778,24 @@
         <div class="modal-dialog" style="max-width: 960px;">
             <div class="modal-header">
                 <div>
-                    <div style="font-size:0.75rem; color:#38bdf8; font-weight:800; margin-bottom:3px;" id="origMetaBadge">공식 공고 원문</div>
+                    <div style="font-size:0.75rem; color:#38bdf8; font-weight:800; margin-bottom:3px;"
+                        id="origMetaBadge">공식 공고 원문</div>
                     <h3 id="origTitle" style="font-size:1.12rem; font-weight:800; color:#fff;">공고 원문 보기</h3>
                 </div>
-                <button type="button" class="close-btn" onclick="closeModal('originalModal')"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="close-btn" onclick="closeModal('originalModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; background:rgba(30,41,59,0.7); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px; font-size:0.81rem;">
+                <div
+                    style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; background:rgba(30,41,59,0.7); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px; font-size:0.81rem;">
                     <div id="origDatesInfo" style="display:flex; gap:14px; flex-wrap:wrap;"></div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <button type="button" id="btnDownloadSinglePdf" class="act-btn act-btn-pdf" onclick="downloadSingleIssuePdf()">
+                        <button type="button" id="btnDownloadSinglePdf" class="act-btn act-btn-pdf"
+                            onclick="downloadSingleIssuePdf()">
                             <i class="fa-solid fa-file-pdf"></i> 심층 리포트 PDF 저장
                         </button>
-                        <button type="button" id="btnRefreshOrig" class="act-btn act-orig" onclick="refreshCurrentOriginal()">
+                        <button type="button" id="btnRefreshOrig" class="act-btn act-orig"
+                            onclick="refreshCurrentOriginal()">
                             <i class="fa-solid fa-rotate"></i> 원문 실시간 새로고침
                         </button>
                         <a id="origExternalLink" href="#" target="_blank" rel="noopener" class="act-btn act-link">
@@ -1377,11 +1806,14 @@
                 <div id="origAccessBar" style="display:none;"></div>
                 <div id="origDomainFocusBox" style="display:none;"></div>
                 <div id="origProcessBox" style="display:none; margin-bottom:14px;"></div>
-                <div id="origAttachmentsBox" style="display:none; margin-bottom:12px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3); border-radius:10px; padding:10px 14px;">
-                    <div style="font-size:0.78rem; font-weight:800; color:#34d399; margin-bottom:6px;"><i class="fa-solid fa-paperclip"></i> 공식 첨부파일 / 보고서</div>
+                <div id="origAttachmentsBox"
+                    style="display:none; margin-bottom:12px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3); border-radius:10px; padding:10px 14px;">
+                    <div style="font-size:0.78rem; font-weight:800; color:#34d399; margin-bottom:6px;"><i
+                            class="fa-solid fa-paperclip"></i> 공식 첨부파일 / 보고서</div>
                     <div id="origAttachmentsList" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
                 </div>
-                <div style="font-size:0.78rem; font-weight:800; color:#94a3b8; margin-bottom:6px;"><i class="fa-solid fa-file-lines"></i> 수집된 공식 공고 원문 전문</div>
+                <div style="font-size:0.78rem; font-weight:800; color:#94a3b8; margin-bottom:6px;"><i
+                        class="fa-solid fa-file-lines"></i> 수집된 공식 공고 원문 전문</div>
                 <div id="origContentBox" class="orig-pre">원문을 불러오는 중입니다...</div>
             </div>
         </div>
@@ -1392,31 +1824,42 @@
         <div class="modal-dialog" style="max-width: 1180px;">
             <div class="modal-header">
                 <div>
-                    <div style="font-size:0.74rem; color:#c084fc; font-weight:800;">REAL-TIME INTELLIGENCE ANALYTICS SUITE</div>
-                    <h3 style="font-size:1.15rem; font-weight:900; color:#fff;"><i class="fa-solid fa-chart-column" style="color:#38bdf8;"></i> 주제별·일자별 종합 분석자료 (도로·철도 노선계획 / 재개발·재건축 지정)</h3>
+                    <div style="font-size:0.74rem; color:#c084fc; font-weight:800;">REAL-TIME INTELLIGENCE ANALYTICS
+                        SUITE</div>
+                    <h3 style="font-size:1.15rem; font-weight:900; color:#fff;"><i class="fa-solid fa-chart-column"
+                            style="color:#38bdf8;"></i> 주제별·일자별 종합 분석자료 (도로·철도 노선계획 / 재개발·재건축 지정)</h3>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <button type="button" class="btn btn-primary" onclick="downloadAnalyticsPdf()"><i class="fa-solid fa-file-pdf"></i> PDF 저장</button>
-                    <button type="button" class="btn btn-success" onclick="printAnalyticsSheet()"><i class="fa-solid fa-print"></i> 인쇄</button>
-                    <button type="button" class="close-btn" onclick="closeModal('analyticsModal')"><i class="fa-solid fa-xmark"></i></button>
+                    <button type="button" class="btn btn-primary" onclick="downloadAnalyticsPdf()"><i
+                            class="fa-solid fa-file-pdf"></i> PDF 저장</button>
+                    <button type="button" class="btn btn-success" onclick="printAnalyticsSheet()"><i
+                            class="fa-solid fa-print"></i> 인쇄</button>
+                    <button type="button" class="close-btn" onclick="closeModal('analyticsModal')"><i
+                            class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
             <div class="modal-body">
                 <!-- Filter Strip Inside Analytics -->
-                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; background:rgba(30,41,59,0.72); border:1px solid var(--border-subtle); border-radius:12px; padding:12px 14px;">
-                    <input type="text" id="anRegion" placeholder="지역 필터 (예: 서울, 화성, 인천)" style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:7px 11px; border-radius:8px; font-size:0.82rem; min-width:170px;">
+                <div
+                    style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; background:rgba(30,41,59,0.72); border:1px solid var(--border-subtle); border-radius:12px; padding:12px 14px;">
+                    <input type="text" id="anRegion" placeholder="지역 필터 (예: 서울, 화성, 인천)"
+                        style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:7px 11px; border-radius:8px; font-size:0.82rem; min-width:170px;">
                     <label style="font-size:0.78rem; color:#94a3b8;">검토기간:</label>
-                    <input type="date" id="anDateFrom" style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:6px 9px; border-radius:8px; font-size:0.8rem;">
+                    <input type="date" id="anDateFrom"
+                        style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:6px 9px; border-radius:8px; font-size:0.8rem;">
                     <span style="color:#94a3b8;">~</span>
-                    <input type="date" id="anDateTo" style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:6px 9px; border-radius:8px; font-size:0.8rem;">
-                    <button type="button" class="btn btn-primary" style="padding:7px 14px;" onclick="loadAnalyticsData()">
+                    <input type="date" id="anDateTo"
+                        style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:6px 9px; border-radius:8px; font-size:0.8rem;">
+                    <button type="button" class="btn btn-primary" style="padding:7px 14px;"
+                        onclick="loadAnalyticsData()">
                         <i class="fa-solid fa-magnifying-glass-chart"></i> 분석 갱신
                     </button>
                 </div>
 
                 <!-- 3 Specialized Analytics Tabs -->
                 <div class="analytics-tabs">
-                    <button type="button" class="an-tab active" data-antab="transit" onclick="switchAnalyticsTab('transit')">
+                    <button type="button" class="an-tab active" data-antab="transit"
+                        onclick="switchAnalyticsTab('transit')">
                         🛣️ 도로·철도 노선계획 수립 분석자료
                     </button>
                     <button type="button" class="an-tab" data-antab="redev" onclick="switchAnalyticsTab('redev')">
@@ -1444,10 +1887,12 @@
                     <div id="mapModalSub" style="font-size:0.78rem; color:#94a3b8; margin-top:2px;"></div>
                 </div>
                 <div style="display:flex; gap:8px; align-items:center;">
-                    <a id="mapModalGoMain" href="/map.html?v=35" class="btn btn-primary" style="padding:6px 12px; font-size:0.78rem;">
+                    <a id="mapModalGoMain" href="/map.html?v=35" class="btn btn-primary"
+                        style="padding:6px 12px; font-size:0.78rem;">
                         <i class="fa-solid fa-up-right-from-square"></i> 경공매 전체지도에서 보기
                     </a>
-                    <button type="button" class="close-btn" onclick="closeModal('mapModal')"><i class="fa-solid fa-xmark"></i></button>
+                    <button type="button" class="close-btn" onclick="closeModal('mapModal')"><i
+                            class="fa-solid fa-xmark"></i></button>
                 </div>
             </div>
             <div class="modal-body" style="padding:0;">
@@ -1461,13 +1906,17 @@
         <div class="modal-dialog" style="max-width: 760px;">
             <div class="modal-header">
                 <div>
-                    <div style="font-size:0.74rem; color:#fb7185; font-weight:800;">SERVER-SIDE VECTOR PDF REPORT GENERATOR</div>
-                    <h3 style="font-size:1.12rem; font-weight:900; color:#fff;"><i class="fa-solid fa-file-pdf" style="color:#ef4444;"></i> 주제별·지역별·기간별 심층 분석 PDF 생성</h3>
+                    <div style="font-size:0.74rem; color:#fb7185; font-weight:800;">SERVER-SIDE VECTOR PDF REPORT
+                        GENERATOR</div>
+                    <h3 style="font-size:1.12rem; font-weight:900; color:#fff;"><i class="fa-solid fa-file-pdf"
+                            style="color:#ef4444;"></i> 주제별·지역별·기간별 심층 분석 PDF 생성</h3>
                 </div>
-                <button type="button" class="close-btn" onclick="closeModal('pdfExportModal')"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="close-btn" onclick="closeModal('pdfExportModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body" style="display:flex; flex-direction:column; gap:16px;">
-                <div style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); border-radius:10px; padding:11px 14px; font-size:0.8rem; color:#cbd5e1;">
+                <div
+                    style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); border-radius:10px; padding:11px 14px; font-size:0.8rem; color:#cbd5e1;">
                     <strong style="color:#38bdf8;">📄 보고서 자동 수록 7대 심층 항목:</strong>
                     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
                         <span class="kw-tag">① 사업내용</span>
@@ -1476,47 +1925,73 @@
                         <span class="kw-tag">④ 진행절차(6단계 로드맵)</span>
                         <span class="kw-tag">⑤ 현재 진행단계</span>
                         <span class="kw-tag" style="color:#fda4af; border-color:rgba(244,63,94,0.4);">⑥ 사업리스크</span>
-                        <span class="kw-tag" style="color:#6ee7b7; border-color:rgba(16,185,129,0.4);">⑦ 입지영향·경공매 전략</span>
+                        <span class="kw-tag" style="color:#6ee7b7; border-color:rgba(16,185,129,0.4);">⑦ 입지영향·경공매
+                            전략</span>
                     </div>
                 </div>
 
                 <div>
-                    <label style="display:block; font-size:0.82rem; font-weight:800; color:#e2e8f0; margin-bottom:7px;">1. 분석 주제 선택</label>
+                    <label
+                        style="display:block; font-size:0.82rem; font-weight:800; color:#e2e8f0; margin-bottom:7px;">1.
+                        분석 주제 선택</label>
                     <div class="tabs-row" id="pdfTopicTabs">
-                        <button type="button" class="cat-tab active" data-pdftopic="all" onclick="selectPdfTopic('all')">전체 주제</button>
-                        <button type="button" class="cat-tab" data-pdftopic="도로·IC" onclick="selectPdfTopic('도로·IC')">🛣️ 도로</button>
-                        <button type="button" class="cat-tab" data-pdftopic="철도·광역교통" onclick="selectPdfTopic('철도·광역교통')">🚆 철도</button>
-                        <button type="button" class="cat-tab" data-pdftopic="택지·도시개발" onclick="selectPdfTopic('택지·도시개발')">🏘️ 택지개발</button>
-                        <button type="button" class="cat-tab" data-pdftopic="산업단지" onclick="selectPdfTopic('산업단지')">🏭 산업단지</button>
-                        <button type="button" class="cat-tab" data-pdftopic="재개발·재건축" onclick="selectPdfTopic('재개발·재건축')">🏗️ 재개발·재건축</button>
-                        <button type="button" class="cat-tab" data-pdftopic="도시계획·시설" onclick="selectPdfTopic('도시계획·시설')">🏙️ 도시계획·시설</button>
+                        <button type="button" class="cat-tab active" data-pdftopic="all"
+                            onclick="selectPdfTopic('all')">전체 주제</button>
+                        <button type="button" class="cat-tab" data-pdftopic="도로·IC"
+                            onclick="selectPdfTopic('도로·IC')">🛣️ 도로</button>
+                        <button type="button" class="cat-tab" data-pdftopic="철도·광역교통"
+                            onclick="selectPdfTopic('철도·광역교통')">🚆 철도</button>
+                        <button type="button" class="cat-tab" data-pdftopic="택지·도시개발"
+                            onclick="selectPdfTopic('택지·도시개발')">🏘️ 택지개발</button>
+                        <button type="button" class="cat-tab" data-pdftopic="산업단지" onclick="selectPdfTopic('산업단지')">🏭
+                            산업단지</button>
+                        <button type="button" class="cat-tab" data-pdftopic="재개발·재건축"
+                            onclick="selectPdfTopic('재개발·재건축')">🏗️ 재개발·재건축</button>
+                        <button type="button" class="cat-tab" data-pdftopic="도시계획·시설"
+                            onclick="selectPdfTopic('도시계획·시설')">🏙️ 도시계획·시설</button>
                     </div>
                 </div>
 
                 <div>
-                    <label style="display:block; font-size:0.82rem; font-weight:800; color:#e2e8f0; margin-bottom:7px;">2. 분석 기간 선택</label>
+                    <label
+                        style="display:block; font-size:0.82rem; font-weight:800; color:#e2e8f0; margin-bottom:7px;">2.
+                        분석 기간 선택</label>
                     <div class="tabs-row" id="pdfPeriodTabs">
-                        <button type="button" class="cat-tab" data-pdfperiod="today" onclick="selectPdfPeriod('today')">📅 당일</button>
-                        <button type="button" class="cat-tab" data-pdfperiod="7d" onclick="selectPdfPeriod('7d')">📅 최근 1주일</button>
-                        <button type="button" class="cat-tab active" data-pdfperiod="30d" onclick="selectPdfPeriod('30d')">📅 최근 한달</button>
-                        <button type="button" class="cat-tab" data-pdfperiod="all" onclick="selectPdfPeriod('all')">📅 2025년~전체</button>
-                        <button type="button" class="cat-tab" data-pdfperiod="custom" onclick="selectPdfPeriod('custom')">🗓️ 기간 직접지정</button>
+                        <button type="button" class="cat-tab" data-pdfperiod="today"
+                            onclick="selectPdfPeriod('today')">📅 당일</button>
+                        <button type="button" class="cat-tab" data-pdfperiod="7d" onclick="selectPdfPeriod('7d')">📅 최근
+                            1주일</button>
+                        <button type="button" class="cat-tab active" data-pdfperiod="30d"
+                            onclick="selectPdfPeriod('30d')">📅 최근 한달</button>
+                        <button type="button" class="cat-tab" data-pdfperiod="all" onclick="selectPdfPeriod('all')">📅
+                            2025년~전체</button>
+                        <button type="button" class="cat-tab" data-pdfperiod="custom"
+                            onclick="selectPdfPeriod('custom')">🗓️ 기간 직접지정</button>
                     </div>
                     <div id="pdfCustomDateRow" style="display:none; margin-top:8px; align-items:center; gap:8px;">
-                        <input type="date" id="pdfDateFrom" style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:7px 10px; border-radius:8px; font-size:0.82rem;">
+                        <input type="date" id="pdfDateFrom"
+                            style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:7px 10px; border-radius:8px; font-size:0.82rem;">
                         <span style="color:#94a3b8;">~</span>
-                        <input type="date" id="pdfDateTo" style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:7px 10px; border-radius:8px; font-size:0.82rem;">
+                        <input type="date" id="pdfDateTo"
+                            style="background:#0f172a; border:1px solid var(--border-subtle); color:#fff; padding:7px 10px; border-radius:8px; font-size:0.82rem;">
                     </div>
                 </div>
 
                 <div style="display:grid; grid-template-columns:1.2fr 1fr 0.8fr; gap:10px;">
                     <div>
-                        <label style="display:block; font-size:0.8rem; font-weight:800; color:#e2e8f0; margin-bottom:5px;">3. 해당 지역 (비우면 전국)</label>
-                        <input type="text" id="pdfRegionInput" oninput="debouncedPdfPreview()" placeholder="예: 서울, 강남구, 하남교산, 화성시, 인천" style="width:100%; background:#020617; border:1px solid var(--border-subtle); color:#fff; padding:9px 11px; border-radius:8px; font-size:0.84rem;">
+                        <label
+                            style="display:block; font-size:0.8rem; font-weight:800; color:#e2e8f0; margin-bottom:5px;">3.
+                            해당 지역 (비우면 전국)</label>
+                        <input type="text" id="pdfRegionInput" oninput="debouncedPdfPreview()"
+                            placeholder="예: 서울, 강남구, 하남교산, 화성시, 인천"
+                            style="width:100%; background:#020617; border:1px solid var(--border-subtle); color:#fff; padding:9px 11px; border-radius:8px; font-size:0.84rem;">
                     </div>
                     <div>
-                        <label style="display:block; font-size:0.8rem; font-weight:800; color:#e2e8f0; margin-bottom:5px;">4. 기관·평가 필터</label>
-                        <select id="pdfSourceSelect" onchange="refreshPdfPreview()" style="width:100%; background:#020617; border:1px solid var(--border-subtle); color:#fff; padding:9px 10px; border-radius:8px; font-size:0.83rem;">
+                        <label
+                            style="display:block; font-size:0.8rem; font-weight:800; color:#e2e8f0; margin-bottom:5px;">4.
+                            기관·평가 필터</label>
+                        <select id="pdfSourceSelect" onchange="refreshPdfPreview()"
+                            style="width:100%; background:#020617; border:1px solid var(--border-subtle); color:#fff; padding:9px 10px; border-radius:8px; font-size:0.83rem;">
                             <option value="all">전체 공식 기관</option>
                             <option value="g2b">나라장터 (G2B)</option>
                             <option value="전략환경영향평가">EIASS 전략환경영향평가</option>
@@ -1529,8 +2004,11 @@
                         </select>
                     </div>
                     <div>
-                        <label style="display:block; font-size:0.8rem; font-weight:800; color:#e2e8f0; margin-bottom:5px;">5. 심층 분석 건수</label>
-                        <select id="pdfMaxCards" style="width:100%; background:#020617; border:1px solid var(--border-subtle); color:#fff; padding:9px 10px; border-radius:8px; font-size:0.83rem;">
+                        <label
+                            style="display:block; font-size:0.8rem; font-weight:800; color:#e2e8f0; margin-bottom:5px;">5.
+                            심층 분석 건수</label>
+                        <select id="pdfMaxCards"
+                            style="width:100%; background:#020617; border:1px solid var(--border-subtle); color:#fff; padding:9px 10px; border-radius:8px; font-size:0.83rem;">
                             <option value="20">상위 20건</option>
                             <option value="30" selected>상위 30건</option>
                             <option value="50">상위 50건</option>
@@ -1539,13 +2017,17 @@
                 </div>
 
                 <!-- 실시간 매칭 건수 미리보기 박스 -->
-                <div id="pdfPreviewBox" style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.38); border-radius:10px; padding:10px 14px; font-size:0.81rem; color:#a7f3d0;">
+                <div id="pdfPreviewBox"
+                    style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.38); border-radius:10px; padding:10px 14px; font-size:0.81rem; color:#a7f3d0;">
                     <i class="fa-solid fa-circle-info"></i> 매칭 공고 건수를 계산 중입니다...
                 </div>
 
-                <div style="display:flex; justify-content:flex-end; gap:10px; padding-top:8px; border-top:1px solid var(--border-subtle);">
+                <div
+                    style="display:flex; justify-content:flex-end; gap:10px; padding-top:8px; border-top:1px solid var(--border-subtle);">
                     <button type="button" class="btn" onclick="closeModal('pdfExportModal')">취소</button>
-                    <button type="button" id="btnGenerateServerPdf" class="btn" style="background:linear-gradient(135deg,#dc2626,#ea580c); border-color:rgba(252,165,165,0.6); color:#fff; padding:10px 22px; font-size:0.9rem;" onclick="downloadServerDeepPdf()">
+                    <button type="button" id="btnGenerateServerPdf" class="btn"
+                        style="background:linear-gradient(135deg,#dc2626,#ea580c); border-color:rgba(252,165,165,0.6); color:#fff; padding:10px 22px; font-size:0.9rem;"
+                        onclick="downloadServerDeepPdf()">
                         <i class="fa-solid fa-file-arrow-down"></i> 정식 PDF 보고서 생성 및 다운로드
                     </button>
                 </div>
@@ -1558,26 +2040,33 @@
         <div class="modal-dialog" style="max-width: 960px;">
             <div class="modal-header">
                 <div>
-                    <div style="font-size:0.73rem; color:#34d399; font-weight:800;">DEV-PLAN HWP · HWPX · PDF CONFIRMED DOSSIER ENGINE</div>
+                    <div style="font-size:0.73rem; color:#34d399; font-weight:800;">DEV-PLAN HWP · HWPX · PDF CONFIRMED
+                        DOSSIER ENGINE</div>
                     <h3 id="docAnalyzerModalTitle" style="font-size:1.12rem; font-weight:900; color:#fff;">
-                        <i class="fa-solid fa-file-circle-check" style="color:#34d399;"></i> 고시문 첨부(HWP·PDF) 지정지역·예정역사·IC 정밀 분석 &amp; 확정 도면 PDF
+                        <i class="fa-solid fa-file-circle-check" style="color:#34d399;"></i> 고시문 첨부(HWP·PDF)
+                        지정지역·예정역사·IC 정밀 분석 &amp; 확정 도면 PDF
                     </h3>
                 </div>
-                <button type="button" class="close-btn" onclick="closeModal('docAnalyzerModal')"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="close-btn" onclick="closeModal('docAnalyzerModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body" style="display:flex; flex-direction:column; gap:14px;">
-                <div id="docUploadDropZone" class="drop-zone" onclick="document.getElementById('docUploadInput').click()"
+                <div id="docUploadDropZone" class="drop-zone"
+                    onclick="document.getElementById('docUploadInput').click()"
                     ondragover="event.preventDefault(); this.classList.add('dragover');"
-                    ondragleave="this.classList.remove('dragover');"
-                    ondrop="handleDocDrop(event)">
-                    <input type="file" id="docUploadInput" accept=".pdf,.hwp,.hwpx" style="display:none;" onchange="handleDocFileSelected(this.files[0])">
+                    ondragleave="this.classList.remove('dragover');" ondrop="handleDocDrop(event)">
+                    <input type="file" id="docUploadInput" accept=".pdf,.hwp,.hwpx" style="display:none;"
+                        onchange="handleDocFileSelected(this.files[0])">
                     <i class="fa-solid fa-cloud-arrow-up fa-2x" style="color:#38bdf8; margin-bottom:8px;"></i>
-                    <div style="font-size:0.9rem; font-weight:800; color:#fff;">나라장터(HWP/HWPX) · EIASS/지자체(PDF) 첨부파일을 드래그하거나 클릭해 업로드</div>
+                    <div style="font-size:0.9rem; font-weight:800; color:#fff;">나라장터(HWP/HWPX) · EIASS/지자체(PDF) 첨부파일을
+                        드래그하거나 클릭해 업로드</div>
                     <div style="font-size:0.76rem; color:#94a3b8; margin-top:4px;">
                         6대 개발 분야 자동 분류 · 지정지역/예정역사/나들목(IC) 추출 · 노선도/지구지정계 확정 PDF(_CONFIRMED.pdf) 생성 · 지도 DB 즉시 반영
                     </div>
                 </div>
-                <div id="docAnalyzerStatus" style="display:none; text-align:center; padding:18px; background:rgba(15,23,42,0.8); border-radius:10px; border:1px solid var(--border-subtle); color:#38bdf8; font-weight:700;"></div>
+                <div id="docAnalyzerStatus"
+                    style="display:none; text-align:center; padding:18px; background:rgba(15,23,42,0.8); border-radius:10px; border:1px solid var(--border-subtle); color:#38bdf8; font-weight:700;">
+                </div>
                 <div id="docAnalyzerResult" style="display:none; flex-direction:column; gap:12px;"></div>
             </div>
         </div>
@@ -1588,28 +2077,34 @@
         <div class="modal-dialog" style="max-width: 920px;">
             <div class="modal-header">
                 <div>
-                    <div style="font-size:0.73rem; color:#38bdf8; font-weight:800;">MAP LAYER DB QUICK SYNC (INSERT / UPDATE)</div>
+                    <div style="font-size:0.73rem; color:#38bdf8; font-weight:800;">MAP LAYER DB QUICK SYNC (INSERT /
+                        UPDATE)</div>
                     <h3 style="font-size:1.1rem; font-weight:900; color:#fff;">
-                        <i class="fa-solid fa-map-location-dot" style="color:#38bdf8;"></i> 지도보기 레이어 DB 업데이트 확인 (좌표 확정 · 추가/수정)
+                        <i class="fa-solid fa-map-location-dot" style="color:#38bdf8;"></i> 지도보기 레이어 DB 업데이트 확인 (좌표 확정 ·
+                        추가/수정)
                     </h3>
                 </div>
-                <button type="button" class="close-btn" onclick="closeModal('layerSyncModal')"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="close-btn" onclick="closeModal('layerSyncModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body" style="display:flex; flex-direction:column; gap:13px;">
-                <div id="syncPrecisionBanner" style="padding:10px 13px; border-radius:10px; font-size:0.8rem; font-weight:800; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.45); color:#6ee7b7;">
+                <div id="syncPrecisionBanner"
+                    style="padding:10px 13px; border-radius:10px; font-size:0.8rem; font-weight:800; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.45); color:#6ee7b7;">
                     좌표를 확인하는 중입니다...
                 </div>
 
                 <div class="sync-form-grid">
                     <div class="sync-field">
                         <label>1. 반영할 지도보기 레이어</label>
-                        <select id="syncTargetLayer" onchange="updateSyncShpPanelHint(); refreshLayerSyncPreview(true);">
+                        <select id="syncTargetLayer"
+                            onchange="updateSyncShpPanelHint(); refreshLayerSyncPreview(true);">
                             <option value="subways">🚉 지하철·철도노선 (예정역사 · subways)</option>
                             <option value="highway_ic">🛣️ 고속·예정도로 IC (나들목/분기점 · highway_ic_locations)</option>
                             <option value="road_project">🚗 광역도로 사업 노선 (road_project_segments)</option>
                             <option value="redevelopment">🏗️ 재개발·재건축 지구지정 (SHP 경계 · redevelopment_zones)</option>
                             <option value="industrial">🏭 산업단지·예정산업단지 지정 (SHP 경계 · industrial_polygons)</option>
-                            <option value="public_housing">🏙️ 공공택지지구 (SHP 경계 · taekji.geojson + district_units)</option>
+                            <option value="public_housing">🏙️ 공공택지지구 (SHP 경계 · taekji.geojson + district_units)
+                            </option>
                             <option value="urban_dev">🏘️ 일반택지·도시개발 (SHP 경계 · taekji.geojson + district_units)</option>
                         </select>
                     </div>
@@ -1621,7 +2116,9 @@
                         <label>3. 지정지역 주소 (지번·읍면동) + V-World 좌표 검색</label>
                         <div style="display:flex; gap:6px;">
                             <input type="text" id="syncAddress" placeholder="예: 경기도 화성시 송산면 고정리">
-                            <button type="button" class="btn btn-primary" style="padding:7px 11px; font-size:0.76rem; white-space:nowrap;" onclick="refreshLayerSyncPreview(false)">
+                            <button type="button" class="btn btn-primary"
+                                style="padding:7px 11px; font-size:0.76rem; white-space:nowrap;"
+                                onclick="refreshLayerSyncPreview(false)">
                                 <i class="fa-solid fa-crosshairs"></i> 좌표찾기
                             </button>
                         </div>
@@ -1635,7 +2132,8 @@
                         <div style="display:grid; grid-template-columns:1fr 1fr 90px; gap:6px;">
                             <input type="number" step="0.000001" id="syncLat" oninput="updateSyncMiniMapFromInputs()">
                             <input type="number" step="0.000001" id="syncLng" oninput="updateSyncMiniMapFromInputs()">
-                            <input type="number" step="50" id="syncRadius" value="500" title="폴리곤 반경(m)" oninput="updateSyncMiniMapFromInputs()">
+                            <input type="number" step="50" id="syncRadius" value="500" title="폴리곤 반경(m)"
+                                oninput="updateSyncMiniMapFromInputs()">
                         </div>
                     </div>
                     <div class="sync-field">
@@ -1650,60 +2148,79 @@
 
                 <!-- SHP(.zip) / GeoJSON 경계 업로드 & QGIS 표준 SHP 다운로드 패널 -->
                 <div id="syncShpPanel" class="shp-panel"
-                     ondragover="event.preventDefault(); this.classList.add('dragover');"
-                     ondragleave="this.classList.remove('dragover');"
-                     ondrop="handleSyncShpDrop(event)">
-                    <input type="file" id="syncShpFileInput" accept=".zip,.geojson,.json,.gpkg" style="display:none;" onchange="handleSyncShpUpload(this.files[0])">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    ondragover="event.preventDefault(); this.classList.add('dragover');"
+                    ondragleave="this.classList.remove('dragover');" ondrop="handleSyncShpDrop(event)">
+                    <input type="file" id="syncShpFileInput" accept=".zip,.geojson,.json,.gpkg" style="display:none;"
+                        onchange="handleSyncShpUpload(this.files[0])">
+                    <div
+                        style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                         <div style="font-size:0.79rem; font-weight:800; color:#fed7aa;">
                             <i class="fa-solid fa-draw-polygon" style="color:#fb923c;"></i>
                             SHP(.zip) · GeoJSON 실제 구역 경계 연동
-                            <span id="syncShpRecommendedBadge" style="margin-left:5px; font-size:0.69rem; padding:2px 7px; border-radius:999px; background:rgba(249,115,22,0.28); color:#ffedd5;">재개발·산단·택지 권장</span>
+                            <span id="syncShpRecommendedBadge"
+                                style="margin-left:5px; font-size:0.69rem; padding:2px 7px; border-radius:999px; background:rgba(249,115,22,0.28); color:#ffedd5;">재개발·산단·택지
+                                권장</span>
                         </div>
                         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                            <button type="button" class="btn" style="padding:5px 11px; font-size:0.75rem; background:linear-gradient(135deg,#ea580c,#f97316); border-color:rgba(251,146,60,0.7); color:#fff;" onclick="document.getElementById('syncShpFileInput').click()">
+                            <button type="button" class="btn"
+                                style="padding:5px 11px; font-size:0.75rem; background:linear-gradient(135deg,#ea580c,#f97316); border-color:rgba(251,146,60,0.7); color:#fff;"
+                                onclick="document.getElementById('syncShpFileInput').click()">
                                 <i class="fa-solid fa-file-zipper"></i> SHP(.zip) / GeoJSON 업로드
                             </button>
-                            <button type="button" id="btnClearSyncShp" class="btn" style="display:none; padding:5px 9px; font-size:0.74rem; background:rgba(239,68,68,0.2); border-color:rgba(248,113,113,0.5); color:#fecaca;" onclick="clearSyncShpUpload()">
+                            <button type="button" id="btnClearSyncShp" class="btn"
+                                style="display:none; padding:5px 9px; font-size:0.74rem; background:rgba(239,68,68,0.2); border-color:rgba(248,113,113,0.5); color:#fecaca;"
+                                onclick="clearSyncShpUpload()">
                                 <i class="fa-solid fa-xmark"></i> SHP 해제
                             </button>
-                            <select id="syncShpCrs" style="background:#0f172a; border:1px solid var(--border-subtle); color:#e2e8f0; border-radius:7px; padding:4px 7px; font-size:0.73rem;">
+                            <select id="syncShpCrs"
+                                style="background:#0f172a; border:1px solid var(--border-subtle); color:#e2e8f0; border-radius:7px; padding:4px 7px; font-size:0.73rem;">
                                 <option value="5186" selected>EPSG:5186 (QGIS 지적도 표준)</option>
                                 <option value="4326">EPSG:4326 (WGS84 경위도)</option>
                             </select>
-                            <button type="button" id="btnDownloadSyncShp" class="btn" style="padding:5px 10px; font-size:0.75rem; background:rgba(14,165,233,0.22); border-color:rgba(56,189,248,0.55); color:#bae6fd;" onclick="downloadCurrentLayerAsShp()">
+                            <button type="button" id="btnDownloadSyncShp" class="btn"
+                                style="padding:5px 10px; font-size:0.75rem; background:rgba(14,165,233,0.22); border-color:rgba(56,189,248,0.55); color:#bae6fd;"
+                                onclick="downloadCurrentLayerAsShp()">
                                 <i class="fa-solid fa-download"></i> SHP(.zip) 다운로드
                             </button>
                         </div>
                     </div>
                     <div id="syncShpStatus" style="font-size:0.73rem; color:#cbd5e1;">
-                        💡 QGIS·브이월드·지자체에서 받은 <strong>SHP(.zip)</strong> 파일을 드래그하거나 업로드하면 한국좌표계(EPSG:5186/5179/5174)를 자동 변환해 실제 폴리곤 경계로 지도 DB·taekji.geojson에 반영하며, OK 저장 시 표준 SHP 파일도 자동 보관됩니다.
+                        💡 QGIS·브이월드·지자체에서 받은 <strong>SHP(.zip)</strong> 파일을 드래그하거나 업로드하면 한국좌표계(EPSG:5186/5179/5174)를 자동
+                        변환해 실제 폴리곤 경계로 지도 DB·taekji.geojson에 반영하며, OK 저장 시 표준 SHP 파일도 자동 보관됩니다.
                     </div>
                 </div>
 
                 <!-- 대화형 좌표 확인 미니맵 -->
                 <div style="position:relative;">
-                    <div id="syncLeafletMap" style="width:100%; height:260px; border-radius:10px; border:1.5px solid rgba(56,189,248,0.45);"></div>
+                    <div id="syncLeafletMap"
+                        style="width:100%; height:260px; border-radius:10px; border:1.5px solid rgba(56,189,248,0.45);">
+                    </div>
                     <div style="font-size:0.72rem; color:#94a3b8; margin-top:4px;">
                         💡 지도를 클릭하거나 파란색 핀을 드래그하면 정확한 위도·경도로 즉시 수정됩니다.
                     </div>
                 </div>
 
                 <!-- 기존 DB 중복·유사 항목 대조 (신규 추가 vs 기존 항목 수정 선택) -->
-                <div style="background:rgba(15,23,42,0.8); border:1px solid var(--border-subtle); border-radius:10px; padding:11px 13px;">
+                <div
+                    style="background:rgba(15,23,42,0.8); border:1px solid var(--border-subtle); border-radius:10px; padding:11px 13px;">
                     <div style="font-size:0.79rem; font-weight:800; color:#e2e8f0; margin-bottom:7px;">
                         <i class="fa-solid fa-database" style="color:#fbbf24;"></i> DB 반영 방식 선택 (신규 추가 또는 기존 DB 항목 수정)
                     </div>
-                    <div id="syncExistingList" style="display:flex; flex-direction:column; gap:5px; max-height:140px; overflow-y:auto; font-size:0.78rem;"></div>
+                    <div id="syncExistingList"
+                        style="display:flex; flex-direction:column; gap:5px; max-height:140px; overflow-y:auto; font-size:0.78rem;">
+                    </div>
                 </div>
 
                 <input type="hidden" id="syncNotes">
                 <input type="hidden" id="syncSourceUrl">
 
-                <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; flex-wrap:wrap; padding-top:4px;">
+                <div
+                    style="display:flex; justify-content:flex-end; align-items:center; gap:10px; flex-wrap:wrap; padding-top:4px;">
                     <span id="syncResultLinkWrap" style="margin-right:auto; font-size:0.8rem;"></span>
                     <button type="button" class="btn" onclick="closeModal('layerSyncModal')">취소</button>
-                    <button type="button" id="btnConfirmLayerSync" class="btn" style="background:linear-gradient(135deg,#059669,#0284c7); border-color:rgba(52,211,153,0.7); color:#fff; padding:10px 20px; font-size:0.88rem;" onclick="confirmAndExecuteLayerSync()">
+                    <button type="button" id="btnConfirmLayerSync" class="btn"
+                        style="background:linear-gradient(135deg,#059669,#0284c7); border-color:rgba(52,211,153,0.7); color:#fff; padding:10px 20px; font-size:0.88rem;"
+                        onclick="confirmAndExecuteLayerSync()">
                         <i class="fa-solid fa-check-double"></i> OK — 지도보기 DB에 즉시 반영
                     </button>
                 </div>
@@ -1712,23 +2229,31 @@
     </div>
 
     <!-- 7. 4대 개발사업 법정 인허가 프로세스 절차도 모달 -->
-    <div id="processGuideModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('processGuideModal')">
+    <div id="processGuideModal" class="modal-backdrop"
+        onclick="if(event.target===this) closeModal('processGuideModal')">
         <div class="modal-dialog" style="max-width: 980px;">
             <div class="modal-header">
                 <div>
-                    <div style="font-size:0.73rem; color:#c084fc; font-weight:800;">DEVELOPMENT APPROVAL PROCESS ROADMAP (4 TRACKS · 7 STEPS)</div>
+                    <div style="font-size:0.73rem; color:#c084fc; font-weight:800;">DEVELOPMENT APPROVAL PROCESS ROADMAP
+                        (4 TRACKS · 7 STEPS)</div>
                     <h3 style="font-size:1.12rem; font-weight:900; color:#fff;">
-                        <i class="fa-solid fa-diagram-project" style="color:#a78bfa;"></i> 4대 개발유형별 인허가 프로세스 &amp; 나라장터·EIASS 조기감지 절차도
+                        <i class="fa-solid fa-diagram-project" style="color:#a78bfa;"></i> 4대 개발유형별 인허가 프로세스 &amp;
+                        나라장터·EIASS 조기감지 절차도
                     </h3>
                 </div>
-                <button type="button" class="close-btn" onclick="closeModal('processGuideModal')"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" class="close-btn" onclick="closeModal('processGuideModal')"><i
+                        class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
                 <div style="display:flex; gap:8px; flex-wrap:wrap;" id="procGuideTabs">
-                    <button type="button" class="an-tab active" data-ptrack="SOC" onclick="renderProcessGuideTab('SOC')">🚆 철도 · 🛣️ 광역도로 (SOC)</button>
-                    <button type="button" class="an-tab" data-ptrack="REDEV" onclick="renderProcessGuideTab('REDEV')">🏗️ 재개발 · 재건축</button>
-                    <button type="button" class="an-tab" data-ptrack="HOUSING" onclick="renderProcessGuideTab('HOUSING')">🏙️ 공공택지 · 도시개발</button>
-                    <button type="button" class="an-tab" data-ptrack="INDUSTRIAL" onclick="renderProcessGuideTab('INDUSTRIAL')">🏭 산업단지 지정·조성</button>
+                    <button type="button" class="an-tab active" data-ptrack="SOC"
+                        onclick="renderProcessGuideTab('SOC')">🚆 철도 · 🛣️ 광역도로 (SOC)</button>
+                    <button type="button" class="an-tab" data-ptrack="REDEV"
+                        onclick="renderProcessGuideTab('REDEV')">🏗️ 재개발 · 재건축</button>
+                    <button type="button" class="an-tab" data-ptrack="HOUSING"
+                        onclick="renderProcessGuideTab('HOUSING')">🏙️ 공공택지 · 도시개발</button>
+                    <button type="button" class="an-tab" data-ptrack="INDUSTRIAL"
+                        onclick="renderProcessGuideTab('INDUSTRIAL')">🏭 산업단지 지정·조성</button>
                 </div>
                 <div id="procGuideBody"></div>
             </div>
@@ -2081,7 +2606,7 @@
         // 모든 /api/issues 요청에 관리자키·회원PIN 헤더 자동 첨부 (3단계 권한 제어 연동)
         (function installIssuesAuthFetchHook() {
             const origFetch = window.fetch.bind(window);
-            window.fetch = function(input, init) {
+            window.fetch = function (input, init) {
                 try {
                     const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
                     if (urlStr.startsWith('/api/issues')) {
@@ -2094,7 +2619,7 @@
                         opts.headers = hdrs;
                         return origFetch(input, opts);
                     }
-                } catch (_) {}
+                } catch (_) { }
                 return origFetch(input, init);
             };
         })();
@@ -2287,6 +2812,7 @@
             setTxt('srcCntLocal', sc['local']);
             setTxt('srcCntRailPlan', sc['rail_plan']);
             setTxt('srcCntRoadPlan', sc['road_plan']);
+            setTxt('srcCntPress', sc['press']);
         }
 
         function mapDomainToLayerKey(dom) {
@@ -2547,7 +3073,7 @@
                                 <a href="${safeUrl}" target="_blank" rel="noopener" class="act-btn act-link">
                                     <i class="fa-solid fa-arrow-up-right-from-square"></i> 원본
                                 </a>
-                                <button type="button" class="act-btn act-map" onclick="openMapModal(${Number(it.latitude)||37.5665}, ${Number(it.longitude)||126.9780}, ${JSON.stringify(it.title||'')}, ${JSON.stringify((it.region||'') + ' · ' + (it.stage_label||''))})">
+                                <button type="button" class="act-btn act-map" onclick="openMapModal(${Number(it.latitude) || 37.5665}, ${Number(it.longitude) || 126.9780}, ${JSON.stringify(it.title || '')}, ${JSON.stringify((it.region || '') + ' · ' + (it.stage_label || ''))})">
                                     <i class="fa-solid fa-map-pin"></i> 위치
                                 </button>
                             </div>
@@ -2789,7 +3315,7 @@
                 const res = await fetch(`/api/issues/${currentOrigIssueId}/report/pdf`);
                 if (!res.ok) {
                     let msg = `HTTP ${res.status}`;
-                    try { const j = await res.json(); msg = j.detail || j.message || msg; } catch (_) {}
+                    try { const j = await res.json(); msg = j.detail || j.message || msg; } catch (_) { }
                     alert('PDF 생성 중 오류가 발생했습니다: ' + msg);
                     return;
                 }
@@ -2798,7 +3324,7 @@
                 let filename = `심층리포트_${currentOrigIssueId}.pdf`;
                 const mUtf = cd.match(/filename\*=UTF-8''([^;]+)/i);
                 if (mUtf && mUtf[1]) {
-                    try { filename = decodeURIComponent(mUtf[1]); } catch (_) {}
+                    try { filename = decodeURIComponent(mUtf[1]); } catch (_) { }
                 }
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
@@ -3258,7 +3784,7 @@
                 }
                 const blob = await res.blob();
                 const cd = res.headers.get('content-disposition') || '';
-                let fname = `개발계획_심층분석_${new Date().toISOString().slice(0,10).replace(/-/g,'')}.pdf`;
+                let fname = `개발계획_심층분석_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.pdf`;
                 const m = cd.match(/filename\*=UTF-8''([^;]+)/i);
                 if (m) fname = decodeURIComponent(m[1]);
 
@@ -3616,7 +4142,7 @@
                     matches.forEach(m => {
                         html += `
                             <label style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:7px; background:rgba(30,41,59,0.8); border:1px solid var(--border-subtle); cursor:pointer; color:#e2e8f0;"
-                                   onclick="focusExistingCoord(${Number(m.lat)||lat}, ${Number(m.lng)||lng})">
+                                   onclick="focusExistingCoord(${Number(m.lat) || lat}, ${Number(m.lng) || lng})">
                                 <input type="radio" name="syncActionChoice" value="update:${m.id}">
                                 <span><strong>✏️ 기존 항목 경계 교체 (ID #${m.id})</strong>: ${escapeHtml(m.name)} <span style="color:#94a3b8; font-size:0.72rem;">(${escapeHtml(m.sub || '')})</span></span>
                             </label>
@@ -3755,7 +4281,7 @@
                 matches.forEach(m => {
                     html += `
                         <label style="display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:7px; background:rgba(30,41,59,0.8); border:1px solid var(--border-subtle); cursor:pointer; color:#e2e8f0;"
-                               onclick="focusExistingCoord(${Number(m.lat)||lat}, ${Number(m.lng)||lng})">
+                               onclick="focusExistingCoord(${Number(m.lat) || lat}, ${Number(m.lng) || lng})">
                             <input type="radio" name="syncActionChoice" value="update:${m.id}">
                             <span><strong>✏️ 기존 수정 (ID #${m.id})</strong>: ${escapeHtml(m.name)} <span style="color:#94a3b8; font-size:0.72rem;">(${escapeHtml(m.sub || '')})</span></span>
                         </label>
@@ -3804,7 +4330,7 @@
                     try {
                         const b = syncMiniGeoJsonLayer.getBounds();
                         if (b.isValid()) syncMiniMap.fitBounds(b, { padding: [22, 22], maxZoom: 16 });
-                    } catch (e) {}
+                    } catch (e) { }
                 } else if (syncCustomGeoJson) {
                     syncMiniGeoJsonLayer = L.geoJSON(syncCustomGeoJson, {
                         style: { color: '#f97316', fillColor: '#fb923c', fillOpacity: 0.28, weight: 2.5 }
@@ -3812,7 +4338,7 @@
                     try {
                         const b = syncMiniGeoJsonLayer.getBounds();
                         if (b.isValid()) syncMiniMap.fitBounds(b, { padding: [22, 22], maxZoom: 16 });
-                    } catch (e) {}
+                    } catch (e) { }
                 } else {
                     syncMiniCircle = L.circle([lat, lng], {
                         radius: Math.max(80, Number(radiusM || 500)),
@@ -3903,4 +4429,5 @@
         }
     </script>
 </body>
+
 </html>

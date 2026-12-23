@@ -584,6 +584,8 @@ def get_all_issues(
             clauses.append("source LIKE '%제5차 철도망%'")
         elif sf == "road_plan":
             clauses.append("source LIKE '%국토부 · 도로망%'")
+        elif sf == "press":
+            clauses.append("source LIKE '%보도자료%'")
         elif sf == "local":
             clauses.append("(source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%')")
         elif sf == "eiass_all":
@@ -672,6 +674,8 @@ def get_issues_summary_counts(
             clauses.append("source LIKE '%제5차 철도망%'")
         elif sf == "road_plan":
             clauses.append("source LIKE '%국토부 · 도로망%'")
+        elif sf == "press":
+            clauses.append("source LIKE '%보도자료%'")
         elif sf == "local":
             clauses.append("(source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%')")
         elif sf == "eiass_all":
@@ -769,11 +773,12 @@ def get_issues_summary_counts(
             SUM(CASE WHEN source LIKE '%KDI%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%제5차 철도망%' THEN 1 ELSE 0 END),
-            SUM(CASE WHEN source LIKE '%국토부 · 도로망%' THEN 1 ELSE 0 END)
+            SUM(CASE WHEN source LIKE '%국토부 · 도로망%' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN source LIKE '%보도자료%' THEN 1 ELSE 0 END)
         FROM detected_issues WHERE is_real = 1 AND dedup_key IS NOT NULL AND dedup_key != ''
         """
     )
-    sr = cur.fetchone() or (0,) * 11
+    sr = cur.fetchone() or (0,) * 12
     conn.close()
 
     return {
@@ -801,6 +806,7 @@ def get_issues_summary_counts(
             "local": int(sr[8] or 0),
             "rail_plan": int(sr[9] or 0),
             "road_plan": int(sr[10] or 0),
+            "press": int(sr[11] or 0),
         },
     }
 

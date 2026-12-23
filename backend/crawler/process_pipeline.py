@@ -390,8 +390,10 @@ def classify_process_step(
             step_no, matched_reason = 3, f"제목 시그널 '{m}'"
         elif m := _match_any(t_title, [r"예비타당성", r"예타", r"사전타당성", r"민자적격성", r"적격성조사", r"타당성\s*재조사"]):
             step_no, matched_reason = 2, f"제목 시그널 '{m}'"
-        elif m := _match_any(t_title, [r"국가철도망", r"광역교통시행계획", r"도로건설관리계획", r"고속도로\s*건설계획", r"상위계획", r"도시철도망\s*구축계획"]):
+        elif m := _match_any(t_title, [r"철도지하화\s*통합개발\s*종합계획", r"제\d차\s*철도지하화", r"국가철도망", r"5차\s*철도망", r"광역교통시행계획", r"국가도로망", r"도로건설관리계획", r"고속도로\s*건설계획", r"국도[·\s]*국지도", r"상위계획", r"도시철도망\s*구축계획", r"종합계획"]):
             step_no, matched_reason = 1, f"제목 시그널 '{m}'"
+        elif "보도자료" in t_src:
+            step_no, matched_reason = 1, "국토부·지자체 상위계획 보도자료"
         # (B) 출처/본문 EIASS · KDI · 나라장터 시그널 보조 매칭
         elif "KDI" in t_src.upper() or "PIMAC" in t_src.upper():
             step_no, matched_reason = 2, "KDI PIMAC 예비타당성조사 공고"

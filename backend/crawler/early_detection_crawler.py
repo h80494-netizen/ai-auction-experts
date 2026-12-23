@@ -1657,6 +1657,13 @@ def run_full_early_detection_crawl(purge_dummies: bool = True, include_eiass_ful
     except Exception as e:
         stats["sources"]["정비구역_공식고시"] = f"error: {e}"
 
+    try:
+        from crawler.press_release_crawler import crawl_national_press_releases
+        press_items = crawl_national_press_releases(conn)
+        stats["sources"]["국토부_시도_50만대도시_보도자료"] = len(press_items)
+    except Exception as e:
+        stats["sources"]["국토부_시도_50만대도시_보도자료"] = f"error: {e}"
+
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cur = conn.cursor()
     saved = 0
