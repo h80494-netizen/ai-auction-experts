@@ -1940,13 +1940,14 @@
                         style="max-height: 175px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; font-size: 0.73rem;">
                     </div>
                 </div>
-                <!-- 복합역세권 (반경 100m 내 환승 노선 수 기준) 필터 -->
+                <!-- 복합역세권 (반경 100m + 동일역명 환승 노선 합산) 필터 -->
                 <div id="subway-transfer-filter-box"
                     style="margin-top: 3px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; padding: 5px 7px;">
                     <div
                         style="display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 4px;">
-                        <span style="font-size: 0.72rem; font-weight: 800; color: #334155;">🌟 복합역세권 <span
-                                style="font-weight: 600; color: #64748b; font-size: 0.65rem;">(100m 이내)</span></span>
+                        <span style="font-size: 0.72rem; font-weight: 800; color: #334155;"
+                            title="반경 100m 이내 역 및 역이름이 같은 역(1.5km 이내)을 하나의 복합역세권으로 합산합니다">🌟 복합역세권 <span
+                                style="font-weight: 600; color: #64748b; font-size: 0.64rem;">(100m·동일역명)</span></span>
                         <span style="display: flex; align-items: center; gap: 4px;">
                             <span id="subway-transfer-count-badge"
                                 style="display: none; font-size: 0.65rem; font-weight: 800; color: #4f46e5; background: #eef2ff; padding: 1px 5px; border-radius: 10px;">0곳</span>
@@ -5017,6 +5018,15 @@
         window._transferHubsMemoList = [];
 
         const SUBWAY_TRANSFER_RADIUS_M = 100;
+        const SUBWAY_SAME_NAME_MAX_DIST_M = 1500; // 동일 역명 합산 최대 허용 거리 (타 지역 동명이역 오병합 방지)
+        const normalizeSubwayStationName = (rawName) => {
+            return String(rawName || '')
+                .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
+                .replace(/\s+/g, '')
+                .replace(/역$/, '')
+                .trim()
+                .toLowerCase();
+        };
         const SUBWAY_TRANSFER_TIER_META = {
             2: { label: '더블역세권', short: '2중', color: '#2563eb', bg: '#eff6ff' },
             3: { label: '트리플역세권', short: '3중', color: '#059669', bg: '#ecfdf5' },
@@ -5696,6 +5706,7 @@
                     };
 
                     const cellMap = new Map();
+                    const nameBuckets = new Map();
                     const latLngs = allowed.map(s => L.latLng(s.lat, s.lng));
                     for (let i = 0; i < n; i++) {
                         const gx = Math.floor(allowed[i].lat * 500);
@@ -5703,7 +5714,14 @@
                         const key = `${gx},${gy}`;
                         if (!cellMap.has(key)) cellMap.set(key, []);
                         cellMap.get(key).push(i);
+
+                        const normNm = normalizeSubwayStationName(allowed[i].name);
+                        if (normNm.length >= 2) {
+                            if (!nameBuckets.has(normNm)) nameBuckets.set(normNm, []);
+                            nameBuckets.get(normNm).push(i);
+                        }
                     }
+                    // (A) 반경 100m 이내 인접 역 병합
                     for (const [key, idxs] of cellMap.entries()) {
                         const [gx, gy] = key.split(',').map(Number);
                         for (let dx = -1; dx <= 1; dx++) {
@@ -5722,6 +5740,19 @@
                             }
                         }
                     }
+                    // (B) 역이름이 같은 역은 위치가 약간 달라도(1.5km 이내) 동일 복합역세권으로 합산
+                    for (const idxs of nameBuckets.values()) {
+                        if (idxs.length < 2) continue;
+                        for (let a = 0; a < idxs.length; a++) {
+                            const i = idxs[a];
+                            for (let b = a + 1; b < idxs.length; b++) {
+                                const j = idxs[b];
+                                if (map.distance(latLngs[i], latLngs[j]) <= SUBWAY_SAME_NAME_MAX_DIST_M) {
+                                    ufUnion(i, j);
+                                }
+                            }
+                        }
+                    }
 
                     const clusterGroups = new Map();
                     for (let i = 0; i < n; i++) {
@@ -5734,11 +5765,17 @@
                     for (const members of clusterGroups.values()) {
                         const lineInfoMap = new Map();
                         let sumLat = 0, sumLng = 0;
+                        let opLat = 0, opLng = 0, opCnt = 0;
                         const cleanNames = [];
                         members.forEach(m => {
                             sumLat += m.lat;
                             sumLng += m.lng;
-                            const rn = (m.name || '').replace(/\([^)]*\)/g, '').trim();
+                            if (!m.isPlanned) {
+                                opLat += m.lat;
+                                opLng += m.lng;
+                                opCnt += 1;
+                            }
+                            const rn = (m.name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').trim();
                             if (rn) cleanNames.push(rn);
                             if (!m.line || isCapacityUpgradeLine(m.line)) return;
                             const prev = lineInfoMap.get(m.line);
@@ -5754,8 +5791,8 @@
                         const baseRep = cleanNames[0] || members[0].name || '환승역';
                         const repName = (baseRep.endsWith('역') || baseRep.includes('역)')) ? baseRep : (baseRep + '역');
                         hubs.push({
-                            lat: sumLat / members.length,
-                            lng: sumLng / members.length,
+                            lat: opCnt > 0 ? (opLat / opCnt) : (sumLat / members.length),
+                            lng: opCnt > 0 ? (opLng / opCnt) : (sumLng / members.length),
                             distinctCount,
                             tier: distinctCount >= 5 ? 5 : distinctCount,
                             repName,
@@ -5804,7 +5841,7 @@
 
                     const hubPopupHtml = `<div style="min-width:165px;">
                         <div style="display:inline-block;background:${meta.color};color:#fff;font-size:0.7rem;font-weight:800;padding:1px 6px;border-radius:4px;margin-bottom:4px;">🌟 ${tierTitle}</div>
-                        <div style="font-size:0.9rem;font-weight:800;color:#0f172a;margin-bottom:4px;">${hub.repName} <span style="font-size:0.72rem;font-weight:600;color:#64748b;">(반경 100m 합산)</span></div>
+                        <div style="font-size:0.9rem;font-weight:800;color:#0f172a;margin-bottom:4px;">${hub.repName} <span style="font-size:0.72rem;font-weight:600;color:#64748b;">(100m·동일역명 합산)</span></div>
                         <div style="border-top:1px dashed #cbd5e1;padding-top:4px;font-size:0.76rem;color:#1e293b;">${lineBadgesHtml}</div>
                     </div>`;
 
