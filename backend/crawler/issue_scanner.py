@@ -308,7 +308,174 @@ SEARCH_SYNONYM_RULES: List[Tuple[List[str], List[str]]] = [
     (["gtxf", "gtx-f", "수도권광역급행철도f"], ["gtxf", "광역급행철도f"]),
     (["신분당선", "신분당"], ["신분당"]),
     (["용인반도체", "남사반도체", "원삼반도체", "반도체클러스터"], ["용인반도체", "반도체클러스터", "남사반도체"]),
+    # 국가균형발전 · 공공기관/공기업 지방이전 · 혁신도시 · 신공항 · 그린벨트 · 철도지하화 동의어
+    (["공기업", "공공기관", "공기업이전", "공공기관이전", "공공기관2차이전", "2차이전"], ["공공기관", "공기업", "혁신도시", "지방이전"]),
+    (["지방이전", "공기업지방이전", "공공기관지방이전", "본사이전", "수도권이전"], ["지방이전", "공공기관이전", "2차이전", "혁신도시"]),
+    (["혁신도시", "균형발전", "국가균형발전", "지방시대"], ["혁신도시", "균형발전", "지방이전", "지방시대"]),
+    (["행정수도", "세종이전", "세종의사당", "국회세종의사당", "대통령제2집무실"], ["행정수도", "세종의사당", "집무실", "세종"]),
+    (["신공항", "가덕도신공항", "대구경북신공항", "새만금신공항", "제주제2공항", "경기국제공항"], ["신공항", "국제공항", "제2공항"]),
+    (["그린벨트", "개발제한구역", "gb해제"], ["그린벨트", "개발제한구역"]),
+    (["철도지하화", "지하화통합개발", "지하화선도사업"], ["철도지하화", "지하화"]),
+    (["기회발전특구", "교육발전특구", "규제자유특구", "기업혁신파크"], ["기회발전특구", "특구", "기업혁신파크"]),
 ]
+
+# 복수 지역 OR 검색 인식용 광역·기초 행정구역 사전 및 약칭 확장
+REGION_ALIAS_MAP: Dict[str, List[str]] = {
+    "서울": ["서울"],
+    "서울시": ["서울"],
+    "서울특별시": ["서울"],
+    "경기": ["경기"],
+    "경기도": ["경기"],
+    "인천": ["인천"],
+    "인천시": ["인천"],
+    "인천광역시": ["인천"],
+    "부산": ["부산"],
+    "부산시": ["부산"],
+    "부산광역시": ["부산"],
+    "대구": ["대구"],
+    "대구시": ["대구"],
+    "대구광역시": ["대구"],
+    "광주": ["광주"],
+    "광주시": ["광주"],
+    "광주광역시": ["광주"],
+    "대전": ["대전"],
+    "대전시": ["대전"],
+    "대전광역시": ["대전"],
+    "울산": ["울산"],
+    "울산시": ["울산"],
+    "울산광역시": ["울산"],
+    "세종": ["세종"],
+    "세종시": ["세종"],
+    "세종특별자치시": ["세종"],
+    "강원": ["강원"],
+    "강원도": ["강원"],
+    "강원특별자치도": ["강원"],
+    "충북": ["충북", "충청북"],
+    "충청북도": ["충북", "충청북"],
+    "충남": ["충남", "충청남"],
+    "충청남도": ["충남", "충청남"],
+    "전북": ["전북", "전라북"],
+    "전라북도": ["전북", "전라북"],
+    "전북특별자치도": ["전북", "전라북"],
+    "전남": ["전남", "전라남"],
+    "전라남도": ["전남", "전라남"],
+    "경북": ["경북", "경상북"],
+    "경상북도": ["경북", "경상북"],
+    "경남": ["경남", "경상남"],
+    "경상남도": ["경남", "경상남"],
+    "제주": ["제주"],
+    "제주도": ["제주"],
+    "제주특별자치도": ["제주"],
+    "수도권": ["서울", "경기", "인천", "수도권"],
+    "충청": ["충북", "충남", "대전", "세종", "충청"],
+    "충청권": ["충북", "충남", "대전", "세종", "충청"],
+    "호남": ["전북", "전남", "광주", "호남"],
+    "호남권": ["전북", "전남", "광주", "호남"],
+    "영남": ["부산", "대구", "울산", "경북", "경남", "영남"],
+    "영남권": ["부산", "대구", "울산", "경북", "경남", "영남"],
+}
+
+KNOWN_CITY_TOKENS = {
+    "용인", "수원", "성남", "화성", "고양", "부천", "남양주", "안산", "평택", "안양",
+    "시흥", "파주", "김포", "의왕", "군포", "과천", "하남", "구리", "광명", "오산",
+    "이천", "안성", "여주", "양주", "의정부", "포천", "동두천", "양평", "가평", "연천",
+    "창원", "청주", "천안", "전주", "김해", "포항", "원주", "춘천", "강릉", "속초",
+    "아산", "당진", "서산", "충주", "제천", "구미", "경산", "경주", "안동", "진주",
+    "양산", "거제", "통영", "순천", "여수", "목포", "광양", "나주", "익산", "군산",
+    "정읍", "서귀포", "강남", "서초", "송파", "강동", "마포", "용산", "성동", "광진",
+    "영등포", "동작", "관악", "강서", "양천", "구로", "금천", "은평", "서대문", "종로",
+    "중구", "동대문", "중랑", "성북", "강북", "도봉", "노원", "분당", "판교", "일산",
+    "동탄", "광교", "위례", "검단", "송도", "청라", "영종", "부평", "계양", "미추홀",
+    "연수", "남동", "해운대", "수영", "동래", "사하", "강서구", "기장", "수성", "달서",
+    "유성", "서구", "북구", "남구", "동구",
+}
+
+_SCHEMA_READY_CACHE = False
+
+
+def _ensure_issues_schema_once(conn: sqlite3.Connection) -> None:
+    global _SCHEMA_READY_CACHE
+    if _SCHEMA_READY_CACHE:
+        return
+    ensure_detected_issues_schema(conn)
+    ensure_map_domain_column_and_backfill(conn)
+    _SCHEMA_READY_CACHE = True
+
+
+def _is_region_token(tok: str) -> bool:
+    t = _norm_q(tok)
+    if not t:
+        return False
+    if t in REGION_ALIAS_MAP or t in KNOWN_CITY_TOKENS:
+        return True
+    if len(t) >= 2 and t.endswith(("특별시", "광역시", "특별자치시", "특별자치도")):
+        return True
+    if len(t) >= 3 and t.endswith(("시", "군", "구", "읍", "면", "동")):
+        # '신도시', '혁신도시', '계획도시' 등은 지역명이 아니라 사업 키워드
+        if t.endswith(("신도시", "혁신도시", "계획도시", "기업도시", "행정도시", "복합도시")):
+            return False
+        return True
+    return False
+
+
+def _parse_multi_region_tokens(raw_region: str) -> List[str]:
+    """
+    '서울 경기 인천', '서울, 경기, 인천', '수원/용인/화성' 등 복수 지역 입력을 인식해 토큰 목록을 반환한다.
+    지역명이 아닌 일반 사업명/정책 키워드(예: '공기업 지방이전')는 빈 리스트를 반환해 일반 스마트 검색으로 넘긴다.
+    """
+    q = str(raw_region or "").strip()
+    if not q:
+        return []
+    parts = [p.strip() for p in re.split(r"[\s,;/|·]+", q) if p.strip()]
+    if not parts:
+        return []
+    if all(_is_region_token(p) for p in parts):
+        return parts
+    return []
+
+
+def _build_region_search_clause(raw_region: str, all_search_cols: List[str]) -> Tuple[str, List[str], bool]:
+    """
+    지역 검색창 전용 SQL 절 생성.
+    - 단일/복수 행정구역 입력(예: '서울 경기 인천', '수원, 용인') -> 각 지역 토큰을 OR 결합 (고속 메타컬럼 매칭)
+    - 사업명·정책 키워드 입력(예: '공기업 지방이전', '제2외곽순환') -> 일반 스마트 검색(AND + 동의어)으로 자동 처리
+    반환: (sql_clause, params, is_pure_region)
+    """
+    reg_tokens = _parse_multi_region_tokens(raw_region)
+    if not reg_tokens:
+        sql, prm = _build_smart_search_clause(raw_region, all_search_cols)
+        return sql, prm, False
+
+    reg_cols = ["region", "title", "agency", "keywords"]
+    concat_expr = " || ' ' || ".join(f"COALESCE({c}, '')" for c in reg_cols)
+    norm_expr = f"LOWER(REPLACE(REPLACE({concat_expr}, ' ', ''), '·', ''))"
+
+    or_sqls: List[str] = []
+    params: List[str] = []
+    seen_stems = set()
+    for tok in reg_tokens:
+        nt = _norm_q(tok)
+        stems = REGION_ALIAS_MAP.get(nt)
+        if not stems:
+            # '용인시' -> '용인', '화성시' -> '화성' 등으로 유연 매칭
+            stem = nt
+            for suf in ("특례시", "특별시", "광역시", "특별자치시", "특별자치도"):
+                if stem.endswith(suf) and len(stem) > len(suf) + 1:
+                    stem = stem[: -len(suf)]
+                    break
+            if len(stem) >= 3 and stem.endswith(("시", "군", "구")) and stem[:-1] in KNOWN_CITY_TOKENS:
+                stem = stem[:-1]
+            stems = [stem]
+        for s in stems:
+            sn = _norm_q(s)
+            if sn and sn not in seen_stems:
+                seen_stems.add(sn)
+                or_sqls.append(f"({norm_expr} LIKE ?)")
+                params.append(f"%{sn}%")
+
+    if not or_sqls:
+        return "", [], True
+    return "(" + " OR ".join(or_sqls) + ")", params, True
 
 
 def _norm_q(text: str) -> str:
@@ -518,43 +685,43 @@ def get_all_issues(
 ) -> List[Dict[str, Any]]:
     conn = sqlite3.connect(DB_PATH, timeout=60)
     conn.execute("PRAGMA busy_timeout=60000;")
-    ensure_detected_issues_schema(conn)
-    ensure_map_domain_column_and_backfill(conn)
+    _ensure_issues_schema_once(conn)
     cur = conn.cursor()
 
     cur.execute("SELECT COUNT(*) FROM detected_issues WHERE is_real = 1")
     real_cnt = cur.fetchone()[0]
-    conn.close()
-
     if real_cnt == 0:
+        conn.close()
         try:
             run_full_early_detection_crawl(purge_dummies=True, include_eiass_full=False)
         except Exception as e:
             logger.error(f"Auto initial crawl failed: {e}")
-
-    conn = sqlite3.connect(DB_PATH, timeout=60)
-    conn.execute("PRAGMA busy_timeout=60000;")
-    ensure_detected_issues_schema(conn)
-    ensure_map_domain_column_and_backfill(conn)
-    cur = conn.cursor()
+        conn = sqlite3.connect(DB_PATH, timeout=60)
+        conn.execute("PRAGMA busy_timeout=60000;")
+        _ensure_issues_schema_once(conn)
+        cur = conn.cursor()
 
     clauses = ["is_real = 1", "dedup_key IS NOT NULL", "dedup_key != ''"]
     params: List[Any] = []
 
-    if map_domain and map_domain.strip() and map_domain.strip() != "all":
-        clauses.append("map_domain = ?")
-        params.append(map_domain.strip().upper())
-    elif core_only and not (keyword and keyword.strip()):
-        clauses.append("map_domain IN ('ROAD', 'RAIL', 'REDEV', 'INDUSTRIAL', 'PUBLIC_HOUSING', 'URBAN_DEV')")
-
-    _apply_period_clause(clauses, params, period)
-
     search_cols = ["region", "title", "description", "keywords", "agency", "notice_no", "original_content"]
+    is_pure_region = False
     if region and region.strip():
-        r_sql, r_params = _build_smart_search_clause(region.strip(), search_cols)
+        r_sql, r_params, is_pure_region = _build_region_search_clause(region.strip(), search_cols)
         if r_sql:
             clauses.append(r_sql)
             params.extend(r_params)
+
+    has_non_region_query = bool((keyword and keyword.strip()) or (region and region.strip() and not is_pure_region))
+    is_press_source = bool(source_filter and source_filter.strip() == "press")
+
+    if map_domain and map_domain.strip() and map_domain.strip() != "all":
+        clauses.append("map_domain = ?")
+        params.append(map_domain.strip().upper())
+    elif core_only and not has_non_region_query and not is_press_source:
+        clauses.append("map_domain IN ('ROAD', 'RAIL', 'REDEV', 'INDUSTRIAL', 'PUBLIC_HOUSING', 'URBAN_DEV')")
+
+    _apply_period_clause(clauses, params, period)
 
     if category and category.strip() and category.strip() != "all":
         clauses.append("category = ?")
@@ -646,16 +813,16 @@ def get_issues_summary_counts(
     """1만 건 이상 DB에서도 10ms 내에 전체 KPI·6대 지도연동 도메인·신규(7일)·단계별·출처별 건수 집계"""
     conn = sqlite3.connect(DB_PATH, timeout=60)
     conn.execute("PRAGMA busy_timeout=60000;")
-    ensure_detected_issues_schema(conn)
-    ensure_map_domain_column_and_backfill(conn)
+    _ensure_issues_schema_once(conn)
     cur = conn.cursor()
 
     clauses = ["is_real = 1", "dedup_key IS NOT NULL", "dedup_key != ''"]
     params: List[Any] = []
     _apply_period_clause(clauses, params, period)
     search_cols = ["region", "title", "description", "keywords", "agency", "notice_no", "original_content"]
+    is_pure_region = False
     if region and region.strip():
-        r_sql, r_params = _build_smart_search_clause(region.strip(), search_cols)
+        r_sql, r_params, is_pure_region = _build_region_search_clause(region.strip(), search_cols)
         if r_sql:
             clauses.append(r_sql)
             params.extend(r_params)
@@ -684,9 +851,11 @@ def get_issues_summary_counts(
             clauses.append("source LIKE ?")
             params.append(f"%{sf}%")
 
+    has_non_region_query = bool((keyword and keyword.strip()) or (region and region.strip() and not is_pure_region))
+    is_press_source = bool(source_filter and source_filter.strip() == "press")
     base_where = " AND ".join(clauses)
     core_clauses = list(clauses)
-    if core_only and not (keyword and keyword.strip()):
+    if core_only and not has_non_region_query and not is_press_source:
         core_clauses.append("map_domain IN ('ROAD', 'RAIL', 'REDEV', 'INDUSTRIAL', 'PUBLIC_HOUSING', 'URBAN_DEV')")
     where_sql = " AND ".join(core_clauses)
 

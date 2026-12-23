@@ -2638,17 +2638,66 @@ def api_download_single_issue_pdf(
         gc.collect()
 
 
-@app.post("/api/issues/scan")
-def api_trigger_early_detection_scan():
-    """KDI PIMAC, EIASS, 서울시, 인천시, 나라장터 공식 포털 실시간 조기감지 수집 실행"""
+_ISSUES_SCAN_LOCK = threading.Lock()
+_ISSUES_SCAN_STATE: Dict[str, Any] = {
+    "running": False,
+    "started_at": None,
+    "finished_at": None,
+    "last_result": None,
+    "last_error": None,
+}
+
+
+def _run_issues_scan_worker() -> None:
     try:
         from crawler.early_detection_crawler import run_full_early_detection_crawl
         result = run_full_early_detection_crawl(purge_dummies=True)
-        return {"status": "success", "result": result}
+        with _ISSUES_SCAN_LOCK:
+            _ISSUES_SCAN_STATE["last_result"] = result
+            _ISSUES_SCAN_STATE["last_error"] = None
+            _ISSUES_SCAN_STATE["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            _ISSUES_SCAN_STATE["running"] = False
     except Exception as e:
         import traceback
-        logging.error(f"Error in api_trigger_early_detection_scan: {str(e)}\n{traceback.format_exc()}")
-        return {"status": "error", "message": str(e)}
+        logging.error(f"Error in background issues scan: {str(e)}\n{traceback.format_exc()}")
+        with _ISSUES_SCAN_LOCK:
+            _ISSUES_SCAN_STATE["last_error"] = str(e)
+            _ISSUES_SCAN_STATE["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            _ISSUES_SCAN_STATE["running"] = False
+
+
+@app.get("/api/issues/scan/status")
+def api_get_early_detection_scan_status():
+    with _ISSUES_SCAN_LOCK:
+        return {"status": "success", **_ISSUES_SCAN_STATE}
+
+
+@app.post("/api/issues/scan")
+def api_trigger_early_detection_scan():
+    """
+    KDI PIMAC, EIASS, 서울시, 인천시, 나라장터, 국토부·지자체 보도자료 실시간 조기감지 수집을
+    백그라운드 스레드로 비동기 실행(즉시 응답)하여 수집 중에도 일반 조회가 지연·타임아웃되지 않도록 보호합니다.
+    """
+    with _ISSUES_SCAN_LOCK:
+        if _ISSUES_SCAN_STATE["running"]:
+            return {
+                "status": "already_running",
+                "running": True,
+                "started_at": _ISSUES_SCAN_STATE["started_at"],
+                "message": "이미 실시간 수집이 백그라운드에서 진행 중입니다. 일반 검색·조회는 중단 없이 이용 가능합니다.",
+            }
+        _ISSUES_SCAN_STATE["running"] = True
+        _ISSUES_SCAN_STATE["started_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        _ISSUES_SCAN_STATE["last_error"] = None
+
+    t = threading.Thread(target=_run_issues_scan_worker, daemon=True, name="issues-scan-bg")
+    t.start()
+    return {
+        "status": "started",
+        "running": True,
+        "started_at": _ISSUES_SCAN_STATE["started_at"],
+        "message": "백그라운드 실시간 수집을 시작했습니다. 수집 중에도 검색·조회를 정상 이용할 수 있습니다.",
+    }
 
 
 @app.get("/api/issues/region_coords")

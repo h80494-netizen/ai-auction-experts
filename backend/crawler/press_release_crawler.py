@@ -39,7 +39,7 @@ from crawler.redevelopment_pipeline import resolve_region_coords
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 logger = logging.getLogger(__name__)
 
-# 부동산·SOC·도시개발 핵심 키워드 (이 중 하나 이상 반드시 포함)
+# 부동산·SOC·도시개발·국가균형발전 핵심 키워드 (이 중 하나 이상 반드시 포함)
 DEV_PLAN_KEYWORDS = (
     "철도지하화", "철도망", "국가철도망", "도시철도", "광역철도", "GTX", "지하철", "트램", "복선전철", "전철화",
     "도로망", "고속도로", "광역도로", "국도", "국지도", "나들목", "IC", "우회도로", "지하화",
@@ -47,6 +47,8 @@ DEV_PLAN_KEYWORDS = (
     "재개발", "재건축", "정비구역", "정비계획", "노후계획도시", "선도지구", "신통기획", "신속통합기획", "모아타운", "공공재개발",
     "신규택지", "택지개발", "공공주택지구", "신도시", "도시개발구역", "도시개발사업", "지구단위계획", "역세권 개발", "복합환승센터",
     "산업단지", "국가산단", "첨단산단", "일반산단", "반도체 클러스터", "테크노밸리", "경제자유구역",
+    "공공기관 이전", "공공기관 2차", "공공기관 지방이전", "지방이전", "공기업 이전", "공기업 지방이전", "혁신도시", "국가균형발전", "지방시대",
+    "행정수도", "세종의사당", "제2집무실", "신공항", "국제공항", "제2공항", "신항만", "기회발전특구", "기업혁신파크", "그린벨트", "개발제한구역", "메가시티",
 )
 
 # 명백한 비개발 노이즈 제외어
@@ -238,6 +240,7 @@ def crawl_korea_kr_molit_press(session: requests.Session, max_per_kw: int = 8) -
     keywords = [
         "철도지하화", "철도망", "도로망", "고속도로", "국도", "광역교통",
         "공공주택지구", "신규택지", "노후계획도시", "산업단지", "재건축", "GTX",
+        "공공기관 이전", "지방이전", "혁신도시", "기회발전특구", "개발제한구역", "신공항", "행정수도",
     ]
     end_d = datetime.now().strftime("%Y-%m-%d")
     start_d = (datetime.now() - timedelta(days=365)).strftime("%Y-%m-%d")
@@ -264,8 +267,11 @@ def crawl_korea_kr_molit_press(session: requests.Session, max_per_kw: int = 8) -
                     continue
 
                 raw_txt = li.get_text(" ", strip=True)
-                # 국토교통부 / 대광위 / 행복청 / 새만금청 등 인프라 부처 위주 필터
-                if not any(dept in raw_txt for dept in ("국토교통부", "대도시권광역교통위원회", "행정중심복합도시건설청", "새만금개발청", "국무조정실", "기획재정부")):
+                # 국토교통부 / 대광위 / 지방시대위 / 산업부 / 해수부 / 행복청 등 국토·개발·균형발전 부처 필터
+                if not any(dept in raw_txt for dept in (
+                    "국토교통부", "대도시권광역교통위원회", "행정중심복합도시건설청", "새만금개발청",
+                    "국무조정실", "기획재정부", "지방시대위원회", "산업통상자원부", "해양수산부", "행정안전부"
+                )):
                     continue
 
                 strong = li.find("strong") or li.find("span", class_=re.compile(r"tit|subject", re.I))
@@ -441,6 +447,8 @@ def crawl_nationwide_major_city_press_rss(session: requests.Session, max_per_que
         ("경기 50만 대도시(북부·서부)", '("고양시" OR "부천시" OR "남양주시" OR "시흥시" OR "파주시" OR "김포시") ("철도" OR "GTX" OR "고속도로" OR "지하화" OR "신도시" OR "재개발" OR "재건축" OR "산업단지")'),
         ("비수도권 광역시·세종", '("부산시" OR "대구시" OR "대전시" OR "광주시" OR "울산시" OR "세종시") ("철도지하화" OR "철도망" OR "고속도로" OR "도시철도" OR "트램" OR "산업단지" OR "재개발")'),
         ("전국 도·50만 대도시", '("창원시" OR "청주시" OR "천안시" OR "전주시" OR "김해시" OR "포항시" OR "강원도" OR "충북도" OR "충남도" OR "전북도" OR "전남도" OR "경북도" OR "경남도") ("철도" OR "고속도로" OR "국도" OR "산업단지" OR "택지" OR "도시개발")'),
+        ("공공기관 2차 이전·지방이전·혁신도시", '("국토교통부" OR "국토부" OR "지방시대위원회" OR "정부" OR "지자체") ("공공기관 2차 이전" OR "공공기관 지방이전" OR "공기업 지방이전" OR "공공기관 이전" OR "혁신도시" OR "기회발전특구" OR "기업혁신파크")'),
+        ("국토부 신공항·그린벨트·행정수도", '("국토교통부" OR "국토부" OR "행복청" OR "지자체") ("가덕도신공항" OR "대구경북신공항" OR "경기국제공항" OR "그린벨트 해제" OR "개발제한구역 해제" OR "행정수도" OR "세종의사당")'),
     ]
 
     results: List[Dict[str, Any]] = []
