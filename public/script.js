@@ -4,33 +4,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const pwdInput = document.getElementById('passwordInput');
     const loginBtn = document.getElementById('loginBtn');
 
-    // 구 영구 캐시 정리 + 현재 활성 탭 브리지 세션(agy_live_session_v3) 복원
+    // 영구 localStorage 자동 로그인 캐시 즉시 폐기 (새 브라우저·직접 접속 시 항상 비밀번호 입력화면 표시)
     try {
         localStorage.removeItem('agy_auth_exp');
         localStorage.removeItem('agy_admin_key');
         localStorage.removeItem('agy_admin_exp');
-        if (sessionStorage.getItem('agy_session_v2') !== 'active') {
-            const rawBridge = localStorage.getItem('agy_live_session_v3');
-            if (rawBridge) {
-                const s = JSON.parse(rawBridge);
-                if (s && s.exp && Date.now() < s.exp && s.auth_token === 'verified') {
-                    sessionStorage.setItem('agy_session_v2', 'active');
-                    sessionStorage.setItem('auth_token', 'verified');
-                    if (s.is_admin && s.admin_board_key) {
-                        sessionStorage.setItem('admin_board_key', s.admin_board_key);
-                        sessionStorage.setItem('is_admin_verified', '1');
-                        sessionStorage.setItem('agy_admin_session_v2', 'active');
-                        sessionStorage.setItem('member_can_analyze', '1');
-                    } else if (s.member_auth_pin) {
-                        sessionStorage.setItem('member_auth_pin', s.member_auth_pin);
-                        sessionStorage.setItem('member_can_analyze', s.member_can_analyze ? '1' : '0');
-                        if (s.member_user_name) sessionStorage.setItem('member_user_name', s.member_user_name);
-                    }
-                } else {
-                    localStorage.removeItem('agy_live_session_v3');
-                }
-            }
-        }
+        localStorage.removeItem('agy_live_session_v3');
     } catch (e) {}
 
     if (sessionStorage.getItem('agy_session_v2') === 'active') {
@@ -104,15 +83,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     sessionStorage.setItem('member_can_analyze', '1');
                     adminAuthKey = pwd;
                     try {
-                        localStorage.setItem('agy_live_session_v3', JSON.stringify({
-                            auth_token: 'verified',
-                            is_admin: true,
-                            admin_board_key: pwd,
-                            member_can_analyze: true,
-                            exp: Date.now() + 12 * 3600 * 1000
-                        }));
-                    } catch (e) {}
-                    try {
                         if (typeof BroadcastChannel !== 'undefined') {
                             const ch = new BroadcastChannel('agy_admin_sync');
                             ch.postMessage({ type: 'ADMIN_SESSION_ACTIVE', key: pwd });
@@ -128,16 +98,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     sessionStorage.setItem('member_can_analyze', data.can_use_rights_analysis ? '1' : '0');
                     sessionStorage.setItem('member_user_name', data.user_name || '');
                     adminAuthKey = '';
-                    try {
-                        localStorage.setItem('agy_live_session_v3', JSON.stringify({
-                            auth_token: 'verified',
-                            is_admin: false,
-                            member_auth_pin: pwd,
-                            member_can_analyze: Boolean(data.can_use_rights_analysis),
-                            member_user_name: data.user_name || '',
-                            exp: Date.now() + 12 * 3600 * 1000
-                        }));
-                    } catch (e) {}
                     if (typeof updateAdminUI === 'function') updateAdminUI();
                 }
                 if (typeof fetchAnalysisAccessConfig === 'function') {
@@ -1450,6 +1410,7 @@ function performAdminLogout() {
         localStorage.removeItem('agy_admin_exp');
         localStorage.removeItem('agy_auth_exp');
         localStorage.removeItem('agy_live_session_v3');
+        localStorage.removeItem('agy_tab_handoff_v4');
     } catch (e) {}
     updateAdminUI();
     applyAnalysisAccessState();
@@ -1470,6 +1431,7 @@ function performFullSessionLock() {
         localStorage.removeItem('agy_admin_key');
         localStorage.removeItem('agy_admin_exp');
         localStorage.removeItem('agy_live_session_v3');
+        localStorage.removeItem('agy_tab_handoff_v4');
     } catch (e) {}
     if (typeof updateAdminUI === 'function') updateAdminUI();
     if (typeof applyAnalysisAccessState === 'function') applyAnalysisAccessState();

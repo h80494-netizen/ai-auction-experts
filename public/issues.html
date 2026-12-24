@@ -2608,13 +2608,15 @@
             document.getElementById('procGuideBody').innerHTML = renderVerticalProcessTree(viewModel);
         }
 
-        // 새 탭에서 열려도 로그인 세션(관리자키·회원PIN) 자동 복원
+        // 구 12시간 영구 브리지 폐기 + 15초 1회용 탭 핸드오프 소비 및 재전달
         (function restoreLiveSessionForIssues() {
             try {
-                if (!sessionStorage.getItem('admin_board_key') && !sessionStorage.getItem('member_auth_pin')) {
-                    const rawBridge = localStorage.getItem('agy_live_session_v3');
-                    if (rawBridge) {
-                        const s = JSON.parse(rawBridge);
+                localStorage.removeItem('agy_live_session_v3');
+                const rawHandoff = localStorage.getItem('agy_tab_handoff_v4');
+                if (rawHandoff) {
+                    localStorage.removeItem('agy_tab_handoff_v4');
+                    if (!sessionStorage.getItem('admin_board_key') && !sessionStorage.getItem('member_auth_pin')) {
+                        const s = JSON.parse(rawHandoff);
                         if (s && s.exp && Date.now() < s.exp && s.auth_token === 'verified') {
                             sessionStorage.setItem('agy_session_v2', 'active');
                             sessionStorage.setItem('auth_token', 'verified');
@@ -2622,13 +2624,46 @@
                                 sessionStorage.setItem('admin_board_key', s.admin_board_key);
                                 sessionStorage.setItem('is_admin_verified', '1');
                                 sessionStorage.setItem('agy_admin_session_v2', 'active');
+                                sessionStorage.setItem('member_can_analyze', '1');
                             } else if (s.member_auth_pin) {
                                 sessionStorage.setItem('member_auth_pin', s.member_auth_pin);
                                 sessionStorage.setItem('member_can_analyze', s.member_can_analyze ? '1' : '0');
+                                if (s.member_user_name) sessionStorage.setItem('member_user_name', s.member_user_name);
                             }
                         }
                     }
                 }
+                window._writeAgyTabHandoff = function () {
+                    try {
+                        if (sessionStorage.getItem('agy_session_v2') !== 'active' && sessionStorage.getItem('auth_token') !== 'verified') return;
+                        const isAdm = sessionStorage.getItem('is_admin_verified') === '1' && Boolean(sessionStorage.getItem('admin_board_key'));
+                        localStorage.setItem('agy_tab_handoff_v4', JSON.stringify({
+                            auth_token: 'verified',
+                            is_admin: isAdm,
+                            admin_board_key: isAdm ? (sessionStorage.getItem('admin_board_key') || '') : '',
+                            member_auth_pin: isAdm ? '' : (sessionStorage.getItem('member_auth_pin') || ''),
+                            member_can_analyze: sessionStorage.getItem('member_can_analyze') === '1',
+                            member_user_name: sessionStorage.getItem('member_user_name') || '',
+                            exp: Date.now() + 15000
+                        }));
+                    } catch (_) {}
+                };
+                const _origWinOpen = window.open;
+                window.open = function (url) {
+                    try {
+                        const u = String(url || '');
+                        if (u === '/' || /^\/?(map|issues|admin|index)\.html/i.test(u)) window._writeAgyTabHandoff();
+                    } catch (_) {}
+                    return _origWinOpen.apply(window, arguments);
+                };
+                document.addEventListener('click', function (ev) {
+                    try {
+                        const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+                        if (!a) return;
+                        const h = (a.getAttribute('href') || '').trim();
+                        if (h === '/' || /^\/?(map|issues|admin|index)\.html/i.test(h)) window._writeAgyTabHandoff();
+                    } catch (_) {}
+                }, true);
             } catch (_) {}
         })();
 

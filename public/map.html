@@ -5,10 +5,14 @@
     <script>
         (function () {
             try {
-                if (sessionStorage.getItem('auth_token') !== 'verified') {
-                    const rawBridge = localStorage.getItem('agy_live_session_v3');
-                    if (rawBridge) {
-                        const s = JSON.parse(rawBridge);
+                // 구 12시간 영구 브리지 즉시 폐기
+                localStorage.removeItem('agy_live_session_v3');
+                // 직전 15초 내 로그인 페이지에서 새 탭으로 넘어온 1회용 핸드오프 소비 후 즉시 삭제
+                const rawHandoff = localStorage.getItem('agy_tab_handoff_v4');
+                if (rawHandoff) {
+                    localStorage.removeItem('agy_tab_handoff_v4');
+                    if (sessionStorage.getItem('auth_token') !== 'verified') {
+                        const s = JSON.parse(rawHandoff);
                         if (s && s.exp && Date.now() < s.exp && s.auth_token === 'verified') {
                             sessionStorage.setItem('agy_session_v2', 'active');
                             sessionStorage.setItem('auth_token', 'verified');
@@ -22,15 +26,45 @@
                                 sessionStorage.setItem('member_can_analyze', s.member_can_analyze ? '1' : '0');
                                 if (s.member_user_name) sessionStorage.setItem('member_user_name', s.member_user_name);
                             }
-                        } else {
-                            localStorage.removeItem('agy_live_session_v3');
                         }
                     }
                 }
             } catch (e) { }
             if (sessionStorage.getItem('auth_token') !== 'verified') {
                 window.location.href = '/index.html' + window.location.search + window.location.hash;
+                return;
             }
+            // 지도보기 -> 이슈보기/메인/관리자 이동 시 15초 1회용 핸드오프 자동 전달
+            window._writeAgyTabHandoff = function () {
+                try {
+                    const isAdm = sessionStorage.getItem('is_admin_verified') === '1' && Boolean(sessionStorage.getItem('admin_board_key'));
+                    localStorage.setItem('agy_tab_handoff_v4', JSON.stringify({
+                        auth_token: 'verified',
+                        is_admin: isAdm,
+                        admin_board_key: isAdm ? (sessionStorage.getItem('admin_board_key') || '') : '',
+                        member_auth_pin: isAdm ? '' : (sessionStorage.getItem('member_auth_pin') || ''),
+                        member_can_analyze: sessionStorage.getItem('member_can_analyze') === '1',
+                        member_user_name: sessionStorage.getItem('member_user_name') || '',
+                        exp: Date.now() + 15000
+                    }));
+                } catch (_) {}
+            };
+            const _origWinOpen = window.open;
+            window.open = function (url) {
+                try {
+                    const u = String(url || '');
+                    if (u === '/' || /^\/?(map|issues|admin|index)\.html/i.test(u)) window._writeAgyTabHandoff();
+                } catch (_) {}
+                return _origWinOpen.apply(window, arguments);
+            };
+            document.addEventListener('click', function (ev) {
+                try {
+                    const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+                    if (!a) return;
+                    const h = (a.getAttribute('href') || '').trim();
+                    if (h === '/' || /^\/?(map|issues|admin|index)\.html/i.test(h)) window._writeAgyTabHandoff();
+                } catch (_) {}
+            }, true);
         })();
     </script>
     <meta charset="UTF-8">

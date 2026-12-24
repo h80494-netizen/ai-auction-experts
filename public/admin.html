@@ -3,6 +3,54 @@
 
 <head>
     <meta charset="UTF-8">
+    <script>
+        (function () {
+            try {
+                localStorage.removeItem('agy_live_session_v3');
+                const rawHandoff = localStorage.getItem('agy_tab_handoff_v4');
+                if (rawHandoff) {
+                    localStorage.removeItem('agy_tab_handoff_v4');
+                    const s = JSON.parse(rawHandoff);
+                    if (s && s.exp && Date.now() < s.exp && s.is_admin && s.admin_board_key) {
+                        sessionStorage.setItem('admin_board_key', s.admin_board_key);
+                        sessionStorage.setItem('is_admin_verified', '1');
+                        sessionStorage.setItem('agy_admin_session_v2', 'active');
+                        sessionStorage.setItem('agy_session_v2', 'active');
+                        sessionStorage.setItem('auth_token', 'verified');
+                    }
+                }
+                window._writeAgyTabHandoff = function () {
+                    try {
+                        const ak = sessionStorage.getItem('admin_board_key') || '';
+                        if (!ak) return;
+                        localStorage.setItem('agy_tab_handoff_v4', JSON.stringify({
+                            auth_token: 'verified',
+                            is_admin: true,
+                            admin_board_key: ak,
+                            member_can_analyze: true,
+                            exp: Date.now() + 15000
+                        }));
+                    } catch (_) {}
+                };
+                const _origWinOpen = window.open;
+                window.open = function (url) {
+                    try {
+                        const u = String(url || '');
+                        if (u === '/' || /^\/?(map|issues|admin|index)\.html/i.test(u)) window._writeAgyTabHandoff();
+                    } catch (_) {}
+                    return _origWinOpen.apply(window, arguments);
+                };
+                document.addEventListener('click', function (ev) {
+                    try {
+                        const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+                        if (!a) return;
+                        const h = (a.getAttribute('href') || '').trim();
+                        if (h === '/' || /^\/?(map|issues|admin|index)\.html/i.test(h)) window._writeAgyTabHandoff();
+                    } catch (_) {}
+                }, true);
+            } catch (_) {}
+        })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Auction Expert - 회원·신청 DB 관리자 센터</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -1454,15 +1502,6 @@
                     sessionStorage.setItem('agy_session_v2', 'active');
                     sessionStorage.setItem('auth_token', 'verified');
                     try {
-                        localStorage.setItem('agy_live_session_v3', JSON.stringify({
-                            auth_token: 'verified',
-                            is_admin: true,
-                            admin_board_key: inputKey,
-                            member_can_analyze: true,
-                            exp: Date.now() + 12 * 3600 * 1000
-                        }));
-                    } catch (e) { }
-                    try {
                         if (typeof BroadcastChannel !== 'undefined') {
                             const ch = new BroadcastChannel('agy_admin_sync');
                             ch.postMessage({ type: 'ADMIN_SESSION_ACTIVE', key: inputKey });
@@ -1498,6 +1537,7 @@
                     localStorage.removeItem('agy_admin_key');
                     localStorage.removeItem('agy_admin_exp');
                     localStorage.removeItem('agy_live_session_v3');
+                    localStorage.removeItem('agy_tab_handoff_v4');
                     if (typeof BroadcastChannel !== 'undefined') {
                         const ch = new BroadcastChannel('agy_admin_sync');
                         ch.postMessage({ type: 'ADMIN_LOGOUT' });
