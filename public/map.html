@@ -228,10 +228,11 @@
         /* --- Top Navigation Bar --- */
         .top-bar {
             position: absolute;
-            top: 20px;
-            left: 20px;
-            right: 20px;
-            height: 60px;
+            top: 14px;
+            left: 14px;
+            right: 14px;
+            min-height: 56px;
+            height: auto;
             background: var(--bg-panel);
             border-radius: 12px;
             box-shadow: var(--shadow-md);
@@ -239,27 +240,117 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 20px;
+            gap: 8px;
+            padding: 6px 14px;
             backdrop-filter: blur(10px);
             border: 1px solid var(--border-color);
+            box-sizing: border-box;
+        }
+
+        .top-nav-links {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
         }
 
         .top-brand {
             font-family: 'Outfit', sans-serif;
-            font-size: 1.2rem;
+            font-size: 1.05rem;
             font-weight: 700;
             color: var(--primary-blue);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .top-nav-dropdown-wrap {
+            display: none;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .top-nav-dropdown-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1.5px solid #bfdbfe;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.8rem;
+            font-weight: 800;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.15s;
+        }
+
+        .top-nav-dropdown-btn:hover {
+            background: #dbeafe;
+            border-color: #60a5fa;
+        }
+
+        .top-nav-dropdown-menu {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            min-width: 175px;
+            background: #ffffff;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+            z-index: 9999;
+            padding: 6px;
+        }
+
+        .top-nav-dropdown-item {
+            width: 100%;
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
+            padding: 8px 10px;
+            border: none;
+            background: transparent;
+            border-radius: 7px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #0f172a;
+            cursor: pointer;
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        .top-nav-dropdown-item:hover {
+            background: #f1f5f9;
         }
 
         .top-center {
             display: flex;
             align-items: center;
-            gap: 15px;
-            flex: 1;
-            margin: 0 40px;
+            gap: 8px;
+            flex: 1 1 auto;
+            min-width: 0;
+            margin: 0 6px;
+            flex-wrap: nowrap;
+        }
+
+        .top-actions {
+            flex-shrink: 0;
+        }
+
+        .sale-type-toggles {
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .sale-type-toggles button {
+            white-space: nowrap;
+            word-break: keep-all;
+            flex-shrink: 0;
         }
 
         .search-box {
@@ -406,16 +497,18 @@
 
         /* Left Panel - Layers */
         #left-panel {
-            top: 90px;
+            top: var(--topbar-bottom, 84px);
             left: 15px;
             width: 250px;
+            max-height: calc(100vh - var(--topbar-bottom, 84px) - 24px);
         }
 
         /* Right Panel - Filters */
         #right-panel {
-            top: 90px;
+            top: var(--topbar-bottom, 84px);
             right: 15px;
             width: 280px;
+            max-height: calc(100vh - var(--topbar-bottom, 84px) - 24px);
         }
 
         /* --- UI Controls --- */
@@ -642,41 +735,90 @@
             font-size: 20px;
         }
 
-        /* Responsive Layout for Medium Screens (Desktop/Notebook) */
-        @media (max-width: 1450px) {
+        /* Responsive Layout for Medium & Small Monitors (Desktop/Notebook/125~150% DPI) */
+        @media (max-width: 1720px) {
+            .top-nav-links {
+                display: none !important;
+            }
+            .top-nav-dropdown-wrap {
+                display: inline-flex !important;
+            }
             .top-bar {
-                padding: 0 10px !important;
-            }
-
-            .top-center {
-                margin: 0 10px !important;
-                gap: 8px !important;
-            }
-
-            #center-address-box {
-                min-width: 160px !important;
-                margin: 0 5px !important;
-                padding: 6px 8px !important;
-                font-size: 0.8rem !important;
-            }
-
-            .search-place-box {
-                width: 160px !important;
-                margin: 0 5px !important;
-                padding: 6px 8px !important;
-            }
-
-            .search-place-box input {
-                font-size: 0.8rem !important;
-            }
-
-            .top-brand {
-                font-size: 1.1rem !important;
-                gap: 5px !important;
-            }
-
-            .top-actions {
+                padding: 6px 10px !important;
                 gap: 6px !important;
+            }
+            .top-center {
+                margin: 0 4px !important;
+                gap: 6px !important;
+            }
+            #center-address-box {
+                min-width: 130px !important;
+                max-width: 200px !important;
+                margin: 0 !important;
+                padding: 5px 8px !important;
+                font-size: 0.78rem !important;
+            }
+            .search-place-box {
+                width: clamp(135px, 14vw, 220px) !important;
+                min-width: 125px !important;
+                margin: 0 !important;
+                padding: 5px 8px !important;
+            }
+            .search-place-box input {
+                font-size: 0.78rem !important;
+            }
+            #header-analyze-btn {
+                padding: 6px 9px !important;
+                font-size: 0.75rem !important;
+            }
+            #header-npl-check-pill {
+                padding: 4px 7px !important;
+                font-size: 0.74rem !important;
+            }
+            #header-npl-rights-btn {
+                padding: 5px 8px !important;
+                font-size: 0.74rem !important;
+            }
+            .sale-type-toggles button {
+                padding: 5px 8px !important;
+                font-size: 0.78rem !important;
+            }
+            .icon-btn {
+                width: 34px !important;
+                height: 34px !important;
+            }
+            .top-actions {
+                gap: 4px !important;
+            }
+        }
+
+        /* 좁은 모니터(1580px 이하): 형광펜 중복 버튼은 '조건설정 ▾' 드롭다운 내부로 통합해 우측 끝 잘림 원천 차단 */
+        @media (max-width: 1580px) {
+            .compact-hide-on-narrow {
+                display: none !important;
+            }
+            #btn-highlighter-cond-dropdown {
+                border-left: none !important;
+                border-radius: 15px !important;
+                padding: 4px 10px !important;
+            }
+        }
+
+        /* 초소형 노트북·분할창(1320px 이하): 상단바 자연스러운 2줄 자동 래핑으로 어떤 버튼도 화면 밖으로 나가지 않음 */
+        @media (max-width: 1320px) {
+            .top-bar {
+                flex-wrap: wrap !important;
+                row-gap: 6px !important;
+                left: 8px !important;
+                right: 8px !important;
+                top: 8px !important;
+            }
+            .top-center {
+                flex-wrap: wrap !important;
+                row-gap: 5px !important;
+            }
+            .top-actions {
+                margin-left: auto !important;
             }
         }
 
@@ -1621,17 +1763,39 @@
     <div id="map"></div>
 
     <!-- Top Navigation Bar -->
-    <div class="top-bar">
-        <div class="top-brand" style="cursor:pointer;" onclick="window.location.href='/'" title="메인 대시보드로 돌아가기">
-            <i class="fa-solid fa-house"></i> 메인 대시보드
+    <div class="top-bar" id="map-top-bar">
+        <!-- 넓은 모니터용 인라인 메뉴 -->
+        <div class="top-nav-links">
+            <div class="top-brand" style="cursor:pointer;" onclick="window.location.href='/'" title="메인 대시보드로 돌아가기">
+                <i class="fa-solid fa-house"></i> 메인 대시보드
+            </div>
+            <div id="mapTopIssuesBtn" class="top-brand" style="cursor:pointer; color: var(--neon-purple);"
+                onclick="if(typeof window.isMapUserAllowedForIssues==='function' && !window.isMapUserAllowedForIssues()){ window.alertMapRightsAndNplRestriction('이슈보기'); return; } window.open('/issues.html', '_blank')" title="전국 이슈 스캐너 보기">
+                <i class="fa-solid fa-newspaper"></i> 이슈보기
+            </div>
+            <div class="top-brand" style="cursor:pointer; color: #f59e0b;" onclick="toggleMapNotice()"
+                title="공지 알림 확인">
+                <i class="fa-solid fa-bullhorn"></i> <span style="font-weight:bold;">공지알림</span>
+            </div>
         </div>
-        <div id="mapTopIssuesBtn" class="top-brand" style="cursor:pointer; margin-left: 10px; color: var(--neon-purple);"
-            onclick="if(typeof window.isMapUserAllowedForIssues==='function' && !window.isMapUserAllowedForIssues()){ window.alertMapRightsAndNplRestriction('이슈보기'); return; } window.open('/issues.html', '_blank')" title="전국 이슈 스캐너 보기">
-            <i class="fa-solid fa-newspaper"></i> 이슈보기
-        </div>
-        <div class="top-brand" style="cursor:pointer; margin-left: 10px; color: #f59e0b;" onclick="toggleMapNotice()"
-            title="공지 알림 확인">
-            <i class="fa-solid fa-bullhorn"></i> <span style="font-weight:bold;">공지알림</span>
+        <!-- 작은 모니터용 컴팩트 메뉴 드롭다운 (메인·이슈·공지 통합) -->
+        <div class="top-nav-dropdown-wrap" id="top-nav-dropdown-wrap">
+            <button type="button" id="btn-top-nav-menu" class="top-nav-dropdown-btn" onclick="toggleTopNavDropdown(event)" title="메인 대시보드 · 이슈보기 · 공지알림 메뉴">
+                <i class="fa-solid fa-bars"></i> 메뉴 <i class="fa-solid fa-caret-down" style="font-size:0.7rem;"></i>
+            </button>
+            <div id="top-nav-dropdown-menu" class="top-nav-dropdown-menu" onclick="event.stopPropagation()">
+                <button type="button" class="top-nav-dropdown-item" onclick="window.location.href='/'">
+                    <i class="fa-solid fa-house" style="color:var(--primary-blue); width:16px;"></i> 메인 대시보드
+                </button>
+                <button type="button" id="mapDropIssuesBtn" class="top-nav-dropdown-item"
+                    onclick="document.getElementById('top-nav-dropdown-menu').style.display='none'; if(typeof window.isMapUserAllowedForIssues==='function' && !window.isMapUserAllowedForIssues()){ window.alertMapRightsAndNplRestriction('이슈보기'); return; } window.open('/issues.html', '_blank')">
+                    <i class="fa-solid fa-newspaper" style="color:var(--neon-purple); width:16px;"></i> 이슈보기
+                </button>
+                <button type="button" class="top-nav-dropdown-item"
+                    onclick="document.getElementById('top-nav-dropdown-menu').style.display='none'; toggleMapNotice();">
+                    <i class="fa-solid fa-bullhorn" style="color:#f59e0b; width:16px;"></i> 공지알림
+                </button>
+            </div>
         </div>
 
         <div class="top-center">
@@ -1643,10 +1807,10 @@
 
 
             <div id="center-address-box"
-                style="display: flex; align-items: center; justify-content: center; background: #fff; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-color); font-weight: bold; color: var(--text-dark); cursor: pointer; min-width: 250px; text-align: center; margin: 0 5px;"
+                style="display: flex; align-items: center; justify-content: center; background: #fff; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color); font-weight: bold; color: var(--text-dark); cursor: pointer; min-width: 170px; max-width: 245px; overflow: hidden; text-align: center; margin: 0 2px; flex-shrink: 1;"
                 onclick="addCenterMarker()" title="중심 위치 마커 추가">
-                <i class="fa-solid fa-location-crosshairs" style="color: #ef4444; margin-right: 8px;"></i>
-                <span id="center-address-text">위치 불러오는 중...</span>
+                <i class="fa-solid fa-location-crosshairs" style="color: #ef4444; margin-right: 6px; flex-shrink: 0;"></i>
+                <span id="center-address-text" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">위치 불러오는 중...</span>
             </div>
 
             <!-- 현재 주소 분석 버튼 -->
@@ -1698,44 +1862,57 @@
 
         <div class="top-actions" style="display: flex; align-items: center; gap: 6px; position: relative;">
             <span id="highlight-count"
-                style="display: none; font-size: 0.82rem; font-weight: bold; color: #c026d3; background: #fdf4ff; padding: 4px 8px; border-radius: 12px; border: 1px solid #c026d3; cursor: pointer; transition: all 0.2s; white-space: nowrap;"
-                onclick="openOverlapAnalysis()">0건 중첩</span>
-            <button type="button" id="btn-export-overlap-excel" title="전체 중첩물건 리스트 엑셀(.xlsx) 저장"
+                style="display: none; font-size: 0.78rem; font-weight: bold; color: #c026d3; background: #fdf4ff; padding: 4px 8px; border-radius: 12px; border: 1px solid #c026d3; cursor: pointer; transition: all 0.2s; white-space: nowrap;"
+                onclick="openOverlapAnalysis()" title="클릭 시 AI 중첩 분석 보고서 열기">0건 중첩</span>
+            <button type="button" id="btn-export-overlap-excel" class="compact-hide-on-narrow" title="전체 중첩물건 리스트 엑셀(.xlsx) 저장"
                 style="display: none; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid #059669; background: #ecfdf5; color: #047857; font-size: 0.76rem; font-weight: 800; cursor: pointer; white-space: nowrap; transition: all 0.2s;"
                 onclick="exportOverlapToExcel()">
                 <i class="fa-solid fa-file-excel"></i> 엑셀
             </button>
-            <div class="icon-btn" id="btn-show-analysis" title="AI 중첩 분석 보고서 보기"
+            <div class="icon-btn compact-hide-on-narrow" id="btn-show-analysis" title="AI 중첩 분석 보고서 보기"
                 style="display: none; color: #ec4899; border-color: #ec4899; background: #fdf2f8;"
                 onclick="openOverlapAnalysis()"><i class="fa-solid fa-brain"></i></div>
 
-            <!-- 형광펜 AND/OR 모드 및 조건별 포함·제외(NOT) 드롭다운 -->
+            <!-- 형광펜 AND/OR 모드 및 조건별 포함·제외(NOT)·엑셀·AI분석 통합 드롭다운 -->
             <div class="highlighter-mode-toggle" id="highlighter-mode-container"
                 style="display: none; align-items: center; gap: 2px; background: #f1f5f9; border-radius: 20px; padding: 2px; border: 1px solid var(--border-color); font-size: 0.75rem; font-weight: bold; height: 32px; box-sizing: border-box; align-self: center; position: relative;">
-                <span class="mode-btn active" id="btn-mode-and"
+                <span class="mode-btn active compact-hide-on-narrow" id="btn-mode-and"
                     style="padding: 4px 9px; border-radius: 15px; cursor: pointer; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.1); color: var(--text-dark); transition: all 0.2s;"
                     onclick="setHighlighterMode('AND')">AND</span>
-                <span class="mode-btn" id="btn-mode-or"
+                <span class="mode-btn compact-hide-on-narrow" id="btn-mode-or"
                     style="padding: 4px 9px; border-radius: 15px; cursor: pointer; color: #64748b; transition: all 0.2s;"
                     onclick="setHighlighterMode('OR')">OR</span>
                 <button type="button" id="btn-highlighter-cond-dropdown" onclick="toggleHighlighterCondDropdown(event)"
-                    title="형광펜 중첩 조건별 포함(AND) / 제외(NOT) / 무시 설정"
+                    title="형광펜 AND/OR · 조건별 포함/제외(NOT) · AI분석 · 엑셀저장 통합 메뉴"
                     style="display: inline-flex; align-items: center; gap: 4px; border: none; border-left: 1px solid #cbd5e1; background: transparent; color: #334155; font-size: 0.74rem; font-weight: 800; padding: 4px 9px; cursor: pointer; border-radius: 0 15px 15px 0; white-space: nowrap;">
                     <i class="fa-solid fa-sliders" style="font-size: 0.7rem;"></i>
                     <span id="highlighter-cond-btn-label">조건설정</span>
                     <i class="fa-solid fa-caret-down" style="font-size: 0.7rem;"></i>
                 </button>
                 <div id="highlighter-cond-dropdown-menu" onclick="event.stopPropagation()"
-                    style="display: none; position: absolute; top: 38px; right: 0; width: 340px; max-width: 90vw; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22); z-index: 9999; padding: 12px; color: #1e293b; text-align: left; font-weight: normal;">
+                    style="display: none; position: absolute; top: 38px; right: 0; width: 340px; max-width: 92vw; background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22); z-index: 9999; padding: 12px; color: #1e293b; text-align: left; font-weight: normal;">
                     <div
-                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0;">
+                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0;">
                         <span
                             style="font-size: 0.84rem; font-weight: 900; color: #0f172a; display: flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-highlighter" style="color: #c026d3;"></i> 형광펜 조건별 포함 / 제외(NOT)
+                            <i class="fa-solid fa-highlighter" style="color: #c026d3;"></i> 형광펜 도구 · 조건설정
                         </span>
                         <button type="button" onclick="resetHighlighterLayerStates()"
                             style="border: 1px solid #cbd5e1; background: #f8fafc; color: #475569; font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer;">
                             전체 포함 초기화
+                        </button>
+                    </div>
+                    <!-- 작은 모니터에서도 바로 조작 가능한 AND/OR 전환 & AI 중첩분석 버튼 -->
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px; padding:6px 8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+                        <div style="display:inline-flex; align-items:center; gap:3px; background:#e2e8f0; padding:2px; border-radius:14px;">
+                            <button type="button" id="btn-mode-and-dd" onclick="setHighlighterMode('AND')"
+                                style="border:none; border-radius:12px; padding:3px 10px; font-size:0.73rem; font-weight:800; cursor:pointer; background:#ffffff; color:#0f172a; box-shadow:0 1px 2px rgba(0,0,0,0.12);">AND (모두)</button>
+                            <button type="button" id="btn-mode-or-dd" onclick="setHighlighterMode('OR')"
+                                style="border:none; border-radius:12px; padding:3px 10px; font-size:0.73rem; font-weight:800; cursor:pointer; background:transparent; color:#64748b;">OR (하나이상)</button>
+                        </div>
+                        <button type="button" onclick="openOverlapAnalysis()"
+                            style="display:inline-flex; align-items:center; gap:4px; border:1px solid #ec4899; background:#fdf2f8; color:#be185d; border-radius:8px; padding:4px 9px; font-size:0.72rem; font-weight:800; cursor:pointer; white-space:nowrap;">
+                            <i class="fa-solid fa-brain"></i> AI 분석
                         </button>
                     </div>
                     <div
@@ -4076,11 +4253,41 @@
         window.highlighterLayerStates = {}; // { [toggleId]: 'include' | 'exclude' | 'ignore' }
         window.lastHighlighterEval = null;
 
+        window.toggleTopNavDropdown = function (e) {
+            if (e) e.stopPropagation();
+            const menu = document.getElementById('top-nav-dropdown-menu');
+            if (!menu) return;
+            menu.style.display = (menu.style.display === 'block') ? 'none' : 'block';
+        };
+
+        // 상단바 높이가 2줄로 늘어나면 좌·우 패널 top 위치를 자동 조정해 겹침 방지
+        (function initTopBarLayoutSync() {
+            const syncTopBarOffset = () => {
+                const bar = document.getElementById('map-top-bar');
+                if (!bar) return;
+                const rect = bar.getBoundingClientRect();
+                const bottomPx = Math.max(76, Math.round(rect.bottom + 10));
+                document.documentElement.style.setProperty('--topbar-bottom', bottomPx + 'px');
+            };
+            window.addEventListener('resize', syncTopBarOffset);
+            window.addEventListener('load', syncTopBarOffset);
+            if (typeof ResizeObserver !== 'undefined') {
+                const bar = document.getElementById('map-top-bar');
+                if (bar) new ResizeObserver(syncTopBarOffset).observe(bar);
+            }
+            setTimeout(syncTopBarOffset, 150);
+        })();
+
         document.addEventListener('click', function (e) {
             const menuEl = document.getElementById('highlighter-cond-dropdown-menu');
             const wrapEl = document.getElementById('highlighter-mode-container');
             if (menuEl && menuEl.style.display === 'block' && wrapEl && !wrapEl.contains(e.target)) {
                 menuEl.style.display = 'none';
+            }
+            const navMenu = document.getElementById('top-nav-dropdown-menu');
+            const navWrap = document.getElementById('top-nav-dropdown-wrap');
+            if (navMenu && navMenu.style.display === 'block' && navWrap && !navWrap.contains(e.target)) {
+                navMenu.style.display = 'none';
             }
         });
 
@@ -4242,26 +4449,28 @@
             window.highlighterMode = mode;
             const btnAnd = document.getElementById('btn-mode-and');
             const btnOr = document.getElementById('btn-mode-or');
+            const btnAndDd = document.getElementById('btn-mode-and-dd');
+            const btnOrDd = document.getElementById('btn-mode-or-dd');
+            const setActivePair = (onBtn, offBtn) => {
+                if (onBtn) {
+                    onBtn.classList.add('active');
+                    onBtn.style.background = '#fff';
+                    onBtn.style.boxShadow = '0 1px 2px rgba(0,0,0,0.12)';
+                    onBtn.style.color = 'var(--text-dark)';
+                }
+                if (offBtn) {
+                    offBtn.classList.remove('active');
+                    offBtn.style.background = 'transparent';
+                    offBtn.style.boxShadow = 'none';
+                    offBtn.style.color = '#64748b';
+                }
+            };
             if (mode === 'AND') {
-                btnAnd.classList.add('active');
-                btnAnd.style.background = '#fff';
-                btnAnd.style.boxShadow = '0 1px 2px rgba(0,0,0,0.1)';
-                btnAnd.style.color = 'var(--text-dark)';
-
-                btnOr.classList.remove('active');
-                btnOr.style.background = 'transparent';
-                btnOr.style.boxShadow = 'none';
-                btnOr.style.color = '#64748b';
+                setActivePair(btnAnd, btnOr);
+                setActivePair(btnAndDd, btnOrDd);
             } else {
-                btnOr.classList.add('active');
-                btnOr.style.background = '#fff';
-                btnOr.style.boxShadow = '0 1px 2px rgba(0,0,0,0.1)';
-                btnOr.style.color = 'var(--text-dark)';
-
-                btnAnd.classList.remove('active');
-                btnAnd.style.background = 'transparent';
-                btnAnd.style.boxShadow = 'none';
-                btnAnd.style.color = '#64748b';
+                setActivePair(btnOr, btnAnd);
+                setActivePair(btnOrDd, btnAndDd);
             }
             triggerHighlighter();
         };
