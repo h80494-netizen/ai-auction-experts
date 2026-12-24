@@ -2059,6 +2059,72 @@
                 </div>
             </div>
 
+            <!-- 2차 공공기관 지방이전 (22개 기관 현주소 + 이전예정지 반경 동시 표시) -->
+            <div class="toggle-row"
+                style="flex-direction: column; align-items: stretch; gap: 5px; padding-bottom: 8px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div class="toggle-label" style="display:flex; align-items:center; gap:6px;"
+                        title="2차 공공기관 지방이전 22개 기관의 현 수도권 본사와 유력 이전예정지 반경(기본 500m)을 동시에 표시해 상권·거주지 분석에 활용합니다">
+                        <i class="fa-solid fa-landmark" style="color: #0f766e;"></i> 2차 공공기관 이전
+                        <span style="font-size:0.64rem;font-weight:800;background:#ccfbf1;color:#0f766e;padding:1px 5px;border-radius:4px;">22기관</span>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="toggle-public-relocation"
+                            onchange="togglePublicRelocationLayer()"><span class="slider"></span></label>
+                </div>
+                <div id="public-relocation-sub-panel"
+                    style="display: none; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 7px; padding: 7px 8px; margin-top: 2px;">
+                    <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; font-size:0.72rem; color:#115e59; font-weight:700; margin-bottom:5px;">
+                        <span>반경:</span>
+                        <input type="number" id="buffer-public-relocation" value="500" min="50" max="5000" step="50"
+                            style="width:56px; padding:2px 4px; border:1px solid #5eead4; border-radius:4px; font-weight:800; color:#0f172a; background:#fff;"
+                            oninput="renderPublicRelocationLayer()" onchange="renderPublicRelocationLayer()">
+                        <span>m</span>
+                        <button type="button" onclick="setPublicRelocationRadius(300)" style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">300</button>
+                        <button type="button" onclick="setPublicRelocationRadius(500)" style="padding:1px 5px;font-size:0.64rem;font-weight:800;background:#0f766e;border:1px solid #0f766e;border-radius:4px;color:#fff;cursor:pointer;">500</button>
+                        <button type="button" onclick="setPublicRelocationRadius(1000)" style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">1km</button>
+                        <button type="button" onclick="setPublicRelocationRadius(2000)" style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">2km</button>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:0.69rem; font-weight:700; margin-bottom:5px;">
+                        <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;color:#c2410c;">
+                            <input type="checkbox" id="chk-reloc-current" checked onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#ea580c;">
+                            현주소(유출)
+                        </label>
+                        <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;color:#0f766e;">
+                            <input type="checkbox" id="chk-reloc-target" checked onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#0f766e;">
+                            이전지역(유입)
+                        </label>
+                        <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;color:#1d4ed8;">
+                            <input type="checkbox" id="chk-reloc-secondary" checked onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#2563eb;">
+                            복수후보
+                        </label>
+                    </div>
+                    <div style="display:flex; gap:4px; margin-bottom:4px;">
+                        <select id="select-reloc-region" onchange="renderPublicRelocationLayer()"
+                            style="width:42%; font-size:0.68rem; padding:2px 4px; border:1px solid #99f6e4; border-radius:4px; background:#fff; color:#0f172a; font-weight:700;">
+                            <option value="all">전체 권역(11)</option>
+                            <option value="세종">세종</option>
+                            <option value="대전">대전</option>
+                            <option value="부산">부산</option>
+                            <option value="전북">전북</option>
+                            <option value="전남광주">전남광주</option>
+                            <option value="충북">충북</option>
+                            <option value="대구">대구</option>
+                            <option value="경북">경북</option>
+                            <option value="충남">충남</option>
+                            <option value="울산">울산</option>
+                            <option value="강원">강원</option>
+                        </select>
+                        <select id="select-reloc-agency" onchange="onSelectRelocationAgency(this.value)"
+                            style="width:58%; font-size:0.68rem; padding:2px 4px; border:1px solid #99f6e4; border-radius:4px; background:#fff; color:#0f172a; font-weight:700;">
+                            <option value="">기관 선택·바로이동 (22개)</option>
+                        </select>
+                    </div>
+                    <div id="public-relocation-status" style="font-size:0.65rem; color:#115e59; line-height:1.35;">
+                        <b style="color:#dc2626;">●</b> 현주소(수도권) · <b style="color:#0f766e;">●</b> 1순위 이전지 · <b style="color:#2563eb;">●</b> 복수후보
+                    </div>
+                </div>
+            </div>
+
             <div class="toggle-row">
                 <div class="toggle-label">
                     <div>
@@ -3828,6 +3894,7 @@
             unexecutedZones: L.layerGroup(),
             unexecutedOverlay: L.layerGroup(),
             unpaidLand: L.layerGroup(),
+            publicRelocation: L.layerGroup(),
             auction: L.layerGroup().addTo(map)
         };
 
@@ -9771,6 +9838,231 @@
                 if (err && err.name === 'AbortError') return;
                 console.warn('미불용지 탐색 실패:', err);
                 if (statusEl) statusEl.innerHTML = '❌ 조회 중 네트워크 오류가 발생했습니다.';
+            }
+        };
+
+        // ============================================================
+        // 2차 공공기관 지방이전 (22개 기관 현주소 + 이전지역 반경 동시 표시)
+        // ============================================================
+        window._publicRelocationCache = null;
+
+        window.setPublicRelocationRadius = function (radiusM) {
+            const inp = document.getElementById('buffer-public-relocation');
+            if (inp) inp.value = String(radiusM);
+            renderPublicRelocationLayer();
+        };
+
+        window.togglePublicRelocationLayer = async function () {
+            const cb = document.getElementById('toggle-public-relocation');
+            const sub = document.getElementById('public-relocation-sub-panel');
+            if (!cb) return;
+            if (cb.checked) {
+                if (sub) sub.style.display = 'block';
+                if (!map.hasLayer(layers.publicRelocation)) map.addLayer(layers.publicRelocation);
+                await fetchPublicRelocationData();
+                renderPublicRelocationLayer();
+            } else {
+                if (sub) sub.style.display = 'none';
+                layers.publicRelocation.clearLayers();
+                if (map.hasLayer(layers.publicRelocation)) map.removeLayer(layers.publicRelocation);
+            }
+        };
+
+        window.fetchPublicRelocationData = async function () {
+            if (Array.isArray(window._publicRelocationCache) && window._publicRelocationCache.length > 0) {
+                return window._publicRelocationCache;
+            }
+            const statusEl = document.getElementById('public-relocation-status');
+            if (statusEl) statusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 2차 공공기관 이전 데이터 로딩 중...';
+            try {
+                const res = await fetch('/api/map/public_agency_relocations');
+                const json = await res.json();
+                if (json.status === 'success' && Array.isArray(json.data)) {
+                    window._publicRelocationCache = json.data;
+                    const sel = document.getElementById('select-reloc-agency');
+                    if (sel) {
+                        sel.innerHTML = '<option value="">기관 선택·바로이동 (22개)</option>' +
+                            json.data.map(it => `<option value="${it.id}">[${it.region_group}] ${it.agency_name}</option>`).join('');
+                    }
+                    return json.data;
+                }
+            } catch (e) {
+                console.warn('공공기관 이전 데이터 조회 실패:', e);
+                if (statusEl) statusEl.innerHTML = '❌ 공공기관 이전 데이터 로드 실패';
+            }
+            return [];
+        };
+
+        window.jumpToPublicRelocationPoint = function (lat, lng, zoomLvl, toastMsg) {
+            if (lat == null || lng == null) return;
+            map.setView([Number(lat), Number(lng)], zoomLvl || 15, { animate: true });
+            if (toastMsg && typeof showMapToast === 'function') showMapToast(toastMsg);
+        };
+
+        window.onSelectRelocationAgency = function (agencyIdStr) {
+            const items = window._publicRelocationCache || [];
+            if (!agencyIdStr) {
+                renderPublicRelocationLayer();
+                return;
+            }
+            const ag = items.find(x => String(x.id) === String(agencyIdStr));
+            if (!ag) return;
+            const showTarget = document.getElementById('chk-reloc-target')?.checked !== false;
+            const showCurrent = document.getElementById('chk-reloc-current')?.checked !== false;
+            if (showTarget && ag.target_hubs && ag.target_hubs.length > 0) {
+                const h0 = ag.target_hubs[0];
+                jumpToPublicRelocationPoint(h0.lat, h0.lng, 14, `[${ag.agency_name}] 이전예정지(${h0.name})로 이동`);
+            } else if (showCurrent) {
+                jumpToPublicRelocationPoint(ag.current_lat, ag.current_lng, 15, `[${ag.agency_name}] 현주소(${ag.current_addr})로 이동`);
+            }
+            renderPublicRelocationLayer();
+        };
+
+        window.renderPublicRelocationLayer = function () {
+            const cb = document.getElementById('toggle-public-relocation');
+            if (!cb || !cb.checked) return;
+            const items = window._publicRelocationCache || [];
+            layers.publicRelocation.clearLayers();
+            if (!items.length) return;
+
+            const rawRadius = parseInt(document.getElementById('buffer-public-relocation')?.value || '500', 10);
+            const radiusM = Math.max(50, Math.min(isNaN(rawRadius) ? 500 : rawRadius, 10000));
+            const showCurrent = document.getElementById('chk-reloc-current')?.checked !== false;
+            const showTarget = document.getElementById('chk-reloc-target')?.checked !== false;
+            const showSecondary = document.getElementById('chk-reloc-secondary')?.checked !== false;
+            const regionFilter = document.getElementById('select-reloc-region')?.value || 'all';
+            const agencyFilter = document.getElementById('select-reloc-agency')?.value || '';
+
+            let curCnt = 0;
+            let tgtCnt = 0;
+
+            items.forEach(ag => {
+                if (regionFilter !== 'all' && ag.region_group !== regionFilter) return;
+                if (agencyFilter && String(ag.id) !== String(agencyFilter)) return;
+
+                const hubs = Array.isArray(ag.target_hubs) ? ag.target_hubs : [];
+                const primaryHub = hubs[0] || null;
+                const escName = String(ag.agency_name || '').replace(/'/g, "\\'");
+                const curAddrEnc = encodeURIComponent(ag.current_addr || '');
+
+                // 1) 현주소 (수도권 본사 — 상권·거주지 유출 영향권)
+                if (showCurrent && ag.current_lat && ag.current_lng) {
+                    curCnt++;
+                    L.circle([ag.current_lat, ag.current_lng], {
+                        color: '#dc2626',
+                        fillColor: '#f97316',
+                        weight: 2.2,
+                        opacity: 0.9,
+                        fillOpacity: 0.16,
+                        dashArray: '6, 4',
+                        radius: radiusM,
+                        interactive: false
+                    }).addTo(layers.publicRelocation);
+
+                    const curIcon = L.divIcon({
+                        className: 'public-reloc-marker',
+                        html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;background:#dc2626;color:#fff;border:2px solid #fff;border-radius:12px;padding:2px 7px;font-size:10.5px;font-weight:800;box-shadow:0 2px 6px rgba(15,23,42,0.42);transform:translate(-50%,-50%);cursor:pointer;">
+                            <span style="background:rgba(255,255,255,0.25);padding:0 4px;border-radius:6px;font-size:9.5px;">현</span>
+                            <span>${ag.agency_name}</span>
+                        </div>`,
+                        iconSize: [0, 0],
+                        iconAnchor: [0, 0]
+                    });
+
+                    const jumpTargetBtn = primaryHub
+                        ? `<button type="button" onclick="jumpToPublicRelocationPoint(${primaryHub.lat}, ${primaryHub.lng}, 14, '[${escName}] 유력 이전예정지로 이동')"
+                            style="flex:1;padding:5px 7px;font-size:0.72rem;font-weight:800;background:#0f766e;color:#fff;border:none;border-radius:5px;cursor:pointer;">➡️ 이전지역 이동</button>`
+                        : '';
+
+                    const curPopup = `<div style="min-width:260px;max-width:310px;font-size:0.77rem;line-height:1.45;">
+                        <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;">
+                            <span style="background:#dc2626;color:#fff;font-weight:800;font-size:0.68rem;padding:1px 6px;border-radius:4px;">현주소 · 수도권 유출영향권</span>
+                            <span style="background:#ffedd5;color:#9a3412;border:1px solid #fdba74;font-weight:800;font-size:0.68rem;padding:1px 6px;border-radius:4px;">이전권역: ${ag.region_group}</span>
+                        </div>
+                        <div style="font-weight:900;font-size:0.9rem;color:#0f172a;margin-bottom:4px;">🏛️ ${ag.agency_name}</div>
+                        <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:5px;padding:6px 7px;margin-bottom:6px;font-size:0.73rem;color:#334155;">
+                            <div>• <b>현재 본사</b>: ${ag.current_addr}</div>
+                            <div>• <b>표시 반경</b>: <b style="color:#dc2626;">반경 ${radiusM.toLocaleString()}m</b> (상권·거주지 영향권)</div>
+                            <div>• <b>유력 이전지</b>: ${ag.target_area_text}</div>
+                            <div>• <b>선정 특징</b>: ${ag.reason}</div>
+                        </div>
+                        <div style="display:flex;gap:5px;">
+                            ${jumpTargetBtn}
+                            <button type="button" onclick="if(typeof openAddressAnalysisModal==='function'){openAddressAnalysisModal('${curAddrEnc}', ${ag.current_lat}, ${ag.current_lng}, '상가');}"
+                                style="flex:1;padding:5px 7px;font-size:0.72rem;font-weight:800;background:#2563eb;color:#fff;border:none;border-radius:5px;cursor:pointer;">📊 상권·입지 분석</button>
+                        </div>
+                    </div>`;
+
+                    L.marker([ag.current_lat, ag.current_lng], { icon: curIcon, pane: 'unexecutedPane', zIndexOffset: 730 })
+                        .bindPopup(curPopup, { maxWidth: 330 })
+                        .bindTooltip(`<b>[현주소 · ${ag.agency_name}]</b><br>${ag.current_addr}<br>반경 ${radiusM.toLocaleString()}m · 이전예정: ${ag.region_group}`, { direction: 'top', offset: [0, -10], className: 'custom-tooltip' })
+                        .addTo(layers.publicRelocation);
+                }
+
+                // 2) 유력 이전지역 (지방 유입 — 상권·거주지 수혜권)
+                if (showTarget) {
+                    hubs.forEach((hub, hIdx) => {
+                        const isPrimary = (hIdx === 0 || hub.priority === '유력 1순위');
+                        if (!isPrimary && !showSecondary) return;
+                        if (hub.lat == null || hub.lng == null) return;
+                        tgtCnt++;
+
+                        const mainCol = isPrimary ? '#0f766e' : '#2563eb';
+                        const fillCol = isPrimary ? '#14b8a6' : '#60a5fa';
+                        L.circle([hub.lat, hub.lng], {
+                            color: mainCol,
+                            fillColor: fillCol,
+                            weight: isPrimary ? 2.4 : 1.8,
+                            opacity: 0.92,
+                            fillOpacity: isPrimary ? 0.18 : 0.13,
+                            dashArray: isPrimary ? '' : '5, 4',
+                            radius: radiusM,
+                            interactive: false
+                        }).addTo(layers.publicRelocation);
+
+                        const tgtIcon = L.divIcon({
+                            className: 'public-reloc-marker',
+                            html: `<div style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;background:${mainCol};color:#fff;border:2px solid #fff;border-radius:12px;padding:2px 7px;font-size:10.5px;font-weight:800;box-shadow:0 2px 6px rgba(15,23,42,0.42);transform:translate(-50%,-50%);cursor:pointer;">
+                                <span style="background:rgba(255,255,255,0.25);padding:0 4px;border-radius:6px;font-size:9.5px;">${isPrimary ? '이' : '후보'}</span>
+                                <span>${ag.agency_name}</span>
+                            </div>`,
+                            iconSize: [0, 0],
+                            iconAnchor: [0, 0]
+                        });
+
+                        const hubAddrEnc = encodeURIComponent(hub.addr || hub.name || '');
+                        const tgtPopup = `<div style="min-width:265px;max-width:320px;font-size:0.77rem;line-height:1.45;">
+                            <div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;">
+                                <span style="background:${mainCol};color:#fff;font-weight:800;font-size:0.68rem;padding:1px 6px;border-radius:4px;">이전예정지 · ${hub.priority || '유력'}</span>
+                                <span style="background:#ccfbf1;color:#115e59;border:1px solid #5eead4;font-weight:800;font-size:0.68rem;padding:1px 6px;border-radius:4px;">권역: ${ag.region_group}</span>
+                            </div>
+                            <div style="font-weight:900;font-size:0.9rem;color:#0f172a;margin-bottom:4px;">🏛️ ${ag.agency_name}</div>
+                            <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:5px;padding:6px 7px;margin-bottom:6px;font-size:0.73rem;color:#334155;">
+                                <div>• <b>유력 거점</b>: <b style="color:${mainCol};">${hub.name}</b></div>
+                                <div>• <b>표시 반경</b>: <b style="color:${mainCol};">반경 ${radiusM.toLocaleString()}m</b> (상권·거주지 수혜권)</div>
+                                <div>• <b>전체 생활권</b>: ${ag.target_area_text}</div>
+                                <div>• <b>현 수도권 본사</b>: ${ag.current_addr}</div>
+                                <div>• <b>선정 사유</b>: ${ag.reason}</div>
+                            </div>
+                            <div style="display:flex;gap:5px;">
+                                <button type="button" onclick="jumpToPublicRelocationPoint(${ag.current_lat}, ${ag.current_lng}, 15, '[${escName}] 현 수도권 본사로 이동')"
+                                    style="flex:1;padding:5px 7px;font-size:0.72rem;font-weight:800;background:#ea580c;color:#fff;border:none;border-radius:5px;cursor:pointer;">⬅️ 현주소 이동</button>
+                                <button type="button" onclick="if(typeof openAddressAnalysisModal==='function'){openAddressAnalysisModal('${hubAddrEnc}', ${hub.lat}, ${hub.lng}, '상가');}"
+                                    style="flex:1;padding:5px 7px;font-size:0.72rem;font-weight:800;background:#2563eb;color:#fff;border:none;border-radius:5px;cursor:pointer;">📊 상권·입지 분석</button>
+                            </div>
+                        </div>`;
+
+                        L.marker([hub.lat, hub.lng], { icon: tgtIcon, pane: 'unexecutedPane', zIndexOffset: isPrimary ? 735 : 725 })
+                            .bindPopup(tgtPopup, { maxWidth: 340 })
+                            .bindTooltip(`<b>[${hub.priority || '이전예정'} · ${ag.agency_name}]</b><br>${hub.name}<br>반경 ${radiusM.toLocaleString()}m · 현 본사: ${ag.current_addr}`, { direction: 'top', offset: [0, -10], className: 'custom-tooltip' })
+                            .addTo(layers.publicRelocation);
+                    });
+                }
+            });
+
+            const statusEl = document.getElementById('public-relocation-status');
+            if (statusEl) {
+                statusEl.innerHTML = `✅ 반경 <b>${radiusM.toLocaleString()}m</b> 동시 표시 · <b style="color:#dc2626;">현주소 ${curCnt}곳</b> · <b style="color:#0f766e;">이전거점 ${tgtCnt}곳</b>`;
             }
         };
 

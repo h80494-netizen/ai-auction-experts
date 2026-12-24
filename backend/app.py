@@ -4964,6 +4964,54 @@ def verify_unpaid_land_viewport(
         "message": f"토지이음 정밀검증 완료: {checked}필지 확인 (공도확정 {confirmed} · 사도제외 {private_excluded})",
     }
 
+
+@app.get("/api/map/public_agency_relocations")
+def get_map_public_agency_relocations(response: Response):
+    """2차 공공기관 지방이전(22개 기관) 현주소(수도권 본사) 및 유력 이전지역 거점 좌표 반환"""
+    if not os.path.exists(DB_PATH):
+        return {"status": "error", "message": "DB not found", "data": []}
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    exists = cur.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='public_agency_relocations'"
+    ).fetchone()
+    if not exists:
+        conn.close()
+        return {"status": "success", "count": 0, "data": []}
+    rows = cur.execute(
+        """
+        SELECT id, agency_name, region_group, current_addr, current_lat, current_lng,
+               target_area_text, target_hubs_json, reason, geocode_source, updated_at
+        FROM public_agency_relocations
+        ORDER BY id ASC
+        """
+    ).fetchall()
+    conn.close()
+    items = []
+    for r in rows:
+        try:
+            hubs = json.loads(r["target_hubs_json"] or "[]")
+        except Exception:
+            hubs = []
+        items.append({
+            "id": r["id"],
+            "agency_name": r["agency_name"],
+            "region_group": r["region_group"],
+            "current_addr": r["current_addr"],
+            "current_lat": float(r["current_lat"]),
+            "current_lng": float(r["current_lng"]),
+            "target_area_text": r["target_area_text"],
+            "target_hubs": hubs,
+            "reason": r["reason"] or "",
+            "geocode_source": r["geocode_source"] or "",
+            "updated_at": r["updated_at"] or "",
+        })
+    response.headers["Cache-Control"] = "public, max-age=600"
+    return {"status": "success", "count": len(items), "data": items}
+
+
 @app.get("/api/map/subway_lines")
 def get_map_subway_lines(response: Response):
     if not os.path.exists(DB_PATH):
