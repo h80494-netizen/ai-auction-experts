@@ -13075,6 +13075,43 @@
             `;
         }
 
+        function buildExpropriationZoneCardHtml(resData) {
+            const ex = resData && resData.expropriation_zone_judgment;
+            if (!ex || !ex.is_included) return '';
+            const isPub = (ex.zone_type || '').includes('공공택지') || (ex.zone_type || '').includes('공공주택');
+            const borderCol = isPub ? '#0284c7' : '#d97706';
+            const headerCol = isPub ? '#0c4a6e' : '#92400e';
+            const bgGrad = isPub
+                ? 'linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%)'
+                : 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)';
+            const devRestrBadge = ex.has_dev_restriction
+                ? `<span style="background:#dc2626;color:#fff;font-size:0.67rem;font-weight:800;padding:2px 7px;border-radius:999px;">🚧 개발행위허가제한 중첩</span>`
+                : '';
+            return `
+                <div class="demand-card" style="border-left: 4px solid ${borderCol}; background: ${bgGrad}; padding: 15px 16px; border: 1.5px solid ${isPub ? '#7dd3fc' : '#fcd34d'}; border-radius: 12px; margin-bottom: 14px; box-shadow: 0 3px 10px rgba(2,132,199,0.1);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                        <span style="font-size:0.88rem; font-weight:900; color:${headerCol}; display:flex; align-items:center; gap:6px;">
+                            <i class="fa-solid fa-landmark" style="color:${borderCol};"></i> 공익사업 강제수용 편입 · 토지보상 전략
+                        </span>
+                        <span style="display:flex;gap:4px;flex-wrap:wrap;">
+                            <span style="font-size:0.69rem; background:${borderCol}; color:#fff; padding:2px 8px; border-radius:999px; font-weight:800;">${ex.zone_type || '강제수용 구역'}</span>
+                            ${devRestrBadge}
+                        </span>
+                    </div>
+                    <div style="font-size:0.79rem; font-weight:800; color:${headerCol}; background:#ffffff; border:1px solid ${isPub ? '#bae6fd' : '#fde68a'}; border-radius:8px; padding:8px 10px; margin-bottom:8px;">
+                        ${ex.verdict_badge}
+                    </div>
+                    <div style="font-size:0.74rem; color:#1e293b; background:rgba(255,255,255,0.9); border-radius:7px; padding:8px 10px; line-height:1.55; word-break:keep-all;">
+                        <div>• <b>편입 사업지구</b>: <strong style="color:${headerCol};">${ex.zone_name}</strong> (${ex.stage_label || '지구지정'} · ${ex.source || 'DB'})</div>
+                        <div>• <b>근거 법령 / 시행자</b>: ${ex.law_basis || '토지보상법'} / ${ex.implementer || '공공사업시행자'}</div>
+                        <div style="margin-top:5px;">• <b>① 4단계 보상금 증액 대응</b>: <b>협의보상 → 수용재결 → 이의재결 → 행정소송</b> 절차를 활용하고, 토지보상법 제68조 <b>소유자 추천 감정평가사 선임권(면적 1/2 + 소유자 과반 동의)</b>으로 비교표준지·현황지목·시점수정을 반영해 정당보상금을 극대화하십시오.</div>
+                        <div style="margin-top:4px;">• <b>② 협의양도인택지(1,000㎡) · 대토보상 판정</b>: ${ex.hyup_land_note || ''}</div>
+                        <div style="margin-top:4px;">• <b>③ 추가 보상·세제 체크</b>: 영농손실보상(전·답·과수원), 지장물·수목 이전보상, 잔여지 매수청구(제74조), 조세특례제한법상 공익사업 양도소득세 감면(현금·채권·대토보상 차등) 및 <b>NPL 채권자 물상대위(토지보상금 압류·추심명령)</b> 가능 여부를 확인하십시오.</div>
+                    </div>
+                </div>
+            `;
+        }
+
         function buildRedevRightsJudgmentCardHtml(resData) {
             const rj = resData && resData.redevelopment_rights_judgment;
             if (!rj || !rj.verdict_badge) return '';
@@ -13774,6 +13811,7 @@
 
                     ${buildOfficialPriceTaxCardHtml(resData)}
                     ${bldgCardHtml}
+                    ${buildExpropriationZoneCardHtml(resData)}
                     ${buildUnexecutedAnalysisCardHtml(resData)}
                     ${buildRedevRightsJudgmentCardHtml(resData)}
                     ${priceCardHtml}
@@ -14400,6 +14438,7 @@
                     ${demandQuickNaverBarHtml}
                     ${buildOfficialPriceTaxCardHtml(resData)}
                     ${bldgCardHtml}
+                    ${buildExpropriationZoneCardHtml(resData)}
                     ${buildUnexecutedAnalysisCardHtml(resData)}
                     ${buildRedevRightsJudgmentCardHtml(resData)}
                     ${buildDevPlansCardHtml(resData)}
@@ -20046,11 +20085,11 @@
                 </div>
 
                 <div class="npl-no-print" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <button type="button" onclick="switchFromNplToNormalModal()"
+                    <button type="button" id="nplSwitchNormalBtn" onclick="switchFromNplToNormalModal()"
                         style="background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.25); color:#e2e8f0; padding:7px 12px; border-radius:8px; font-weight:700; font-size:0.78rem; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
                         <i class="fa-solid fa-rotate-left"></i> 일반 상권·시세 화면으로 전환
                     </button>
-                    <button type="button" onclick="openNplLinkedDemandPanel()"
+                    <button type="button" id="nplOpenRightPanelBtn" onclick="openNplLinkedDemandPanel()"
                         style="background:#059669; border:none; color:#fff; padding:7px 12px; border-radius:8px; font-weight:800; font-size:0.78rem; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
                         <i class="fa-solid fa-chart-pie"></i> 우측 입지·상권 패널 동시열기
                     </button>
@@ -20159,11 +20198,11 @@
                         style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:16px 18px; margin-bottom:18px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
                         <div
                             style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
-                            <div
+                            <div id="nplSec1Title"
                                 style="font-size:0.9rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:6px;">
                                 <span
                                     style="background:#2563eb; color:#fff; width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:0.72rem;">1</span>
-                                물건 기본자료 및 입지·상권 투자가치 체크
+                                <span id="nplSec1TitleText">물건 기본자료 및 입지·상권 투자가치 체크</span>
                             </div>
                             <button type="button" onclick="fetchNplLocationAndMarketData()"
                                 style="background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd; border-radius:7px; padding:4px 9px; font-size:0.74rem; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:4px;">
@@ -20175,7 +20214,7 @@
                             <div>
                                 <label style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">물건
                                     유형</label>
-                                <select id="nplPropType" onchange="generateNplStrategyReport()"
+                                <select id="nplPropType" onchange="applyNplPropertyTypeModeUI(); generateNplStrategyReport();"
                                     style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; font-weight:700; font-size:0.8rem;">
                                     <option value="근린상가" selected>근린상가 / 집합상가</option>
                                     <option value="상가주택">상가주택 / 근린주택</option>
@@ -20188,22 +20227,22 @@
                                     <option value="토지">토지 / 개발부지</option>
                                 </select>
                             </div>
-                            <div>
-                                <label style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">전용면적
+                            <div id="nplAreaPyeongWrap">
+                                <label id="nplAreaPyeongLabel" style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">전용면적
                                     (평)</label>
-                                <input type="number" id="nplAreaPyeong" value="35" min="1" step="0.5"
+                                <input type="number" id="nplAreaPyeong" value="35" min="0" step="0.5"
                                     oninput="onNplAreaOrAppraisalChange()"
                                     style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; font-weight:700; font-size:0.8rem; box-sizing:border-box;">
                             </div>
                             <div>
-                                <label style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">대지권/토지
+                                <label id="nplLandPyeongLabel" style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">대지권/토지
                                     (평)</label>
                                 <input type="number" id="nplLandPyeong" value="15" min="0" step="0.5"
                                     oninput="generateNplStrategyReport()"
                                     style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; font-weight:700; font-size:0.8rem; box-sizing:border-box;">
                             </div>
                             <div>
-                                <label style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">해당 층수 /
+                                <label id="nplFloorAndYearLabel" style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">해당 층수 /
                                     사용승인</label>
                                 <input type="text" id="nplFloorAndYear" value="1층 / 2018년식"
                                     oninput="generateNplStrategyReport()"
@@ -20237,7 +20276,7 @@
                                     oninput="generateNplStrategyReport()"
                                     style="width:100%; padding:6px 8px; border:1px solid #fcd34d; background:#fffbeb; border-radius:7px; font-weight:800; font-size:0.82rem; color:#92400e; box-sizing:border-box;">
                             </div>
-                            <div>
+                            <div id="nplRentWrap">
                                 <label style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">예상 월임대료
                                     (보증/월세 만원)</label>
                                 <div style="display:flex; gap:4px;">
@@ -21241,6 +21280,38 @@
             openNplAnalysisModal(d.address, d.lat, d.lng, d.property_type, d);
         };
 
+        window.applyNplPropertyTypeModeUI = function () {
+            const pt = document.getElementById('nplPropType')?.value || '근린상가';
+            const isLand = (pt === '토지');
+            const swBtn = document.getElementById('nplSwitchNormalBtn');
+            const rpBtn = document.getElementById('nplOpenRightPanelBtn');
+            const sec1Txt = document.getElementById('nplSec1TitleText');
+            const areaLbl = document.getElementById('nplAreaPyeongLabel');
+            const landLbl = document.getElementById('nplLandPyeongLabel');
+            const floorLbl = document.getElementById('nplFloorAndYearLabel');
+            const rentWrap = document.getElementById('nplRentWrap');
+
+            if (swBtn) {
+                swBtn.innerHTML = isLand
+                    ? '<i class="fa-solid fa-rotate-left"></i> 일반 토지 입지·보상 화면으로 전환'
+                    : '<i class="fa-solid fa-rotate-left"></i> 일반 상권·시세 화면으로 전환';
+            }
+            if (rpBtn) {
+                rpBtn.innerHTML = isLand
+                    ? '<i class="fa-solid fa-map-location-dot"></i> 우측 토지·보상 패널 동시열기'
+                    : '<i class="fa-solid fa-chart-pie"></i> 우측 입지·상권 패널 동시열기';
+            }
+            if (sec1Txt) {
+                sec1Txt.textContent = isLand
+                    ? '토지 기본자료 및 개발·강제수용 보상가치 체크'
+                    : '물건 기본자료 및 입지·상권 투자가치 체크';
+            }
+            if (areaLbl) areaLbl.textContent = isLand ? '건물면적 (토지 0평)' : '전용면적 (평)';
+            if (landLbl) landLbl.textContent = isLand ? '토지면적 (평) ★' : '대지권/토지 (평)';
+            if (floorLbl) floorLbl.textContent = isLand ? '지목 / 용도지역' : '해당 층수 / 사용승인';
+            if (rentWrap) rentWrap.style.display = isLand ? 'none' : 'block';
+        };
+
         window.openNplAnalysisModal = async function (address, lat = null, lng = null, propType = null, nplItemData = null) {
             await window.ensureMapRightsAndNplAccessLoaded();
             if (!window.isMapUserAllowedForRightsAndNpl()) {
@@ -21265,55 +21336,116 @@
                 addrTextEl.innerText = cnoTag + window.nplPendingContext.address;
             }
 
+            // 물건유형 정확 매핑 (select option value와 100% 일치시킴)
+            const rawPt = String((nplItemData && nplItemData.property_type) || propType || '');
+            const propSel = document.getElementById('nplPropType');
+            let mappedPt = '근린상가';
+            if (rawPt.includes('토지') || rawPt.includes('임야') || rawPt.includes('농지') || rawPt.includes('대지') || rawPt.includes('전') || rawPt.includes('답')) {
+                mappedPt = '토지';
+            } else if (rawPt.includes('아파트') || rawPt.includes('주상복합')) {
+                mappedPt = '아파트';
+            } else if (rawPt.includes('오피스텔')) {
+                mappedPt = '오피스텔';
+            } else if (rawPt.includes('다세대') || rawPt.includes('연립') || rawPt.includes('빌라')) {
+                mappedPt = '다세대연립';
+            } else if (rawPt.includes('단독') || rawPt.includes('다가구')) {
+                mappedPt = '단독다가구';
+            } else if (rawPt.includes('지산') || rawPt.includes('지식산업') || rawPt.includes('오피스')) {
+                mappedPt = '지식산업센터';
+            } else if (rawPt.includes('공장') || rawPt.includes('창고')) {
+                mappedPt = '공장창고';
+            } else if (rawPt.includes('상가주택')) {
+                mappedPt = '상가주택';
+            } else if (rawPt) {
+                mappedPt = '근린상가';
+            }
+            if (propSel) propSel.value = mappedPt;
+            const isLandInit = (mappedPt === '토지');
+
             if (nplItemData) {
-                const propSel = document.getElementById('nplPropType');
-                if (propSel && nplItemData.property_type) {
-                    const pt = String(nplItemData.property_type);
-                    if (pt.includes('아파트')) propSel.value = '아파트/주상복합';
-                    else if (pt.includes('오피스텔')) propSel.value = '오피스텔';
-                    else if (pt.includes('다세대') || pt.includes('단독')) propSel.value = '다세대/연립/다가구';
-                    else if (pt.includes('지산') || pt.includes('공장')) propSel.value = '지식산업센터/공장';
-                    else if (pt.includes('숙박')) propSel.value = '숙박시설/호텔/모텔';
-                    else if (pt.includes('토지')) propSel.value = '토지/개발부지';
-                    else propSel.value = '근린상가';
+                const arEl = document.getElementById('nplAreaPyeong');
+                const ldEl = document.getElementById('nplLandPyeong');
+                if (arEl) arEl.value = nplItemData.area_size > 0 ? Number(nplItemData.area_size).toFixed(1) : (isLandInit ? '0' : arEl.value);
+                if (ldEl && nplItemData.land_size > 0) ldEl.value = Number(nplItemData.land_size).toFixed(1);
+
+                const notesStr = String(nplItemData.special_notes || '');
+                if (isLandInit) {
+                    // 토지 물건인 경우 상가/건물 기본값(유치권 1.2억·수리비 2천만·미납관리비 1.5천만·월세 380만) 자동 초기화
+                    const fyEl = document.getElementById('nplFloorAndYear');
+                    const mCat = notesStr.match(/분류\s*:\s*([^|]+)/);
+                    if (fyEl) fyEl.value = mCat ? `지목:${mCat[1].trim()}` : '토지(지목 확인중)';
+                    const depEl = document.getElementById('nplEstDepositMan');
+                    const rntEl = document.getElementById('nplEstMonthlyRentMan');
+                    if (depEl) depEl.value = '0';
+                    if (rntEl) rntEl.value = '0';
+                    const lienCb = document.getElementById('nplRightLien');
+                    const hasRealLien = notesStr.includes('유치권');
+                    if (lienCb) lienCb.checked = hasRealLien;
+                    if (!hasRealLien) {
+                        const lcEl = document.getElementById('nplLienClaimMan');
+                        const lsEl = document.getElementById('nplLienSettleCostMan');
+                        if (lcEl) lcEl.value = '0';
+                        if (lsEl) lsEl.value = '0';
+                    }
+                    const repEl = document.getElementById('nplRepairCostMan');
+                    const mgmtEl = document.getElementById('nplUnpaidMgmtMan');
+                    if (repEl) repEl.value = '0';
+                    if (mgmtEl) mgmtEl.value = '0';
                 }
-                if (nplItemData.area_size > 0) {
-                    const arEl = document.getElementById('nplAreaPyeong');
-                    if (arEl) arEl.value = Number(nplItemData.area_size).toFixed(1);
-                }
-                if (nplItemData.land_size > 0) {
-                    const ldEl = document.getElementById('nplLandPyeong');
-                    if (ldEl) ldEl.value = Number(nplItemData.land_size).toFixed(1);
-                }
+
                 if (nplItemData.appraisal_price > 0) {
                     const apMan = Math.round(nplItemData.appraisal_price / 10000);
                     const apEl = document.getElementById('nplAppraisalMan');
                     const mkEl = document.getElementById('nplMarketValMan');
+                    const ewEl = document.getElementById('nplExpectedWinMan');
                     if (apEl) apEl.value = apMan;
-                    if (mkEl) mkEl.value = Math.round(apMan * 0.92);
+                    if (mkEl) mkEl.value = Math.round(apMan * (isLandInit ? 1.05 : 0.92));
+                    if (ewEl) ewEl.value = Math.round(apMan * 0.82);
+                    const txEl = document.getElementById('nplTaxEtcCostMan');
+                    const tpEl = document.getElementById('nplTargetProfitMan');
+                    if (txEl) txEl.value = Math.max(50, Math.round(apMan * 0.055));
+                    if (tpEl) tpEl.value = Math.max(200, Math.round(apMan * 0.12));
+                } else if (isLandInit) {
+                    // 감정전(경매예정) 토지는 상가 기본값 10억 대신 0/보정 대기 상태 표시 (demographics 로드 시 공시지가 기반 자동 추정)
+                    const apEl = document.getElementById('nplAppraisalMan');
+                    const mkEl = document.getElementById('nplMarketValMan');
+                    const mnEl = document.getElementById('nplMinBidMan');
+                    const ewEl = document.getElementById('nplExpectedWinMan');
+                    const landPyNow = parseFloat(nplItemData.land_size || 0) || 100;
+                    const estInitMan = Math.max(500, Math.round(landPyNow * 150 / 100) * 100);
+                    if (apEl) apEl.value = estInitMan;
+                    if (mkEl) mkEl.value = Math.round(estInitMan * 1.1);
+                    if (mnEl) mnEl.value = Math.round(estInitMan * 0.7);
+                    if (ewEl) ewEl.value = Math.round(estInitMan * 0.85);
+                    const txEl = document.getElementById('nplTaxEtcCostMan');
+                    const tpEl = document.getElementById('nplTargetProfitMan');
+                    if (txEl) txEl.value = Math.max(50, Math.round(estInitMan * 0.055));
+                    if (tpEl) tpEl.value = Math.max(200, Math.round(estInitMan * 0.12));
                 }
                 if (nplItemData.min_price > 0) {
                     const mnMan = Math.round(nplItemData.min_price / 10000);
                     const mnEl = document.getElementById('nplMinBidMan');
                     if (mnEl) mnEl.value = mnMan;
                 }
-                if (nplItemData.special_notes) {
+                if (notesStr) {
                     const memoEl = document.getElementById('nplCustomMemo');
                     if (memoEl) {
                         const cnoPrefix = nplItemData.case_no ? `사건번호: ${nplItemData.case_no} | ` : '';
-                        memoEl.value = `${cnoPrefix}${nplItemData.special_notes}`;
+                        memoEl.value = `${cnoPrefix}${notesStr}`;
                     }
-                    const mClaim = String(nplItemData.special_notes).match(/채권청구액:([0-9,]+)원/);
+                    const mClaim = notesStr.match(/채권청구액:([0-9,]+)원/);
                     if (mClaim) {
                         const claimWon = parseFloat(mClaim[1].replace(/,/g, '')) || 0;
                         if (claimWon > 0) {
-                            const claimMan = Math.round(claimWon / 10000);
+                            const claimMan = Math.max(1, Math.round(claimWon / 10000));
                             const maxClaimEl = document.getElementById('nplMaxClaimMan');
-                            if (maxClaimEl) maxClaimEl.value = Math.round(claimMan * 1.2);
+                            if (maxClaimEl) maxClaimEl.value = Math.max(1, Math.round(claimMan * 1.2));
                         }
                     }
                 }
             }
+
+            applyNplPropertyTypeModeUI();
 
             const modal = document.getElementById('nplAnalysisModal');
             if (modal) modal.style.display = 'flex';
@@ -21330,9 +21462,12 @@
         window.openNplLinkedDemandPanel = function () {
             const ctx = window.nplPendingContext || currentAddrQuery || {};
             const propType = document.getElementById('nplPropType')?.value || '근린상가';
-            const areaPy = parseFloat(document.getElementById('nplAreaPyeong')?.value) || 35;
+            const isLand = (propType === '토지');
+            const areaPy = isLand
+                ? (parseFloat(document.getElementById('nplLandPyeong')?.value) || 100)
+                : (parseFloat(document.getElementById('nplAreaPyeong')?.value) || 35);
             const areaSqm = (areaPy * 3.30578).toFixed(1);
-            const floorStr = (document.getElementById('nplFloorAndYear')?.value || '1층').split('/')[0].trim();
+            const floorStr = isLand ? '토지' : (document.getElementById('nplFloorAndYear')?.value || '1층').split('/')[0].trim();
             if (typeof openDemandPanel === 'function') {
                 openDemandPanel(ctx.lat || 37.5665, ctx.lng || 126.9780, null, ctx.address || '지정 주소지', propType, areaSqm, floorStr, '1대');
             }
@@ -21466,69 +21601,128 @@
             const box = document.getElementById('nplLocValueCheckBox');
             const badge = document.getElementById('nplLocQuickBadge');
 
+            const propTypeNow = document.getElementById('nplPropType')?.value || '근린상가';
+            const isLandMode = (propTypeNow === '토지');
+            const landPyNow = parseFloat(document.getElementById('nplLandPyeong')?.value) || 0;
+            const areaPyNow = parseFloat(document.getElementById('nplAreaPyeong')?.value) || 35;
+            const areaSqmQuery = isLandMode ? (landPyNow * 3.305785).toFixed(1) : (areaPyNow * 3.305785).toFixed(1);
+
             if (box) {
-                box.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color:#0284c7;"></i> 반경 500m 배후수요 · 건축물대장 · 역세권 · 상권 및 시세 데이터를 분석 중입니다...`;
+                box.innerHTML = isLandMode
+                    ? `<i class="fa-solid fa-spinner fa-spin" style="color:#0284c7;"></i> 토지이음 규제·공공택지지구(강제수용) 편입 여부·공시지가 및 개발호재를 분석 중입니다...`
+                    : `<i class="fa-solid fa-spinner fa-spin" style="color:#0284c7;"></i> 반경 500m 배후수요 · 건축물대장 · 역세권 · 상권 및 시세 데이터를 분석 중입니다...`;
             }
 
             try {
-                const demoRes = await fetch(`/api/map/demographics?lat=${lat}&lng=${lng}`);
+                const demoUrl = `/api/map/demographics?lat=${lat}&lng=${lng}&address=${encodeURIComponent(ctx.address || '')}&property_type=${encodeURIComponent(propTypeNow)}&area_size=${encodeURIComponent(areaSqmQuery)}`;
+                const demoRes = await fetch(demoUrl);
                 const demoJson = await demoRes.json();
                 const d = (demoJson && demoJson.data) ? demoJson.data : (demoJson || {});
                 window.nplState.locationData = d;
 
-                // 건축물대장 연식/층수/용도지역 자동 반영
                 const bp = d.building_profile || {};
-                const rawApr = bp.use_apr_day ? String(bp.use_apr_day).slice(0, 4) : '';
-                const grndFlr = bp.grnd_flr_cnt ? `총 ${bp.grnd_flr_cnt}층` : '';
+                const lp = (d.land_profile && d.land_profile.land_summary) ? d.land_profile.land_summary : {};
+                const exJudge = d.expropriation_zone_judgment || null;
+
                 const fyInput = document.getElementById('nplFloorAndYear');
-                if (fyInput && (rawApr || grndFlr)) {
-                    const curFlr = (fyInput.value || '1층').split('/')[0].trim();
-                    fyInput.value = `${curFlr} / ${rawApr ? rawApr + '년식' : ''} ${grndFlr}`.trim();
-                }
-
-                // 주변 실거래 격자 평당가 또는 네이버 시세 기반 추정 시세 자동 보정
-                const rp = d.realprice_grid_summary || d.realprice_summary || {};
-                const avgPyeongPriceMan = Number(rp.avg_pyeong_price_man || rp.pyeong_price_man || 0);
-                const areaPy = parseFloat(document.getElementById('nplAreaPyeong')?.value) || 35;
-
-                if (avgPyeongPriceMan > 0 && areaPy > 0) {
-                    const estMarket = Math.round((avgPyeongPriceMan * areaPy) / 100) * 100;
-                    if (estMarket > 5000) {
-                        const mInput = document.getElementById('nplMarketValMan');
+                if (isLandMode) {
+                    const jimokVal = lp.jimok || (exJudge && exJudge.jimok) || '';
+                    const zoningVal = lp.zoning || bp.zoning || d.zoning_name || '';
+                    if (fyInput && (jimokVal || zoningVal)) {
+                        fyInput.value = `${jimokVal ? '지목:' + jimokVal : fyInput.value.split('/')[0].trim()}${zoningVal ? ' / ' + zoningVal : ''}`.trim();
+                    }
+                    // 감정전 토지인 경우 V-World 개별공시지가 × 공익사업 보상배수(1.45배) 기반 시세/보상가 자동 보정
+                    const offTotWon = Number(lp.official_price_total || 0) || (Number(bp.official_price_sqm || 0) * (landPyNow * 3.305785));
+                    const hasRealAppraisal = Boolean(ctx.nplItemData && ctx.nplItemData.appraisal_price > 0);
+                    if (!hasRealAppraisal && offTotWon > 1000000) {
+                        const mult = (exJudge && exJudge.is_included) ? 1.50 : 1.35;
+                        const estCompMan = Math.max(100, Math.round((offTotWon * mult) / 10000 / 10) * 10);
                         const aInput = document.getElementById('nplAppraisalMan');
+                        const mInput = document.getElementById('nplMarketValMan');
                         const wInput = document.getElementById('nplExpectedWinMan');
                         const minInput = document.getElementById('nplMinBidMan');
-                        if (mInput) mInput.value = estMarket;
-                        if (aInput) aInput.value = Math.round(estMarket * 1.08 / 100) * 100;
-                        if (wInput) wInput.value = Math.round(estMarket * 0.85 / 100) * 100;
-                        if (minInput) minInput.value = Math.round(estMarket * 0.70 / 100) * 100;
+                        if (aInput) aInput.value = Math.round(estCompMan * 0.92);
+                        if (mInput) mInput.value = estCompMan;
+                        if (wInput) wInput.value = Math.round(estCompMan * 0.80);
+                        if (minInput) minInput.value = Math.round(estCompMan * 0.65);
+                    }
+                } else {
+                    const rawApr = bp.use_apr_day ? String(bp.use_apr_day).slice(0, 4) : '';
+                    const grndFlr = bp.grnd_flr_cnt ? `총 ${bp.grnd_flr_cnt}층` : '';
+                    if (fyInput && (rawApr || grndFlr)) {
+                        const curFlr = (fyInput.value || '1층').split('/')[0].trim();
+                        fyInput.value = `${curFlr} / ${rawApr ? rawApr + '년식' : ''} ${grndFlr}`.trim();
+                    }
+                    const rp = d.realprice_grid_summary || d.realprice_summary || {};
+                    const avgPyeongPriceMan = Number(rp.avg_pyeong_price_man || rp.pyeong_price_man || 0);
+                    if (avgPyeongPriceMan > 0 && areaPyNow > 0) {
+                        const estMarket = Math.round((avgPyeongPriceMan * areaPyNow) / 100) * 100;
+                        if (estMarket > 5000) {
+                            const mInput = document.getElementById('nplMarketValMan');
+                            const aInput = document.getElementById('nplAppraisalMan');
+                            const wInput = document.getElementById('nplExpectedWinMan');
+                            const minInput = document.getElementById('nplMinBidMan');
+                            if (mInput) mInput.value = estMarket;
+                            if (aInput) aInput.value = Math.round(estMarket * 1.08 / 100) * 100;
+                            if (wInput) wInput.value = Math.round(estMarket * 0.85 / 100) * 100;
+                            if (minInput) minInput.value = Math.round(estMarket * 0.70 / 100) * 100;
+                        }
                     }
                 }
 
-                const resPop = Number(d.residential_pop || d.res_pop || 18500);
-                const workPop = Number(d.workplace_pop || d.work_pop || 6400);
-                const floatPop = Number(d.floating_pop || d.road_flow_avg || 32000);
-                const zoningName = bp.zoning || d.zoning_name || '일반상업/준주거/주거지역';
-                const subDist = d.nearest_subway_dist ? `${Math.round(d.nearest_subway_dist)}m` : '역세권 생활권';
-                const subName = d.nearest_subway_name || '주요 전철역';
+                const resPop = Number(d.residential_pop || d.res_pop || (d.demographics && d.demographics.resident_pop) || 0);
+                const workPop = Number(d.workplace_pop || d.work_pop || (d.demographics && d.demographics.worker_pop) || 0);
+                const floatPop = Number(d.floating_pop || d.road_flow_avg || 0);
+                const zoningName = lp.zoning || bp.zoning || d.zoning_name || '용도지역 확인중';
+                const subDist = (d.subway_proximity && d.subway_proximity.closest_station && d.subway_proximity.closest_station.distance)
+                    ? `${Math.round(d.subway_proximity.closest_station.distance)}m`
+                    : (d.nearest_subway_dist ? `${Math.round(d.nearest_subway_dist)}m` : '광역 교통권');
+                const subName = (d.subway_proximity && d.subway_proximity.closest_station && d.subway_proximity.closest_station.name)
+                    ? d.subway_proximity.closest_station.name
+                    : (d.nearest_subway_name || '인근 전철/IC');
 
                 if (badge) {
-                    badge.innerHTML = `✅ ${zoningName} · 배후 ${(resPop + workPop).toLocaleString()}명 · 일유동 ${floatPop.toLocaleString()}명 연동완료`;
+                    if (exJudge && exJudge.is_included) {
+                        badge.style.background = '#0284c7';
+                        badge.style.color = '#ffffff';
+                        badge.innerHTML = `🏛️ [강제수용 편입] ${exJudge.zone_name} · ${zoningName}`;
+                    } else if (isLandMode) {
+                        badge.innerHTML = `🗺️ 토지 모드 · ${zoningName} · 대지 ${landPyNow}평 연동완료`;
+                    } else {
+                        badge.innerHTML = `✅ ${zoningName} · 배후 ${(resPop + workPop).toLocaleString()}명 · 일유동 ${floatPop.toLocaleString()}명 연동완료`;
+                    }
                 }
                 if (box) {
+                    const exHtml = (exJudge && exJudge.is_included)
+                        ? `<div style="margin-top:5px; padding:6px 8px; border-radius:6px; background:#e0f2fe; border:1.5px solid #0284c7; color:#0c4a6e; font-weight:800;">🏛️ <b>공공택지·공익사업 강제수용 편입 감지 (${exJudge.zone_name})</b><br><span style="font-weight:600; font-size:0.72rem;">${exJudge.zone_type} (${exJudge.stage_label})${exJudge.has_dev_restriction ? ' · 🚧 개발행위허가제한 중첩' : ''} ➔ 우측 리포트에 강제수용 토지보상·물상대위 전략 자동 반영됨</span></div>`
+                        : '';
                     const rjNpl = d.redevelopment_rights_judgment;
                     const rjNplHtml = (rjNpl && rjNpl.verdict_badge)
                         ? `<div style="margin-top:4px; padding:4px 7px; border-radius:6px; background:${rjNpl.is_cash_liquidation_risk ? '#fef2f2' : '#ecfdf5'}; border:1px solid ${rjNpl.is_cash_liquidation_risk ? '#fecaca' : '#a7f3d0'}; color:${rjNpl.is_cash_liquidation_risk ? '#991b1b' : '#065f46'}; font-weight:700;">• <b>재개발·재건축 현금청산 판정 (${rjNpl.zone_title})</b>: ${rjNpl.relation_str} ➔ <b>${rjNpl.verdict_badge}</b></div>`
                         : '';
-                    box.innerHTML = `
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; font-weight:800; color:#0369a1; margin-bottom:3px;">
-                            <span><i class="fa-solid fa-circle-check" style="color:#0284c7;"></i> 입지·상권 실측 데이터 연동 완료 (${zoningName})</span>
-                            <span style="background:#0284c7; color:#fff; padding:1px 7px; border-radius:999px; font-size:0.7rem;">교통: ${subName} (${subDist})</span>
-                        </div>
-                        <div>• <b>배후수요</b>: 주거인구 <b>${resPop.toLocaleString()}명</b> · 직장인구 <b>${workPop.toLocaleString()}명</b> · 일유동인구 <b>${floatPop.toLocaleString()}명</b></div>
-                        <div>• <b>건축물스펙</b>: ${bp.main_purps_cd_nm || '근린생활/주거시설'} · 건폐율 ${bp.bc_rat || '-'}% · 용적률 ${bp.vl_rat || '-'}%</div>
-                        ${rjNplHtml}
-                    `;
+                    if (isLandMode) {
+                        const offSqmTxt = (lp.official_price_sqm || bp.official_price_sqm) ? `${Number(lp.official_price_sqm || bp.official_price_sqm).toLocaleString()}원/㎡` : '토지이음 확인';
+                        box.innerHTML = `
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; font-weight:800; color:#0369a1; margin-bottom:3px;">
+                                <span><i class="fa-solid fa-map-location-dot" style="color:#0284c7;"></i> 토지 개발·보상 실측 데이터 연동 완료 (${zoningName})</span>
+                                <span style="background:#0284c7; color:#fff; padding:1px 7px; border-radius:999px; font-size:0.7rem;">토지면적 ${landPyNow}평 (${(landPyNow * 3.305785).toFixed(0)}㎡)</span>
+                            </div>
+                            <div>• <b>지목 / 개별공시지가</b>: ${lp.jimok || (exJudge && exJudge.jimok) || '토지'} · 공시지가 <b>${offSqmTxt}</b> · 교통 ${subName} (${subDist})</div>
+                            ${exHtml}
+                            ${rjNplHtml}
+                        `;
+                    } else {
+                        box.innerHTML = `
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; font-weight:800; color:#0369a1; margin-bottom:3px;">
+                                <span><i class="fa-solid fa-circle-check" style="color:#0284c7;"></i> 입지·상권 실측 데이터 연동 완료 (${zoningName})</span>
+                                <span style="background:#0284c7; color:#fff; padding:1px 7px; border-radius:999px; font-size:0.7rem;">교통: ${subName} (${subDist})</span>
+                            </div>
+                            <div>• <b>배후수요</b>: 주거인구 <b>${resPop.toLocaleString()}명</b> · 직장인구 <b>${workPop.toLocaleString()}명</b> · 일유동인구 <b>${floatPop.toLocaleString()}명</b></div>
+                            <div>• <b>건축물스펙</b>: ${bp.main_purps_cd_nm || '근린생활/주거시설'} · 건폐율 ${bp.bc_rat || '-'}% · 용적률 ${bp.vl_rat || '-'}%</div>
+                            ${exHtml}
+                            ${rjNplHtml}
+                        `;
+                    }
                 }
             } catch (e) {
                 console.warn('NPL location fetch fallback:', e);
@@ -21544,23 +21738,25 @@
             const ctx = window.nplPendingContext || currentAddrQuery || {};
             const address = ctx.address || '지정 주소지';
             const propType = document.getElementById('nplPropType')?.value || '근린상가';
-            const areaPy = parseFloat(document.getElementById('nplAreaPyeong')?.value) || 35;
-            const landPy = parseFloat(document.getElementById('nplLandPyeong')?.value) || 15;
-            const floorAndYear = document.getElementById('nplFloorAndYear')?.value || '1층 / 2018년식';
+            const isLandMode = (propType === '토지');
+            const areaPy = parseFloat(document.getElementById('nplAreaPyeong')?.value) || 0;
+            const landPy = parseFloat(document.getElementById('nplLandPyeong')?.value) || 0;
+            const landSqm = Math.round(landPy * 3.305785 * 10) / 10;
+            const floorAndYear = document.getElementById('nplFloorAndYear')?.value || (isLandMode ? '토지' : '1층 / 2018년식');
 
-            const appraisalMan = parseFloat(document.getElementById('nplAppraisalMan')?.value) || 100000;
-            const marketValMan = parseFloat(document.getElementById('nplMarketValMan')?.value) || 92000;
-            const minBidMan = parseFloat(document.getElementById('nplMinBidMan')?.value) || 64000;
-            const expectedWinMan = parseFloat(document.getElementById('nplExpectedWinMan')?.value) || 78000;
-            const estDepositMan = parseFloat(document.getElementById('nplEstDepositMan')?.value) || 5000;
-            const estRentMan = parseFloat(document.getElementById('nplEstMonthlyRentMan')?.value) || 380;
+            const appraisalMan = parseFloat(document.getElementById('nplAppraisalMan')?.value) || 10000;
+            const marketValMan = parseFloat(document.getElementById('nplMarketValMan')?.value) || Math.round(appraisalMan * 0.95);
+            const minBidMan = parseFloat(document.getElementById('nplMinBidMan')?.value) || Math.round(appraisalMan * 0.7);
+            const expectedWinMan = parseFloat(document.getElementById('nplExpectedWinMan')?.value) || Math.round(appraisalMan * 0.82);
+            const estDepositMan = isLandMode ? 0 : (parseFloat(document.getElementById('nplEstDepositMan')?.value) || 0);
+            const estRentMan = isLandMode ? 0 : (parseFloat(document.getElementById('nplEstMonthlyRentMan')?.value) || 0);
 
             const loanStruct = window.nplState.loanStructure || '일반대출';
             const tier = window.nplState.financialTier || 1;
             const ratio = window.nplState.maxClaimRatio || 120;
 
-            const maxClaimMan = parseFloat(document.getElementById('nplMaxClaimMan')?.value) || 84000;
-            const principalMan = parseFloat(document.getElementById('nplPrincipalMan')?.value) || Math.round(maxClaimMan / (ratio / 100));
+            const maxClaimMan = parseFloat(document.getElementById('nplMaxClaimMan')?.value) || 100;
+            const principalMan = parseFloat(document.getElementById('nplPrincipalMan')?.value) || Math.max(1, Math.round(maxClaimMan / (ratio / 100)));
             const seniorClaimMan = parseFloat(document.getElementById('nplSeniorClaimMan')?.value) || 0;
             const normalRate = parseFloat(document.getElementById('nplNormalRate')?.value) || 5.2;
             const defaultRate = parseFloat(document.getElementById('nplDefaultRate')?.value) || 8.2;
@@ -21572,7 +21768,7 @@
             const unpaidMgmtMan = parseFloat(document.getElementById('nplUnpaidMgmtMan')?.value) || 0;
             const priorityTaxMan = parseFloat(document.getElementById('nplPriorityTaxMan')?.value) || 0;
             const taxEtcMan = parseFloat(document.getElementById('nplTaxEtcCostMan')?.value) || 0;
-            const targetProfitMan = parseFloat(document.getElementById('nplTargetProfitMan')?.value) || 8000;
+            const targetProfitMan = parseFloat(document.getElementById('nplTargetProfitMan')?.value) || 0;
             const pledgeLtvPct = parseFloat(document.getElementById('nplPledgeLtvPct')?.value) || 70;
             const customMemo = document.getElementById('nplCustomMemo')?.value || '';
 
@@ -21583,15 +21779,13 @@
             const hasIllegalBldg = document.getElementById('nplRightIllegalBldg')?.checked;
 
             // 1. 채권최고액 120%, 130%, 140% 원금 및 연체이자 정밀 산출
-            const p120 = Math.round(maxClaimMan / 1.20);
-            const p130 = Math.round(maxClaimMan / 1.30);
-            const p140 = Math.round(maxClaimMan / 1.40);
+            const p120 = Math.max(1, Math.round(maxClaimMan / 1.20));
+            const p130 = Math.max(1, Math.round(maxClaimMan / 1.30));
+            const p140 = Math.max(1, Math.round(maxClaimMan / 1.40));
 
-            // 연체기간 동안 발생한 연체이자 및 총 채권청구액(원리금 합계)
             const accruedInterestMan = Math.round(principalMan * (defaultRate / 100) * (defaultMonths / 12));
-            const auctionExecCostMan = Math.round(Math.max(500, appraisalMan * 0.012)); // 경매/공매 집행비용 추정
+            const auctionExecCostMan = Math.round(Math.min(500, Math.max(50, appraisalMan * 0.012)));
             const totalClaimRawMan = principalMan + accruedInterestMan;
-            // 채권최고액 한도(Cap) 내 유효 배당가능 채권액
             const effectiveClaimCapMan = Math.min(maxClaimMan, totalClaimRawMan);
             const excessUncoveredInterestMan = Math.max(0, totalClaimRawMan - maxClaimMan);
 
@@ -21599,73 +21793,123 @@
             const totalDirectAddCostMan = lienSettleMan + repairMan + unpaidMgmtMan + taxEtcMan;
             const totalPriorDeductionMan = auctionExecCostMan + priorityTaxMan + seniorClaimMan;
 
-            // 3. 배당가능 재원 및 원금 수준(OPB) 금융기관 협상 제시가격 산출
-            // (A) 유입(실물 취득 후 시장가치 실현) 기준 최대 채권매입 가능 상한가
+            // 3. 배당가능 재원 및 원금 수준(OPB) 금융기관 협상 제시가격 산출 (소액 채권 비례 하한 적용!)
             const maxBuyForInflowMan = Math.max(0, marketValMan - totalPriorDeductionMan - totalDirectAddCostMan - targetProfitMan);
-            // (B) 배당(제3자 낙찰가 기준 본건 NPL 배당가능액)
             const distributableToNplMan = Math.max(0, Math.min(effectiveClaimCapMan, expectedWinMan - totalPriorDeductionMan));
 
-            // 금융기관 원금 수준(OPB) 협상 3단계 제시가격
-            // - 1차 협상 제시가 (보수적 오퍼): 대출원금(OPB)에서 유치권·미납관리비·수리비 리스크를 차감한 금액 또는 원금의 86% 중 합리적 수준
-            const offerStep1Man = Math.max(1000, Math.min(principalMan - Math.round((lienSettleMan + unpaidMgmtMan + repairMan) * 0.8), Math.round(principalMan * 0.88)));
-            // - 2차 목표 타결가 (원금 수준 매입 타겟): 연체이자 전액 감면(Waive) + 원금 수준(OPB 94%~100% 또는 최대 매입가능가 이내)
-            const offerStep2TargetPrincipalMan = Math.max(offerStep1Man, Math.min(principalMan, maxBuyForInflowMan));
-            // - 3차 협상 마지노선 (Walk-away 상한선): 최소 목표수익의 60%를 방어하는 한도
-            const offerStep3LimitMan = Math.max(offerStep2TargetPrincipalMan, Math.min(effectiveClaimCapMan, marketValMan - totalPriorDeductionMan - totalDirectAddCostMan - Math.round(targetProfitMan * 0.5)));
+            const minOfferFloorMan = Math.max(1, Math.round(principalMan * 0.65));
+            const offerStep1Man = Math.max(minOfferFloorMan, Math.min(principalMan - Math.round((lienSettleMan + unpaidMgmtMan + repairMan) * 0.8), Math.round(principalMan * 0.88)));
+            const offerStep2TargetPrincipalMan = Math.max(offerStep1Man, Math.min(principalMan, maxBuyForInflowMan > 0 ? maxBuyForInflowMan : principalMan));
+            const offerStep3LimitMan = Math.max(offerStep2TargetPrincipalMan, Math.min(effectiveClaimCapMan, Math.round(principalMan * 1.05)));
 
             const principalRatioOfTarget = principalMan > 0 ? ((offerStep2TargetPrincipalMan / principalMan) * 100).toFixed(1) : '100.0';
-            const discountFromTotalClaim = totalClaimRawMan - offerStep2TargetPrincipalMan;
+            const discountFromTotalClaim = Math.max(0, totalClaimRawMan - offerStep2TargetPrincipalMan);
 
-            // 4. 입지·상권 기반 투자가치 점수 및 등급 산출
+            // 4. 입지·공공택지 강제수용 편입 판별 및 투자가치 산출
             const d = window.nplState.locationData || {};
-            const resPop = Number(d.residential_pop || d.res_pop || 18500);
-            const workPop = Number(d.workplace_pop || d.work_pop || 6400);
-            const floatPop = Number(d.floating_pop || d.road_flow_avg || 32000);
+            const exJudge = d.expropriation_zone_judgment || null;
+            const isExpropriationZone = Boolean(exJudge && exJudge.is_included);
+            const resPop = Number(d.residential_pop || d.res_pop || (d.demographics && d.demographics.resident_pop) || 0);
+            const workPop = Number(d.workplace_pop || d.work_pop || (d.demographics && d.demographics.worker_pop) || 0);
+            const floatPop = Number(d.floating_pop || d.road_flow_avg || 0);
             const annualGrossRentMan = (estRentMan * 12) + Math.round(estDepositMan * 0.045);
             const totalInflowInvestCostMan = offerStep2TargetPrincipalMan + totalPriorDeductionMan + totalDirectAddCostMan;
-            const estCapRatePct = totalInflowInvestCostMan > 0 ? ((annualGrossRentMan / totalInflowInvestCostMan) * 100).toFixed(2) : '0.00';
+            const estCapRatePct = (!isLandMode && totalInflowInvestCostMan > 0) ? ((annualGrossRentMan / totalInflowInvestCostMan) * 100).toFixed(2) : '0.00';
             const safetyMarginMan = marketValMan - totalInflowInvestCostMan;
             const safetyMarginPct = marketValMan > 0 ? ((safetyMarginMan / marketValMan) * 100).toFixed(1) : '0.0';
 
-            let investGrade = 'A (매수 적극검토)';
-            let investGradeColor = '#059669';
-            if (safetyMarginMan >= 12000 && parseFloat(estCapRatePct) >= 5.5) {
+            let investGrade = isExpropriationZone ? 'A+ (공공택지 강제수용 보상·물상대위 핵심 검토)' : 'A (매수 적극검토)';
+            let investGradeColor = isExpropriationZone ? '#0284c7' : '#059669';
+            if (!isExpropriationZone && safetyMarginMan >= 12000 && parseFloat(estCapRatePct) >= 5.5) {
                 investGrade = 'S (초우량 안전마진 · 원금수준 매입 강력추천)';
                 investGradeColor = '#2563eb';
-            } else if (safetyMarginMan < 3000) {
+            } else if (!isExpropriationZone && safetyMarginMan < 3000) {
                 investGrade = 'B+ (원금 대비 추가 할인협상 필수)';
                 investGradeColor = '#d97706';
             }
 
-            // 5. 3대 출구전략(Exit Strategy) 정량 시뮬레이션
-            // [전략 1] 유입전략 (Self-Bidding + 채권상계 + 리모델링/유치권 해지 후 보유임대 또는 시세 매각)
-            // 방어입찰가: 채권최고액 범위 내에서 최대한 높게 써서(totalPriorDeductionMan + effectiveClaimCapMan 또는 marketValMan 중 작은 값) 추후 매각 시 양도세 과표 절감
+            // 5. 3대 출구전략 정량 시뮬레이션
             const defensiveBidCapMan = Math.min(marketValMan, totalPriorDeductionMan + effectiveClaimCapMan);
             const taxShieldGainMan = Math.max(0, defensiveBidCapMan - (offerStep2TargetPrincipalMan + totalPriorDeductionMan));
-            const estCapitalGainTaxSavedMan = Math.round(taxShieldGainMan * 0.22); // 양도세/법인세 약 22% 절세 효과
+            const estCapitalGainTaxSavedMan = Math.round(taxShieldGainMan * 0.22);
             const inflowNetProfitMan = marketValMan - totalInflowInvestCostMan;
-            const equityInvestedMan = Math.round(offerStep2TargetPrincipalMan * (1 - pledgeLtvPct / 100)) + totalDirectAddCostMan;
+            const equityInvestedMan = Math.max(10, Math.round(offerStep2TargetPrincipalMan * (1 - pledgeLtvPct / 100)) + totalDirectAddCostMan);
             const inflowRoePct = equityInvestedMan > 0 ? ((inflowNetProfitMan / equityInvestedMan) * 100).toFixed(1) : '0.0';
 
-            // [전략 2] 배당전략 (제3자 낙찰 유도 및 배당수익 실현)
-            // 배당 시에는 수리비/미납관리비/취득세가 들지 않음! (단, 질권대출 이자 및 채권매입 부대비용 약 1.5%만 발생)
-            const dividendHoldingCostMan = Math.round(offerStep2TargetPrincipalMan * (pledgeLtvPct / 100) * 0.065 * 0.5); // 6개월 질권이자
+            const dividendHoldingCostMan = Math.round(offerStep2TargetPrincipalMan * (pledgeLtvPct / 100) * 0.065 * 0.5);
             const dividendNetProfitMan = distributableToNplMan - offerStep2TargetPrincipalMan - dividendHoldingCostMan;
-            const dividendEquityMan = Math.max(1000, Math.round(offerStep2TargetPrincipalMan * (1 - pledgeLtvPct / 100)));
+            const dividendEquityMan = Math.max(10, Math.round(offerStep2TargetPrincipalMan * (1 - pledgeLtvPct / 100)));
             const dividendRoePct = ((dividendNetProfitMan / dividendEquityMan) * 100).toFixed(1);
 
-            // [전략 3] 재매각 전략 (Loan Sale / 유치권 합의 또는 임차인 MD 세팅 후 채권·우선수익권 전매)
-            // 유치권 리스크를 선제 합의(lienSettleMan 투입)하여 정상 물건화한 뒤 원금+프리미엄(시장가의 88% 수준)에 후속 투자자에게 채권 전매
-            const resaleTargetPriceMan = Math.min(effectiveClaimCapMan, Math.round(offerStep2TargetPrincipalMan + lienSettleMan + (inflowNetProfitMan * 0.65)));
+            const resaleTargetPriceMan = Math.min(effectiveClaimCapMan, Math.round(offerStep2TargetPrincipalMan + lienSettleMan + Math.max(0, inflowNetProfitMan * 0.45)));
             const resaleNetProfitMan = resaleTargetPriceMan - offerStep2TargetPrincipalMan - lienSettleMan - dividendHoldingCostMan;
-            const resaleRoePct = ((resaleNetProfitMan / Math.max(1000, dividendEquityMan + lienSettleMan)) * 100).toFixed(1);
+            const resaleRoePct = ((resaleNetProfitMan / Math.max(10, dividendEquityMan + lienSettleMan)) * 100).toFixed(1);
 
-            // 최적 출구전략 추천 판정
-            let bestExitTitle = '① 유입전략 (방어입찰 채권상계 후 밸류애드 매각/임대)';
-            let bestExitReason = `유치권 협상(${formatManToEonMan(lienSettleMan)}) 및 수리(${formatManToEonMan(repairMan)})를 통해 실질 담보가치를 정상화할 경우 예상 처분 순수익이 ${formatManToEonMan(inflowNetProfitMan)}(ROE ${inflowRoePct}%)으로 가장 높고, 방어입찰가(${formatManToEonMan(defensiveBidCapMan)}) 설정을 통해 약 ${formatManToEonMan(estCapitalGainTaxSavedMan)}의 양도세 절세 효과를 동시에 확보할 수 있습니다.`;
-            if (dividendNetProfitMan > inflowNetProfitMan * 0.85 && dividendNetProfitMan > 4000) {
+            let bestExitTitle = isExpropriationZone
+                ? `① 공익사업 강제수용 보상전략 (물상대위 우선회수 또는 유입 후 정당보상 수령)`
+                : (isLandMode ? '① 토지 유입전략 (방어입찰·채권상계 후 개발·보상 차익 실현)' : '① 유입전략 (방어입찰 채권상계 후 밸류애드 매각/임대)');
+            let bestExitReason = isExpropriationZone
+                ? `본 필지는 <b>${exJudge.zone_name}(${exJudge.zone_type})</b> 강제수용 구역에 직접 편입되어 있습니다. 소액·선순위 NPL 채권자는 보상금 지급 전 <b>물상대위(토지보상금 채권압류·추심명령)</b>로 경매 절차보다 신속하게 원리금을 회수할 수 있으며, 직접 낙찰(유입) 시에는 토지보상법상 4단계 증액 대응(협의→수용재결→이의재결→행정소송)으로 정당보상 차익을 실현할 수 있습니다.`
+                : (isLandMode
+                    ? `토지 면적 ${landPy}평(${landSqm}㎡) 기준 예상 시장·보상가(${formatManToEonMan(marketValMan)}) 대비 총 투입원가(${formatManToEonMan(totalInflowInvestCostMan)})로 순수익 ${formatManToEonMan(inflowNetProfitMan)}(ROE ${inflowRoePct}%) 확보가 가능합니다.`
+                    : `유치권 협상(${formatManToEonMan(lienSettleMan)}) 및 수리(${formatManToEonMan(repairMan)})를 통해 실질 담보가치를 정상화할 경우 예상 처분 순수익이 ${formatManToEonMan(inflowNetProfitMan)}(ROE ${inflowRoePct}%)으로 가장 높고, 방어입찰가(${formatManToEonMan(defensiveBidCapMan)}) 설정을 통해 약 ${formatManToEonMan(estCapitalGainTaxSavedMan)}의 양도세 절세 효과를 동시에 확보할 수 있습니다.`);
+            if (!isExpropriationZone && dividendNetProfitMan > inflowNetProfitMan * 0.85 && dividendNetProfitMan > 500) {
                 bestExitTitle = '② 배당전략 (제3자 낙찰 유도 단기 배당차익 실현)';
-                bestExitReason = `수리비·미납관리비·명도 부담 없이도 제3자 예상 낙찰가(${formatManToEonMan(expectedWinMan)})에서 ${formatManToEonMan(distributableToNplMan)} 배당 회수가 가능하여 단기 순수익 ${formatManToEonMan(dividendNetProfitMan)}(ROE ${dividendRoePct}%)을 신속히 실현할 수 있습니다. (단, 유찰 시 2차로 유입전략 전환 병행)`;
+                bestExitReason = `취득세·명도 부담 없이 제3자 예상 낙찰가(${formatManToEonMan(expectedWinMan)})에서 ${formatManToEonMan(distributableToNplMan)} 배당 회수가 가능하여 단기 순수익 ${formatManToEonMan(dividendNetProfitMan)}(ROE ${dividendRoePct}%)을 신속히 실현할 수 있습니다.`;
+            }
+
+            // 공공택지지구·공익사업 강제수용 보상 전략 전용 챕터 HTML
+            let expropriationChapterHtml = '';
+            if (isExpropriationZone) {
+                const eligible1000 = landSqm >= 1000;
+                const hyupVerdict = landSqm > 0
+                    ? (eligible1000
+                        ? `<b style="color:#059669;">✅ 단독 협의양도인택지 면적 요건 충족 (${landSqm.toLocaleString()}㎡ / ${landPy}평 ≥ 1,000㎡)</b> — 지구지정 공람공고일 이전 취득·전부 협의양도 조건 충족 시 단독주택용지 공급 신청 가능`
+                        : `<b style="color:#b45309;">⚠️ 단독 협의양도인택지 기준(1,000㎡ ≈ 302.5평) 미달 (본건 ${landSqm.toLocaleString()}㎡ / ${landPy}평)</b> — 단독택지 대신 <b>① 현금보상 감정가 극대화(이의재결·행정소송)</b> 또는 <b>② 대토보상(현금보상액 범위 내 상업/주거용지 대토)</b> · <b>③ 인접 필지 합산 전략</b>이 핵심입니다.`)
+                    : (exJudge.hyup_land_note || '');
+                const isFarmland = /(전|답|과수원|농지)/.test(floorAndYear + ' ' + customMemo + ' ' + (exJudge.jimok || ''));
+                expropriationChapterHtml = `
+                    <!-- 공공택지지구·공익사업 강제수용 보상전략 및 NPL 물상대위 대응 -->
+                    <div style="border:2px solid #0284c7; border-radius:12px; background:#f0f9ff; margin-bottom:26px; box-shadow:0 3px 12px rgba(2,132,199,0.12);">
+                        <div style="background:linear-gradient(135deg,#0c4a6e,#0284c7); color:#ffffff; padding:12px 18px; border-radius:10px 10px 0 0; font-size:0.9rem; font-weight:800; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <span><i class="fa-solid fa-landmark" style="color:#fde68a;"></i> 🏛️ [핵심] 공공택지지구 강제수용 편입 토지보상 전략 & NPL 물상대위 대응</span>
+                            <span style="font-size:0.75rem; background:rgba(255,255,255,0.2); padding:2px 9px; border-radius:999px;">${exJudge.zone_name} (${exJudge.stage_label})</span>
+                        </div>
+                        <div style="padding:18px 20px; font-size:0.82rem; color:#0f172a; line-height:1.7;">
+                            <div style="background:#ffffff; border:1px solid #7dd3fc; border-radius:9px; padding:11px 14px; margin-bottom:14px;">
+                                <div>• <b>편입 공익사업 구역</b>: <strong style="color:#0369a1;">${exJudge.zone_name}</strong> (${exJudge.zone_type} · ${exJudge.stage_label})${exJudge.has_dev_restriction ? ' <span style="background:#fee2e2;color:#b91c1c;padding:1px 6px;border-radius:4px;font-weight:800;font-size:0.72rem;">🚧 개발행위허가제한지역 중첩</span>' : ''}</div>
+                                <div>• <b>적용 법령 및 사업시행자</b>: ${exJudge.law_basis} / ${exJudge.implementer}</div>
+                                <div>• <b>협의양도인택지·대토보상 자동 판정</b>: ${hyupVerdict}</div>
+                            </div>
+
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+                                <div style="background:#ffffff; border:1px solid #bae6fd; border-radius:9px; padding:12px 14px;">
+                                    <div style="font-weight:900; color:#0c4a6e; margin-bottom:6px; font-size:0.84rem;">① 토지보상법 4단계 보상금 증액 전략</div>
+                                    <div style="font-size:0.79rem; color:#334155; line-height:1.62;">
+                                        1) <b>협의보상(감정평가)</b>: 토지보상법 제68조 <b>소유자 추천 감정평가사 선임권</b>(보상대상 면적 1/2 + 소유자 과반 동의)을 행사해 비교표준지 선정·이용상황(현황지목)·시점수정을 유리하게 반영.<br>
+                                        2) <b>수용재결 → 이의재결</b>: 협의가 불만족스러우면 수용재결 신청 후 보상금을 수령(이의유보 필수!)한 뒤 중앙토지수용위원회 이의재결로 평균 3~8% 추가 증액.<br>
+                                        3) <b>보상금증액 행정소송</b>: 이의재결서 수령일로부터 60일(또는 수용재결 90일) 내 행정소송 법원감정으로 최종 정당보상금 확보.
+                                    </div>
+                                </div>
+                                <div style="background:#ffffff; border:1px solid #bae6fd; border-radius:9px; padding:12px 14px;">
+                                    <div style="font-weight:900; color:#0c4a6e; margin-bottom:6px; font-size:0.84rem;">② NPL 채권자 전용 강제수용 출구전략</div>
+                                    <div style="font-size:0.79rem; color:#334155; line-height:1.62;">
+                                        1) <b>물상대위권 행사(민법 제370·342조)</b>: 공익사업 수용보상금이 채무자에게 지급되기 전, 사업시행자(LH·GH 등)를 제3채무자로 <b>토지보상금 채권압류 및 추심명령</b>을 송달하여 경매 유찰 없이 채권 원리금 최우선 회수.<br>
+                                        2) <b>유입(직접 낙찰) 후 수용보상 차익</b>: 감정전·유찰 저가 구간에서 낙찰(취득) 후 공익사업 수용보상금(통상 개별공시지가 × 1.3~1.8배+) 수령.<br>
+                                        3) <b>채권매입 주의</b>: 수용재결·보상공탁 시 근저당권은 소멸하고 보상금 채권으로 전환되므로 <b>지급 전 압류 시점 관리</b>가 절대 핵심입니다.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:9px; padding:10px 14px; font-size:0.79rem; color:#1e3a8a; line-height:1.6;">
+                                <b>③ 추가 보상항목 및 세제 체크리스트</b>:
+                                ${isFarmland ? '<b>[농지(전·답) 특화]</b> 자경·적법 임차 시 <b>영농손실보상(2년분)</b> 및 비닐하우스·관정·수목 등 지장물 보상 누락 여부 점검 · ' : '지장물·영업·수목 이전보상 및 '}
+                                일부 편입 시 <b>잔여지 매수청구(토지보상법 제74조)</b> 검토 ·
+                                <b>조세특례제한법 제77조 공익사업 수용 양도세 감면</b>(사업인정고시일 2년 이전 취득 요건: 현금보상 10% · 채권보상 15~40% · 대토보상 40%, 최신 세법 한도 확인 필수).
+                            </div>
+                        </div>
+                    </div>
+                `;
             }
 
             const tierNameMap = {
@@ -21759,7 +22003,7 @@
                     <div>
                         <div style="font-size:0.76rem; font-weight:800; color:#ea580c; letter-spacing:0.5px;">AI AUCTION EXPERTS · NPL INVESTMENT & NEGOTIATION REPORT</div>
                         <h3 style="margin:6px 0 0 0; font-size:1.28rem; font-weight:900; color:#0f172a; line-height:1.4;">
-                            ${address} <span style="font-size:0.98rem; color:#2563eb;">[${propType} · ${areaPy}평]</span>
+                            ${address} <span style="font-size:0.98rem; color:#2563eb;">[${isLandMode ? `토지 · ${landPy}평(${landSqm}㎡)` : `${propType} · ${areaPy}평`}]</span>
                         </h3>
                     </div>
                     <div style="text-align:right;">
@@ -21786,23 +22030,30 @@
                         <div style="font-size:0.73rem; color:#9a3412; font-weight:800; margin-top:3px;">원금(OPB)의 ${principalRatioOfTarget}% 수준</div>
                     </div>
                     <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:10px; padding:14px 14px;">
-                        <div style="font-size:0.75rem; color:#065f46; font-weight:700;">예상 최대 순수익 (유입 기준)</div>
+                        <div style="font-size:0.75rem; color:#065f46; font-weight:700;">${isExpropriationZone ? '예상 수용보상 차익 (유입 기준)' : '예상 최대 순수익 (유입 기준)'}</div>
                         <div style="font-size:1.1rem; font-weight:900; color:#047857; margin-top:5px;">${formatManToEonMan(inflowNetProfitMan)}</div>
-                        <div style="font-size:0.73rem; color:#059669; font-weight:800; margin-top:3px;">ROE ${inflowRoePct}% · 임대수익률 ${estCapRatePct}%</div>
+                        <div style="font-size:0.73rem; color:#059669; font-weight:800; margin-top:3px;">${isLandMode ? `ROE ${inflowRoePct}% · 안전마진 ${safetyMarginPct}%` : `ROE ${inflowRoePct}% · 임대수익률 ${estCapRatePct}%`}</div>
                     </div>
                 </div>
 
+                ${expropriationChapterHtml}
+
                 ${docSectionHtml}
 
-                <!-- 제1장: 입지 및 상권분석 기반 투자가치 체크 -->
+                <!-- 제1장: 입지 및 투자가치 체크 (토지 vs 건물 자동 분기) -->
                 <div style="border:1px solid #cbd5e1; border-radius:12px; background:#ffffff; margin-bottom:26px; box-shadow:0 2px 6px rgba(0,0,0,0.03);">
                     <div style="background:#0f172a; color:#ffffff; padding:12px 18px; border-radius:11px 11px 0 0; font-size:0.9rem; font-weight:800; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                        <span><i class="fa-solid fa-map-location-dot" style="color:#60a5fa;"></i> 제1장. 입지 및 상권분석을 통한 담보물 투자가치 체크</span>
-                        <span style="font-size:0.76rem; color:#93c5fd;">전용 ${areaPy}평 (대지 ${landPy}평) · ${floorAndYear}</span>
+                        <span><i class="fa-solid fa-map-location-dot" style="color:#60a5fa;"></i> ${isLandMode ? '제1장. 토지 입지·지목·용도지역 및 개발·보상가치 진단' : '제1장. 입지 및 상권분석을 통한 담보물 투자가치 체크'}</span>
+                        <span style="font-size:0.76rem; color:#93c5fd;">${isLandMode ? `토지 ${landPy}평 (${landSqm}㎡) · ${floorAndYear}` : `전용 ${areaPy}평 (대지 ${landPy}평) · ${floorAndYear}`}</span>
                     </div>
                     <div style="padding:18px 20px; font-size:0.84rem; line-height:1.75; color:#1e293b; background:#f8fafc; border-radius:0 0 11px 11px;">
-                        <div style="margin-bottom:8px;">• <b>상권·배후수요 진단</b>: 반경 500m 내 배후 주거인구 <b>${resPop.toLocaleString()}명</b>, 직장인구 <b>${workPop.toLocaleString()}명</b>, 일평균 유동인구 <b>${floatPop.toLocaleString()}명</b>이 형성된 입지로, ${propType} 기준 임대수요(추정 보증금 ${formatManToEonMan(estDepositMan)} / 월세 ${formatManToEonMan(estRentMan)}, 연 환산수익률 <b>${estCapRatePct}%</b>)가 뒷받침됩니다.</div>
-                        <div>• <b>투자가치 및 담보안전성 판정</b>: 주변 실거래·네이버 시세 기준 적정 시장가치는 <b>${formatManToEonMan(marketValMan)}</b>(평당 약 ${Math.round(marketValMan / Math.max(1, areaPy)).toLocaleString()}만원)으로, 제반 리스크 비용(${formatManToEonMan(totalDirectAddCostMan)})과 원금 수준 매입가(${formatManToEonMan(offerStep2TargetPrincipalMan)})를 합산한 총 투자원가(<b>${formatManToEonMan(totalInflowInvestCostMan)}</b>) 대비 <b>${formatManToEonMan(safetyMarginMan)}(안전마진율 ${safetyMarginPct}%)</b>의 확실한 가치 상승 여력이 확인됩니다.</div>
+                        ${isLandMode ? `
+                            <div style="margin-bottom:8px;">• <b>토지 입지·개발/수용 진단</b>: 본건은 <b>토지 ${landPy}평(${landSqm}㎡ · ${floorAndYear})</b> 물건으로${isExpropriationZone ? ` <b style="color:#0284c7;">${exJudge.zone_name}(${exJudge.zone_type}) 강제수용 구역에 직접 편입</b>되어 있어 일반 상권 임대수익이 아닌 <b>공익사업 토지보상금·대토보상·물상대위 회수</b>가 핵심 투자가치 기준입니다.` : ' 접도조건(4m 이상 도로 접면), 지목변경·농지/산지전용 인허가 가능성, 주변 광역 개발호재 및 도시계획시설 편입 여부가 담보가치를 좌우합니다.'}</div>
+                            <div>• <b>토지 담보가치 및 안전마진 판정</b>: 기준 시장·예상보상가치는 <b>${formatManToEonMan(marketValMan)}</b>(평당 약 ${Math.round(marketValMan / Math.max(1, landPy || 1)).toLocaleString()}만원)으로, 제반 비용(${formatManToEonMan(totalDirectAddCostMan)})과 원금 수준 매입가(${formatManToEonMan(offerStep2TargetPrincipalMan)})를 합산한 총 투입원가(<b>${formatManToEonMan(totalInflowInvestCostMan)}</b>) 대비 <b>${formatManToEonMan(safetyMarginMan)}(안전마진율 ${safetyMarginPct}%)</b>가 산출됩니다.</div>
+                        ` : `
+                            <div style="margin-bottom:8px;">• <b>상권·배후수요 진단</b>: 반경 500m 내 배후 주거인구 <b>${resPop.toLocaleString()}명</b>, 직장인구 <b>${workPop.toLocaleString()}명</b>, 일평균 유동인구 <b>${floatPop.toLocaleString()}명</b>이 형성된 입지로, ${propType} 기준 임대수요(추정 보증금 ${formatManToEonMan(estDepositMan)} / 월세 ${formatManToEonMan(estRentMan)}, 연 환산수익률 <b>${estCapRatePct}%</b>)가 뒷받침됩니다.</div>
+                            <div>• <b>투자가치 및 담보안전성 판정</b>: 주변 실거래·네이버 시세 기준 적정 시장가치는 <b>${formatManToEonMan(marketValMan)}</b>(평당 약 ${Math.round(marketValMan / Math.max(1, areaPy)).toLocaleString()}만원)으로, 제반 리스크 비용(${formatManToEonMan(totalDirectAddCostMan)})과 원금 수준 매입가(${formatManToEonMan(offerStep2TargetPrincipalMan)})를 합산한 총 투자원가(<b>${formatManToEonMan(totalInflowInvestCostMan)}</b>) 대비 <b>${formatManToEonMan(safetyMarginMan)}(안전마진율 ${safetyMarginPct}%)</b>의 확실한 가치 상승 여력이 확인됩니다.</div>
+                        `}
                     </div>
                 </div>
 

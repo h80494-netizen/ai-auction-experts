@@ -7749,6 +7749,192 @@ def get_map_demographics(
     except Exception as tax_e:
         logging.warning(f"Official price tax exemption evaluation error: {tax_e}")
 
+    expropriation_zone_judgment = None
+    try:
+        def _pt_in_ring_ex(px: float, py: float, ring: list) -> bool:
+            inside = False
+            n_r = len(ring)
+            if n_r < 3:
+                return False
+            j_r = n_r - 1
+            for i_r in range(n_r):
+                xi, yi = float(ring[i_r][0]), float(ring[i_r][1])
+                xj, yj = float(ring[j_r][0]), float(ring[j_r][1])
+                if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / ((yj - yi) or 1e-12) + xi):
+                    inside = not inside
+                j_r = i_r
+            return inside
+
+        def _pt_in_gj_ex(px: float, py: float, gj_str: str) -> bool:
+            if not gj_str:
+                return False
+            try:
+                obj = json.loads(gj_str)
+            except Exception:
+                return False
+            geom = (obj.get("geometry") or {}) if isinstance(obj, dict) and obj.get("type") == "Feature" else obj
+            if not isinstance(geom, dict):
+                return False
+            gt = geom.get("type")
+            coords = geom.get("coordinates")
+            if not coords:
+                return False
+            if gt == "Polygon":
+                return bool(coords and _pt_in_ring_ex(px, py, coords[0]))
+            if gt == "MultiPolygon":
+                for poly in coords:
+                    if poly and _pt_in_ring_ex(px, py, poly[0]):
+                        return True
+            return False
+
+        def _fix_cp949_mojibake(s: str) -> str:
+            t = str(s or "").strip()
+            if not t:
+                return ""
+            try:
+                if any(0x80 <= ord(ch) <= 0xFF for ch in t):
+                    return t.encode("latin1").decode("cp949")
+            except Exception:
+                pass
+            return t
+
+        _ex_conn = sqlite3.connect(DB_PATH, timeout=15)
+        _ex_cur = _ex_conn.cursor()
+        matched_zones = []
+        has_dev_restriction = False
+
+        # 1) zoning_polygons 내 공공주택지구·공공택지·국가/첨단산단·도시개발구역 정밀 Point-in-Polygon 검사
+        if _ex_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='zoning_polygons'").fetchone():
+            z_rows = _ex_cur.execute(
+                """
+                SELECT name, propel_cd, geojson FROM zoning_polygons
+                WHERE min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ?
+                  AND (
+                      propel_cd IN ('공공주택지구_예정', '산업단지_예정')
+                      OR name LIKE '%공공주택%' OR name LIKE '%공공택지%' OR name LIKE '%택지개발%'
+                      OR name LIKE '%국가산단%' OR name LIKE '%첨단산단%' OR name LIKE '%신도시%'
+                  )
+                LIMIT 30
+                """,
+                (lat, lat, lng, lng),
+            ).fetchall()
+            for z_nm, z_pcd, z_gj in z_rows:
+                if _pt_in_gj_ex(lng, lat, z_gj or ""):
+                    nm_s = str(z_nm or "").strip()
+                    pcd_s = str(z_pcd or "").strip()
+                    is_pub = ("공공주택" in nm_s) or ("공공택지" in nm_s) or ("택지개발" in nm_s) or ("공공주택지구" in pcd_s)
+                    z_type = "공공택지·공공주택지구" if is_pub else "국가·일반산업단지(예정)"
+                    m_stage = re.search(r"\[([^\]]+)\]", nm_s)
+                    stage_lbl = m_stage.group(1).strip() if m_stage else "지구지정·사업추진"
+                    clean_nm = re.sub(r"^공공주택·신도시지구\s*\(|^산업단지[^\(]*\(", "", nm_s).rstrip(")")
+                    clean_nm = re.sub(r"\[[^\]]+\]\s*", "", clean_nm).strip() or nm_s
+                    matched_zones.append({
+                        "zone_type": z_type,
+                        "zone_name": clean_nm,
+                        "raw_name": nm_s,
+                        "stage_label": stage_lbl,
+                        "source": "지도 DB(공공택지·산단 도면)",
+                        "priority": 1 if is_pub else 2,
+                    })
+
+        # 2) district_units 내 개발행위허가제한지역·택지지구 검사 (CP949 깨짐 자동 복원)
+        if _ex_cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='district_units'").fetchone():
+            d_rows = _ex_cur.execute(
+                "SELECT name, geojson FROM district_units WHERE min_lat <= ? AND max_lat >= ? AND min_lng <= ? AND max_lng >= ? LIMIT 25",
+                (lat, lat, lng, lng),
+            ).fetchall()
+            for d_nm, d_gj in d_rows:
+                fixed_nm = _fix_cp949_mojibake(d_nm or "")
+                if not fixed_nm:
+                    continue
+                if "개발행위허가제한" in fixed_nm and _pt_in_gj_ex(lng, lat, d_gj or ""):
+                    has_dev_restriction = True
+                elif any(k in fixed_nm for k in ("공공주택", "공공택지", "택지개발", "보금자리")) and _pt_in_gj_ex(lng, lat, d_gj or ""):
+                    matched_zones.append({
+                        "zone_type": "공공택지·공공주택지구",
+                        "zone_name": fixed_nm,
+                        "raw_name": fixed_nm,
+                        "stage_label": "지구지정·고시",
+                        "source": "지구단위·택지 DB",
+                        "priority": 1,
+                    })
+        _ex_conn.close()
+
+        # 3) 토지이음(eum_context) 공식 규제정보 교차 보강
+        for zn in _eum_all_zones:
+            zs = str(zn or "").strip()
+            if "개발행위허가제한" in zs:
+                has_dev_restriction = True
+            if any(k in zs for k in ("공공주택지구", "택지개발지구", "보금자리주택지구", "국가산업단지", "일반산업단지")):
+                is_pub = any(k in zs for k in ("공공주택", "택지개발", "보금자리"))
+                matched_zones.append({
+                    "zone_type": "공공택지·공공주택지구" if is_pub else "국가·일반산업단지",
+                    "zone_name": zs,
+                    "raw_name": zs,
+                    "stage_label": "토지이음 공식지정",
+                    "source": "토지이음(V-World)",
+                    "priority": 1 if is_pub else 2,
+                })
+
+        if matched_zones:
+            matched_zones.sort(key=lambda x: x["priority"])
+            top_z = matched_zones[0]
+            all_names = []
+            for mz in matched_zones:
+                if mz["zone_name"] not in all_names:
+                    all_names.append(mz["zone_name"])
+            is_pub_top = "공공택지" in top_z["zone_type"] or "공공주택" in top_z["zone_type"]
+            law_basis = (
+                "「공공주택 특별법」 · 「공익사업을 위한 토지 등의 취득 및 보상에 관한 법률(토지보상법)」"
+                if is_pub_top
+                else "「산업입지 및 개발에 관한 법률」 · 「토지보상법」"
+            )
+            implementer = "LH(한국토지주택공사) · GH/지방공사 등 공공사업시행자" if is_pub_top else "국가·지자체·LH/산단공 등 공익사업시행자"
+            # 면적(㎡) 기준 협의양도인택지(1,000㎡ 기준) 자동 판별
+            area_sqm_est = float(norm_area_size or 0)
+            if area_sqm_est <= 0 and land_prof and isinstance(land_prof.get("land_summary"), dict):
+                area_sqm_est = float(land_prof["land_summary"].get("land_area_sqm") or 0)
+            if area_sqm_est <= 0 and bldg_prof:
+                area_sqm_est = float(bldg_prof.get("land_area_sqm") or 0)
+            area_py_est = round(area_sqm_est / 3.305785, 1) if area_sqm_est > 0 else 0.0
+            eligible_1000 = bool(area_sqm_est >= 1000.0)
+            if area_sqm_est > 0:
+                hyup_note = (
+                    f"본건 추정 면적 {area_sqm_est:,.1f}㎡({area_py_est}평)는 협의양도인택지 기준(1,000㎡ 이상)을 충족하여 단독택지 공급 신청 자격 검토 가능(지구지정 공람공고일 이전 취득 요건 필수 확인)."
+                    if eligible_1000
+                    else f"본건 추정 면적 {area_sqm_est:,.1f}㎡({area_py_est}평)는 단독 협의양도인택지 기준(1,000㎡ ≈ 302.5평) 미달이므로, 현금보상 감정평가 극대화(소유자 추천 평가사 + 이의재결/행정소송) 또는 대토보상·인접필지 보유 합산 전략이 유리합니다."
+                )
+            else:
+                hyup_note = "협의양도인택지 수급 요건(1,000㎡ 이상, 공람공고일 이전 취득·전부 협의양도)과 대토보상(현금보상액 범위 내) 선택 유불리를 반드시 비교하십시오."
+
+            expropriation_zone_judgment = {
+                "is_included": True,
+                "zone_type": top_z["zone_type"],
+                "zone_name": top_z["zone_name"],
+                "all_zone_names": all_names,
+                "stage_label": top_z["stage_label"],
+                "source": top_z["source"],
+                "has_dev_restriction": has_dev_restriction,
+                "law_basis": law_basis,
+                "implementer": implementer,
+                "area_sqm": round(area_sqm_est, 1),
+                "area_pyeong": area_py_est,
+                "eligible_1000sqm": eligible_1000,
+                "hyup_land_note": hyup_note,
+                "jimok": _resolved_jimok or "",
+                "verdict_badge": f"🏛️ [강제수용 편입] {top_z['zone_name']} ({top_z['zone_type']}) — 토지보상법 보상전략 필수 대상",
+            }
+            comparison_comments.insert(
+                0,
+                f"🏛️ <strong>[강제수용 편입 확정] {top_z['zone_name']} ({top_z['zone_type']} · {top_z['stage_label']})</strong>"
+                + (" · 🚧 개발행위허가제한지역 중첩" if has_dev_restriction else "")
+                + f"\n└ <strong>[보상 원칙]</strong> {law_basis}에 따라 공공사업시행자({implementer})가 <strong>강제수용(협의매수→수용재결→이의재결→행정소송)</strong>하는 구역입니다."
+                + "\n└ <strong>[감정평가 증액 전략]</strong> 토지보상법 제68조 <strong>소유자 추천 감정평가사 선임권(면적 1/2·소유자 과반 동의)</strong>을 행사하여 비교표준지 선정·현황지목 반영·시점수정으로 정당보상금(통상 공시지가 대비 1.3~1.8배+)을 극대화하십시오."
+                + f"\n└ <strong>[택지·대토·세제]</strong> {hyup_note} 공익사업 수용 시 영농손실보상(전·답·과수원)·지장물 이전보상·잔여지 매수청구(제74조) 및 조세특례제한법상 양도세 감면(현금·채권·대토보상 차등 감면)을 함께 검토하십시오."
+            )
+    except Exception as ex_err:
+        logging.warning(f"Expropriation zone detection warning: {ex_err}")
+
     return {
         "status": "success",
         "is_land": is_land,
@@ -7767,6 +7953,7 @@ def get_map_demographics(
         "development_plans_5km": dev_plans_5km,
         "usage_change_guide": usage_change_guide,
         "redevelopment_rights_judgment": eum_context.get("redevelopment_rights_judgment"),
+        "expropriation_zone_judgment": expropriation_zone_judgment,
         "unexecuted_analysis": unexecuted_analysis,
         "assessment": {
             "class": demand_assessment,
