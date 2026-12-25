@@ -44,6 +44,44 @@ def _norm_dist(name: str) -> str:
     return s.lower()
 
 
+SIDO_BOUNDS = {
+    "서울": (37.41, 37.71, 126.76, 127.19),
+    "인천": (37.00, 37.82, 124.55, 126.82),
+    "경기": (36.85, 38.32, 126.35, 127.88),
+}
+
+
+def _extract_sido(text: str) -> str:
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    if any(k in s for k in ("서울특별시", "서울시", "서울교육")) or s.startswith("서울"):
+        return "서울"
+    if any(k in s for k in ("인천광역시", "인천시", "인천교육")) or s.startswith("인천"):
+        return "인천"
+    if any(k in s for k in ("경기도", "경기교육")) or s.startswith("경기"):
+        return "경기"
+    return ""
+
+
+def _extract_sgg(text: str) -> str:
+    s = str(text or "").strip()
+    m = re.search(r"(?:서울특별시|서울시|인천광역시|인천시|경기도|서울|인천|경기)\s+([가-힣]+(?:시|군|구))", s)
+    if m:
+        return m.group(1)
+    m2 = re.search(r"([가-힣]{2,5}(?:시|군|구))", s)
+    if m2 and not m2.group(1).endswith(("특별시", "광역시")):
+        return m2.group(1)
+    return ""
+
+
+def _coord_in_sido(lat: float, lng: float, sido: str) -> bool:
+    if not sido or sido not in SIDO_BOUNDS:
+        return 33.0 <= lat <= 39.0 and 124.5 <= lng <= 131.0
+    la1, la2, ln1, ln2 = SIDO_BOUNDS[sido]
+    return la1 <= lat <= la2 and ln1 <= lng <= ln2
+
+
 def _point_in_ring(lng: float, lat: float, ring: List[List[float]]) -> bool:
     inside = False
     n = len(ring)
@@ -107,15 +145,26 @@ def simplify_coords_precision(obj: Any, decimals: int = 5, stride: int = 1) -> A
 
 
 def vworld_geocode_school(name: str, addr: str = "") -> Optional[Tuple[float, float]]:
-    for q in [name, f"{addr} {name}".strip(), addr]:
-        if not q:
-            continue
+    sido = _extract_sido(addr) or _extract_sido(name)
+    sgg = _extract_sgg(addr)
+    queries = []
+    if addr:
+        queries.append(f"{addr} {name}".strip())
+    if sido and sgg:
+        queries.append(f"{sido} {sgg} {name}".strip())
+    if sido:
+        queries.append(f"{sido} {name}".strip())
+    if addr:
+        queries.append(addr)
+    queries.append(name)
+
+    for q in dict.fromkeys(q for q in queries if q):
         try:
             r = requests.get(
                 "https://api.vworld.kr/req/search",
                 params={
                     "service": "search", "request": "search", "version": "2.0",
-                    "crs": "EPSG:4326", "size": "3", "page": "1",
+                    "crs": "EPSG:4326", "size": "5", "page": "1",
                     "query": q, "type": "place", "format": "json",
                     "key": VWORLD_KEY,
                 },
@@ -125,9 +174,12 @@ def vworld_geocode_school(name: str, addr: str = "") -> Optional[Tuple[float, fl
             items = r.get("response", {}).get("result", {}).get("items") or []
             for it in items:
                 pt = it.get("point") or {}
+                item_addr = (it.get("address") or {}).get("road") or (it.get("address") or {}).get("parcel") or ""
+                if sido and item_addr and _extract_sido(item_addr) and _extract_sido(item_addr) != sido:
+                    continue
                 if pt.get("x") and pt.get("y"):
                     lat, lng = float(pt["y"]), float(pt["x"])
-                    if 33.0 <= lat <= 39.0 and 124.5 <= lng <= 131.0:
+                    if _coord_in_sido(lat, lng, sido):
                         return round(lat, 6), round(lng, 6)
         except Exception:
             pass
@@ -178,9 +230,9 @@ def fetch_vworld_middle_school_districts() -> List[Dict[str, Any]]:
     return features
 
 
-def parse_excel_school_to_district() -> Dict[str, str]:
-    """중학교학군.xlsx (학군별지역 시트)에서 중학교명 -> 공식 학군명 매핑 추출."""
-    mapping: Dict[str, str] = {}
+def parse_excel_school_to_district() -> Dict[Tuple[str, str], str]:
+    """중학교학군.xlsx (학군별지역 시트)에서 (시도, 중학교명) -> 공식 학군명 매핑 추출."""
+    mapping: Dict[Tuple[str, str], str] = {}
     if not os.path.exists(DIST_EXCEL):
         return mapping
     df = pd.read_excel(DIST_EXCEL, sheet_name="학군별지역")
@@ -189,6 +241,9 @@ def parse_excel_school_to_district() -> Dict[str, str]:
         group = str(row.iloc[1] or "").strip()
         if not group or group == "nan" or group == "학교 군별":
             continue
+        sido = _extract_sido(region)
+        if not sido:
+            sido = "서울" if region == "서울" else ("인천" if region == "인천" else "경기")
         for ci in (2, 3, 4):
             val = str(row.iloc[ci] or "").strip()
             if not val or val == "nan":
@@ -198,9 +253,9 @@ def parse_excel_school_to_district() -> Dict[str, str]:
                 if len(tok) < 2 or tok in ("남", "공학", "여"):
                     continue
                 if not tok.endswith("중") and not tok.endswith("중학교"):
-                    mapping[tok + "중학교"] = group
-                    mapping[tok + "중"] = group
-                mapping[tok] = group
+                    mapping[(sido, tok + "중학교")] = group
+                    mapping[(sido, tok + "중")] = group
+                mapping[(sido, tok)] = group
     return mapping
 
 
@@ -212,8 +267,9 @@ def run_build():
     df_r.columns = headers
     df_r["비율_num"] = pd.to_numeric(df_r["비율"], errors="coerce")
 
-    rate_by_exact: Dict[str, float] = {}
-    rate_by_norm: Dict[str, float] = {}
+    rate_records: List[Dict[str, Any]] = []
+    rate_by_sido_norm: Dict[Tuple[str, str], float] = {}
+    rate_by_sido_sgg_norm: Dict[Tuple[str, str, str], float] = {}
     elite_10_schools: List[Dict[str, Any]] = []
 
     for _, row in df_r.iterrows():
@@ -225,40 +281,78 @@ def run_build():
         addr = str(row.get("주소") or "").strip()
         if addr == "nan":
             addr = ""
-        rate_by_exact[nm] = pct
-        rate_by_norm[_norm_school(nm)] = pct
+        sido = _extract_sido(addr) or _extract_sido(nm)
+        sgg = _extract_sgg(addr)
+        nk = _norm_school(nm)
+        rate_records.append({"name": nm, "norm": nk, "sido": sido, "sgg": sgg, "rate": pct, "address": addr})
+        if sido:
+            rate_by_sido_norm[(sido, nk)] = pct
+            if sgg:
+                rate_by_sido_sgg_norm[(sido, sgg, nk)] = pct
         if pct >= 10.0:
             elite_10_schools.append({
                 "name": nm,
-                "norm": _norm_school(nm),
+                "norm": nk,
+                "sido": sido,
+                "sgg": sgg,
                 "rate": pct,
                 "address": addr,
             })
 
-    print(f"[Excel] Total schools with rates={len(rate_by_exact)}, >=10% elite middle schools={len(elite_10_schools)}")
+    print(f"[Excel] Total schools with rates={len(rate_records)}, >=10% elite middle schools={len(elite_10_schools)}")
 
-    # 2. DB middle_schools.special_hs_rate 실데이터 갱신 + 10%↑ 학교 좌표 매칭
+    # 2. DB middle_schools.special_hs_rate 시·도 교차검증 갱신 + 오좌표 중복행 정리 + 10%↑ 학교 좌표 매칭
     conn = sqlite3.connect(DB_PATH, timeout=30)
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
 
+    # 기존 오좌표 행(주소 시도와 좌표 시도가 불일치하는 중복 삽입행 등) 정리
+    all_ms = [dict(r) for r in cur.execute("SELECT id, name, address, lat, lng FROM middle_schools").fetchall()]
+    bad_ids = []
+    for r in all_ms:
+        r_sido = _extract_sido(r["address"] or "") or _extract_sido(r["name"] or "")
+        if r["lat"] and r["lng"] and r_sido and not _coord_in_sido(float(r["lat"]), float(r["lng"]), r_sido):
+            bad_ids.append(r["id"])
+    if bad_ids:
+        cur.executemany("DELETE FROM middle_schools WHERE id = ?", [(i,) for i in bad_ids])
+        print(f"[DB middle_schools] Removed {len(bad_ids)} cross-sido corrupted rows (e.g. wrong coords).")
+
+    # 기존 진학률 초기화 후 (시도, 시군구, 학교명) 기준으로만 정확 매칭
+    cur.execute("UPDATE middle_schools SET special_hs_rate = 0 WHERE special_hs_rate > 0")
     ms_rows = [dict(r) for r in cur.execute("SELECT id, name, address, lat, lng FROM middle_schools").fetchall()]
-    db_coord_by_norm: Dict[str, Tuple[float, float, str]] = {}
+    db_candidates_by_sido_norm: Dict[Tuple[str, str], List[Tuple[float, float, str, str]]] = {}
     updated_ms = 0
     for r in ms_rows:
         nm = str(r["name"] or "").strip()
+        addr = str(r["address"] or "").strip()
         nk = _norm_school(nm)
-        if r["lat"] and r["lng"]:
-            db_coord_by_norm[nk] = (float(r["lat"]), float(r["lng"]), str(r["address"] or ""))
-        pct = rate_by_exact.get(nm) or rate_by_norm.get(nk)
+        r_sido = _extract_sido(addr) or _extract_sido(nm)
+        r_sgg = _extract_sgg(addr)
+        if r["lat"] and r["lng"] and r_sido and _coord_in_sido(float(r["lat"]), float(r["lng"]), r_sido):
+            db_candidates_by_sido_norm.setdefault((r_sido, nk), []).append((float(r["lat"]), float(r["lng"]), addr, r_sgg))
+
+        pct = None
+        if r_sido and r_sgg:
+            pct = rate_by_sido_sgg_norm.get((r_sido, r_sgg, nk))
+        if pct is None and r_sido:
+            pct = rate_by_sido_norm.get((r_sido, nk))
         if pct is not None:
             cur.execute("UPDATE middle_schools SET special_hs_rate = ? WHERE id = ?", (pct, r["id"]))
             updated_ms += 1
 
-    # 10%↑ 중학교 중 좌표가 DB에 없는 학교는 V-World 지오코딩 + middle_schools 보강
+    # 10%↑ 중학교 좌표 매칭 (반드시 같은 시·도 + 가능하면 같은 시군구 우선; 없으면 V-World 시·도 검증 지오코딩)
     geocoded = 0
     for sc in elite_10_schools:
-        hit = db_coord_by_norm.get(sc["norm"])
+        cands = db_candidates_by_sido_norm.get((sc["sido"], sc["norm"]), [])
+        hit = None
+        if cands:
+            if sc["sgg"]:
+                for c in cands:
+                    if c[3] == sc["sgg"] or sc["sgg"] in c[2]:
+                        hit = c
+                        break
+            if hit is None:
+                hit = cands[0]
         if hit:
             sc["lat"], sc["lng"] = hit[0], hit[1]
             if not sc["address"]:
@@ -279,7 +373,7 @@ def run_build():
     with_coords = sum(1 for s in elite_10_schools if s["lat"] is not None)
     print(f"[DB middle_schools] Updated rates={updated_ms}, geocoded missing 10%+={geocoded}, 10%+ with coords={with_coords}/{len(elite_10_schools)}")
 
-    # 3. V-World LT_C_DMSCH 공식 중학교 학교군 경계 수집 + 10%↑ 중학교 매칭
+    # 3. V-World LT_C_DMSCH 공식 중학교 학교군 경계 수집 + 10%↑ 중학교 시·도 교차검증 매칭
     dmsch_feats = fetch_vworld_middle_school_districts()
     excel_sch_to_dist = parse_excel_school_to_district()
 
@@ -295,16 +389,25 @@ def run_build():
         sd_cd = str(props.get("sd_cd") or "")
         edu_up = str(props.get("edu_up_nm") or "").strip()
         edu_nm = str(props.get("edu_nm") or "").strip()
+        dist_sido = _extract_sido(edu_up) or _extract_sido(edu_nm)
 
-        # bbox 빠른 필터 계산
         schools_in_dist: List[Dict[str, Any]] = []
         seen_s = set()
         for sc in elite_10_schools:
+            # 시·도 교차 오염 원천 차단 (서울 학교는 서울 학군만, 경기 학교는 경기 학군만, 인천은 인천만)
+            if dist_sido and sc["sido"] and dist_sido != sc["sido"]:
+                continue
+
             in_poly = False
             if sc["lat"] is not None and sc["lng"] is not None:
                 in_poly = point_in_geojson_geom(sc["lng"], sc["lat"], geom)
-            # 엑셀 학군명 보조 매칭
-            ex_dist = excel_sch_to_dist.get(sc["name"]) or excel_sch_to_dist.get(sc["norm"]) or excel_sch_to_dist.get(sc["norm"].replace("중학교", ""))
+
+            # 엑셀 학군명 보조 매칭도 반드시 동일 시·도 내에서만 허용
+            ex_dist = (
+                excel_sch_to_dist.get((sc["sido"], sc["name"]))
+                or excel_sch_to_dist.get((sc["sido"], sc["norm"]))
+                or excel_sch_to_dist.get((sc["sido"], sc["norm"].replace("중학교", "")))
+            )
             name_match = bool(ex_dist and d_norm and _norm_dist(ex_dist) == d_norm)
 
             if (in_poly or name_match) and sc["name"] not in seen_s:
@@ -350,17 +453,29 @@ def run_build():
     for r in records[:10]:
         print(f"  - {r['district_name']} ({r['edu_nm']}): max={r['max_rate']}%, count={r['elite_count']}, top={[s['name'] for s in r['schools'][:3]]}")
 
-    # 4. DB 테이블 elite_school_districts 저장 + 스냅샷 저장
+    # 4. DB 테이블 elite_school_districts 저장 + 스냅샷 저장 (시·도 포함 매칭용 메타데이터 포함)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
     snapshot_obj = {
         "updated_at": now_str,
         "districts": records,
-        "middle_school_rates": {
-            r["name"]: r["special_hs_rate"]
-            for r in cur.execute("SELECT name, special_hs_rate FROM middle_schools WHERE special_hs_rate > 0").fetchall()
-        },
+        "middle_school_rate_entries": [
+            {
+                "name": r["name"],
+                "address": r["address"],
+                "sido": _extract_sido(r["address"] or "") or _extract_sido(r["name"] or ""),
+                "rate": float(r["special_hs_rate"]),
+            }
+            for r in cur.execute("SELECT name, address, special_hs_rate FROM middle_schools WHERE special_hs_rate > 0").fetchall()
+        ],
         "extra_middle_schools": [
-            {"name": s["name"], "address": s["address"], "lat": s["lat"], "lng": s["lng"], "special_hs_rate": s["rate"]}
+            {
+                "name": s["name"],
+                "address": s["address"],
+                "sido": s["sido"],
+                "lat": s["lat"],
+                "lng": s["lng"],
+                "special_hs_rate": s["rate"],
+            }
             for s in elite_10_schools if s["lat"] is not None
         ],
     }
@@ -421,30 +536,66 @@ def apply_elite_districts_snapshot(db_path: str, snapshot_obj: Optional[Dict[str
             ),
         )
 
-    # middle_schools.special_hs_rate 동기화 (기존 구버전 비율 초기화 후 최신 가중치 반영 + 신규 10%↑ 학교 보강)
+    # middle_schools 오좌표 중복행 정리 + 시·도 일치 기반 special_hs_rate 동기화
+    all_ms = cur.execute("SELECT id, name, address, lat, lng FROM middle_schools").fetchall()
+    bad_ids = []
+    for mid, mnm, maddr, mlat, mlng in all_ms:
+        msido = _extract_sido(maddr or "") or _extract_sido(mnm or "")
+        if mlat and mlng and msido and not _coord_in_sido(float(mlat), float(mlng), msido):
+            bad_ids.append((mid,))
+    if bad_ids:
+        cur.executemany("DELETE FROM middle_schools WHERE id = ?", bad_ids)
+
     cur.execute("UPDATE middle_schools SET special_hs_rate = 0 WHERE special_hs_rate > 0")
-    rates = snapshot_obj.get("middle_school_rates") or {}
     updated_rates = 0
-    for nm, pct in rates.items():
-        cur.execute("UPDATE middle_schools SET special_hs_rate = ? WHERE name = ?", (float(pct), nm))
-        updated_rates += cur.rowcount
+    rate_entries = snapshot_obj.get("middle_school_rate_entries") or []
+    if rate_entries:
+        rate_by_sido_norm: Dict[Tuple[str, str], float] = {}
+        for ent in rate_entries:
+            esido = ent.get("sido") or _extract_sido(ent.get("address") or "") or _extract_sido(ent.get("name") or "")
+            enk = _norm_school(ent.get("name") or "")
+            if esido and enk:
+                rate_by_sido_norm[(esido, enk)] = float(ent["rate"])
+        for mid, mnm, maddr, mlat, mlng in cur.execute("SELECT id, name, address, lat, lng FROM middle_schools").fetchall():
+            msido = _extract_sido(maddr or "") or _extract_sido(mnm or "")
+            mnk = _norm_school(mnm or "")
+            pct = rate_by_sido_norm.get((msido, mnk))
+            if pct is not None:
+                cur.execute("UPDATE middle_schools SET special_hs_rate = ? WHERE id = ?", (pct, mid))
+                updated_rates += 1
+    else:
+        rates = snapshot_obj.get("middle_school_rates") or {}
+        for nm, pct in rates.items():
+            cur.execute("UPDATE middle_schools SET special_hs_rate = ? WHERE name = ?", (float(pct), nm))
+            updated_rates += cur.rowcount
 
     inserted_extra = 0
+    existing_sido_norms = {
+        (_extract_sido(maddr or "") or _extract_sido(mnm or ""), _norm_school(mnm or ""))
+        for mnm, maddr in cur.execute("SELECT name, address FROM middle_schools").fetchall()
+    }
     for sc in snapshot_obj.get("extra_middle_schools") or []:
         if not sc.get("name") or sc.get("lat") is None or sc.get("lng") is None:
             continue
-        exists = cur.execute("SELECT id FROM middle_schools WHERE name = ?", (sc["name"],)).fetchone()
-        if not exists:
+        ssido = sc.get("sido") or _extract_sido(sc.get("address") or "") or _extract_sido(sc.get("name") or "")
+        snk = _norm_school(sc["name"])
+        if (ssido, snk) not in existing_sido_norms:
             cur.execute(
                 "INSERT INTO middle_schools (name, address, lat, lng, special_hs_rate) VALUES (?, ?, ?, ?, ?)",
                 (sc["name"], sc.get("address") or "", float(sc["lat"]), float(sc["lng"]), float(sc.get("special_hs_rate") or 0)),
             )
+            existing_sido_norms.add((ssido, snk))
             inserted_extra += 1
 
     conn.commit()
     cnt = cur.execute("SELECT COUNT(*) FROM elite_school_districts").fetchone()[0]
     conn.close()
-    return {"elite_districts": cnt, "updated_middle_school_rates": updated_rates, "inserted_extra_schools": inserted_extra}
+    return {
+        "elite_districts": cnt,
+        "removed_bad_coord_schools": len(bad_ids),
+        "updated_middle_school_rates": updated_rates,
+        "inserted_extra_schools": inserted_extra,
+    }
 
 
 if __name__ == "__main__":
