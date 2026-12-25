@@ -886,10 +886,41 @@
 
         .score-box {
             background: rgba(15, 23, 42, 0.72);
-            border: 1px solid rgba(245, 158, 11, 0.32);
+            border: 1px solid rgba(148, 163, 184, 0.25);
             border-radius: 10px;
             padding: 9px 11px;
             text-align: center;
+        }
+
+        .score-box.tier-5 {
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(15, 23, 42, 0.88));
+            border-color: rgba(251, 191, 36, 0.72);
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.18);
+        }
+
+        .score-box.tier-4 {
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(15, 23, 42, 0.85));
+            border-color: rgba(56, 189, 248, 0.45);
+        }
+
+        .score-box.tier-3 {
+            border-color: rgba(167, 139, 250, 0.34);
+        }
+
+        .score-box.tier-2,
+        .score-box.tier-1 {
+            border-color: rgba(148, 163, 184, 0.2);
+            opacity: 0.88;
+        }
+
+        .star-tier-pill {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 0.67rem;
+            font-weight: 800;
+            letter-spacing: -0.2px;
         }
 
         .stars-row {
@@ -899,10 +930,10 @@
         }
 
         .score-num {
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             color: #fde68a;
             font-weight: 800;
-            margin-top: 2px;
+            margin-top: 3px;
         }
 
         .date-box {
@@ -1653,8 +1684,13 @@
                         title="태양광·하천정비·풍력 등 부동산·지도 레이어와 무관한 공고를 숨깁니다">
                         <i class="fa-solid fa-filter"></i> 6대 핵심 개발만 (잡음제외)
                     </button>
-                    <button type="button" id="btnStar5" class="toggle-chip" onclick="toggleStar5Only()">
-                        <i class="fa-regular fa-star"></i> ★5 핵심만
+                    <button type="button" id="btnStar5" class="toggle-chip" onclick="toggleMinStars(5)"
+                        title="국토부 공식 계획·고시 및 최핵심 국책 본사업만 보기 (보도자료·인용자료 제외)">
+                        <i class="fa-regular fa-star"></i> ★5 최핵심 (<span id="star5ChipCnt">0</span>)
+                    </button>
+                    <button type="button" id="btnStar4Plus" class="toggle-chip" onclick="toggleMinStars(4)"
+                        title="★5 최핵심 + ★4 주요 개발사업 함께 보기">
+                        <i class="fa-solid fa-star-half-stroke"></i> ★4+ 주요 (<span id="star4PlusChipCnt">0</span>)
                     </button>
                 </div>
                 <div class="sort-group">
@@ -2282,6 +2318,7 @@
         let activeSource = 'all';
         let activeSort = 'review_desc';
         let star5Only = false;
+        let minStarsFilter = 0;
         let currentOffset = 0;
         const PAGE_SIZE = 80;
         let hasMoreRows = false;
@@ -2828,7 +2865,12 @@
             if (activeSource !== 'all') params.set('source_filter', activeSource);
             if (activePeriod && activePeriod !== 'all') params.set('period', activePeriod);
             if (coreOnlyMode && activeMapDomain === 'all' && activeSource !== 'press') params.set('core_only', 'true');
-            if (star5Only) params.set('star5_only', 'true');
+            if (minStarsFilter >= 5 || star5Only) {
+                params.set('star5_only', 'true');
+                params.set('min_stars', '5');
+            } else if (minStarsFilter >= 4) {
+                params.set('min_stars', String(minStarsFilter));
+            }
             params.set('sort', activeSort);
             params.set('limit', String(PAGE_SIZE));
             params.set('offset', String(currentOffset));
@@ -2930,6 +2972,8 @@
             setTxt('srcCntRailPlan', sc['rail_plan']);
             setTxt('srcCntRoadPlan', sc['road_plan']);
             setTxt('srcCntPress', sc['press']);
+            setTxt('star5ChipCnt', sum.star5 || 0);
+            setTxt('star4PlusChipCnt', sum.star4plus || (sum.star5 || 0));
         }
 
         function mapDomainToLayerKey(dom) {
@@ -3146,6 +3190,15 @@
             container.innerHTML = items.map(it => {
                 const stars = Math.max(1, Math.min(5, it.importance_stars || 3));
                 const starsStr = '★'.repeat(stars) + '☆'.repeat(5 - stars);
+                const tierMap = {
+                    5: { label: '최핵심·국토부', bg: 'rgba(245,158,11,0.25)', bd: 'rgba(251,191,36,0.65)', fg: '#fde68a', starCol: '#fbbf24' },
+                    4: { label: '주요 개발', bg: 'rgba(56,189,248,0.18)', bd: 'rgba(56,189,248,0.5)', fg: '#7dd3fc', starCol: '#38bdf8' },
+                    3: { label: '일반 개발', bg: 'rgba(167,139,250,0.16)', bd: 'rgba(167,139,250,0.45)', fg: '#c4b5fd', starCol: '#a78bfa' },
+                    2: { label: '소규모·보조', bg: 'rgba(148,163,184,0.14)', bd: 'rgba(148,163,184,0.35)', fg: '#cbd5e1', starCol: '#94a3b8' },
+                    1: { label: '단순 참고', bg: 'rgba(100,116,139,0.14)', bd: 'rgba(100,116,139,0.32)', fg: '#94a3b8', starCol: '#64748b' },
+                };
+                const tInfo = tierMap[stars] || tierMap[3];
+                const tierLabel = it.star_tier_label || tInfo.label;
                 const ddayClass = it.is_past ? 'dday-past' : (it.is_urgent ? 'dday-urgent' : 'dday-normal');
                 const kws = (it.keywords || '').split(',').map(s => s.trim()).filter(Boolean)
                     .map(k => `<span class="kw-tag">#${escapeHtml(k)}</span>`).join('');
@@ -3196,9 +3249,10 @@
                             </div>
                         </div>
                         <div class="meta-col">
-                            <div class="score-box">
-                                <div class="stars-row">${starsStr}</div>
-                                <div class="score-num">중요도 ${it.importance_score || 70}점 · ${escapeHtml(it.stage_lead || '')}</div>
+                            <div class="score-box tier-${stars}">
+                                <div class="stars-row" style="color:${tInfo.starCol};">${starsStr}</div>
+                                <div><span class="star-tier-pill" style="background:${tInfo.bg}; border:1px solid ${tInfo.bd}; color:${tInfo.fg};">★${stars} ${escapeHtml(tierLabel)}</span></div>
+                                <div class="score-num" style="color:${tInfo.fg};">중요도 ${it.importance_score || 70}점 · ${escapeHtml(it.stage_lead || '')}</div>
                             </div>
                             <div class="date-box">
                                 <div class="date-row">
@@ -3253,15 +3307,25 @@
             fetchIssues(false);
         }
 
+        function _syncStarFilterButtons() {
+            const btn5 = document.getElementById('btnStar5');
+            const btn4 = document.getElementById('btnStar4Plus');
+            if (btn5) btn5.classList.toggle('active', minStarsFilter === 5);
+            if (btn4) btn4.classList.toggle('active', minStarsFilter === 4);
+        }
+
+        function toggleMinStars(level) {
+            minStarsFilter = (minStarsFilter === level) ? 0 : level;
+            star5Only = (minStarsFilter === 5);
+            _syncStarFilterButtons();
+            fetchIssues(false);
+        }
+
         function toggleStar5Only(forceOn = null) {
-            star5Only = forceOn !== null ? forceOn : !star5Only;
-            const btn = document.getElementById('btnStar5');
-            if (btn) {
-                btn.classList.toggle('active', star5Only);
-                btn.innerHTML = star5Only
-                    ? '<i class="fa-solid fa-star"></i> ★5 핵심만 (ON)'
-                    : '<i class="fa-regular fa-star"></i> ★5 핵심만';
-            }
+            const next = forceOn !== null ? Boolean(forceOn) : (minStarsFilter !== 5);
+            minStarsFilter = next ? 5 : 0;
+            star5Only = next;
+            _syncStarFilterButtons();
             fetchIssues(false);
         }
 
@@ -3275,17 +3339,14 @@
             coreOnlyMode = true;
             activeSource = 'all';
             star5Only = false;
+            minStarsFilter = 0;
             document.querySelectorAll('#domainCardsGrid .domain-card').forEach(b => b.classList.toggle('active', b.dataset.domain === 'all'));
             document.querySelectorAll('#periodChips .sort-btn').forEach(b => b.classList.toggle('active', b.dataset.period === '30d'));
             document.querySelectorAll('.stage-pill').forEach(b => b.classList.toggle('active', b.dataset.stage === 'all'));
             document.querySelectorAll('#sourceTabs .cat-tab').forEach(b => b.classList.toggle('active', b.dataset.src === 'all'));
             const btnCore = document.getElementById('btnCoreOnly');
             if (btnCore) btnCore.classList.add('active');
-            const btnS5 = document.getElementById('btnStar5');
-            if (btnS5) {
-                btnS5.classList.remove('active');
-                btnS5.innerHTML = '<i class="fa-regular fa-star"></i> ★5 핵심만';
-            }
+            _syncStarFilterButtons();
             fetchIssues(false);
         }
 

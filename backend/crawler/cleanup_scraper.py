@@ -131,7 +131,7 @@ def generate_mock_data():
             "url": "https://cleanup.seoul.go.kr/cleanup/bbs/lscr.do?bbsClCode=100&ctgryClCode=100",
             "region": "서울특별시 은평구 불광동",
             "category": "재개발",
-            "importance_stars": 5,
+            "importance_stars": 4,
             "latitude": 37.6105,
             "longitude": 126.9295
         },

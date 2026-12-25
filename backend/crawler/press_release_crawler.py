@@ -179,9 +179,6 @@ def _make_press_record(
     proc_track = proc_info.get("track_key") or "SOC"
 
     lat, lng, _ = resolve_region_coords(region, clean_title, extra_keywords)
-    is_major_plan = any(w in clean_title for w in ("종합계획", "철도지하화", "5차 철도망", "국가철도망", "국가도로망", "고속도로", "GTX", "선도사업", "선도지구", "첨단산단"))
-    imp_score = 94 if is_major_plan else 86
-    imp_stars = 5 if is_major_plan else 4
 
     fp = _norm_title_fingerprint(clean_title)
     dkey = f"PRESS::{hashlib.sha1(fp.encode('utf-8')).hexdigest()[:16]}"
@@ -193,6 +190,24 @@ def _make_press_record(
         comp_d = "2027-06-30"
 
     disp_title = clean_title if clean_title.startswith("[") else f"[보도자료 · {agency}] {clean_title}"
+
+    from crawler.importance_scorer import compute_calibrated_importance
+    imp_score, imp_stars = compute_calibrated_importance(
+        title=disp_title,
+        category=category,
+        stage=stage_db,
+        source=source,
+        review_date=pub_d,
+        completion_date=comp_d,
+        completion_type="후속절차예상",
+        agency=agency,
+        map_domain=mdom,
+        dedup_key=dkey,
+        status_label="상위계획 보도자료",
+        description=summary_text or clean_title,
+        url=url,
+        process_step=proc_step,
+    )
     orig_content = (
         f"■ 보도자료 제목: {clean_title}\n"
         f"■ 발표 기관: {agency} ({source})\n"

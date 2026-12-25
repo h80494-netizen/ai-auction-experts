@@ -423,6 +423,20 @@ def sync_metro_redevelopment_to_issues(conn: sqlite3.Connection) -> Dict[str, in
         except Exception:
             rdate = today_str
         st_key = "5단계_사업승인고시" if any(k in (htitle or "") for k in ("사업시행", "관리처분", "지정 고시")) else "3단계_입안열람"
+        from crawler.importance_scorer import compute_calibrated_importance
+        h_score, h_stars = compute_calibrated_importance(
+            title=htitle or "",
+            category="재개발재건축",
+            stage=st_key,
+            source=hsrc or "지자체 고시·공고",
+            review_date=rdate,
+            completion_date=comp_default,
+            agency=hsrc or "지자체 고시·공고",
+            map_domain="REDEV",
+            dedup_key=dkey,
+            description=hdesc or "",
+            url=hurl or "",
+        )
         cur.execute(
             """
             UPDATE detected_issues
@@ -431,8 +445,8 @@ def sync_metro_redevelopment_to_issues(conn: sqlite3.Connection) -> Dict[str, in
                 completion_date = COALESCE(NULLIF(completion_date, ''), ?),
                 completion_type = COALESCE(NULLIF(completion_type, ''), '공람·절차진행'),
                 stage = COALESCE(NULLIF(stage, ''), ?),
-                importance_score = MAX(COALESCE(importance_score, 0), 95),
-                importance_stars = 5,
+                importance_score = ?,
+                importance_stars = ?,
                 map_domain = 'REDEV',
                 category = '재개발재건축',
                 agency = COALESCE(NULLIF(agency, ''), ?),
@@ -444,6 +458,8 @@ def sync_metro_redevelopment_to_issues(conn: sqlite3.Connection) -> Dict[str, in
                 rdate,
                 comp_default,
                 st_key,
+                h_score,
+                h_stars,
                 hsrc or "지자체 고시·공고",
                 f"[공고명] {htitle}\n[관할기관] {hsrc}\n[대상지역] {hreg}\n[공고일] {hscan}\n[상세내용]\n{hdesc or ''}\n[원본링크] {hurl or ''}",
                 hid,
@@ -513,6 +529,21 @@ def sync_metro_redevelopment_to_issues(conn: sqlite3.Connection) -> Dict[str, in
             kws = ",".join(dict.fromkeys([k.strip() for k in f"{zgrp},{rscope},{bjdong},{kw_match or ''},재건축,재개발,정비구역".split(",") if k.strip()]))
             src_label = f"{lgov or rscope} (정비사업 트래커)"
             url_val = purl or "https://cleanup.seoul.go.kr"
+            from crawler.importance_scorer import compute_calibrated_importance
+            m_score, m_stars = compute_calibrated_importance(
+                title=title,
+                category="재개발재건축",
+                stage=stage_db,
+                source=src_label,
+                review_date=rev_dt,
+                completion_date=comp_default,
+                agency=lgov or src_label,
+                map_domain="REDEV",
+                dedup_key=dkey,
+                status_label=sname[:40],
+                description=desc,
+                url=url_val,
+            )
 
             cur.execute("SELECT id FROM detected_issues WHERE dedup_key = ?", (dkey,))
             ex = cur.fetchone()
@@ -522,16 +553,16 @@ def sync_metro_redevelopment_to_issues(conn: sqlite3.Connection) -> Dict[str, in
                     UPDATE detected_issues
                     SET title=?, source=?, scanned_date=?, keywords=?, status_label=?,
                         description=?, url=?, region=?, category='재개발재건축',
-                        importance_stars=5, latitude=?, longitude=?, is_real=1,
+                        importance_stars=?, latitude=?, longitude=?, is_real=1,
                         stage=?, review_date=?, completion_date=?, completion_type='단계진행중',
-                        importance_score=96, agency=?, original_content=?, map_domain='REDEV',
+                        importance_score=?, agency=?, original_content=?, map_domain='REDEV',
                         updated_at=?
                     WHERE id=?
                     """,
                     (
                         title, src_label, rev_dt, kws, sname[:40],
-                        desc, url_val, region, plat, plng,
-                        stage_db, rev_dt, comp_default, lgov or src_label, orig_content,
+                        desc, url_val, region, m_stars, plat, plng,
+                        stage_db, rev_dt, comp_default, m_score, lgov or src_label, orig_content,
                         datetime.now().strftime("%Y-%m-%d %H:%M:%S"), ex[0],
                     ),
                 )
@@ -545,12 +576,12 @@ def sync_metro_redevelopment_to_issues(conn: sqlite3.Connection) -> Dict[str, in
                         completion_date, completion_type, importance_score,
                         agency, notice_no, original_content, attachments_json,
                         dedup_key, map_domain, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '재개발재건축', 5, ?, ?, 1, ?, ?, ?, '단계진행중', 96, ?, ?, ?, '[]', ?, 'REDEV', ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '재개발재건축', ?, ?, ?, 1, ?, ?, ?, '단계진행중', ?, ?, ?, ?, '[]', ?, 'REDEV', ?)
                     """,
                     (
                         title, src_label, rev_dt, kws, sname[:40],
-                        desc, url_val, region, plat, plng,
-                        stage_db, rev_dt, comp_default, lgov or src_label, f"REDEV-M{pid}",
+                        desc, url_val, region, m_stars, plat, plng,
+                        stage_db, rev_dt, comp_default, m_score, lgov or src_label, f"REDEV-M{pid}",
                         orig_content, dkey, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     ),
                 )
@@ -616,12 +647,19 @@ def sync_metro_redevelopment_to_issues(conn: sqlite3.Connection) -> Dict[str, in
             title = f"[{sido_short} {sigungu} {biz_type}] {clean_disp} ({step_ko})"
             region_full = f"{sido} {sigungu}"
 
-            if any(k in clean_disp for k in HIGH_INTEREST_KEYWORDS):
-                imp_score, imp_stars = 86, 4
-            elif is_small:
-                imp_score, imp_stars = 72, 3
-            else:
-                imp_score, imp_stars = 78, 4
+            from crawler.importance_scorer import compute_calibrated_importance
+            imp_score, imp_stars = compute_calibrated_importance(
+                title=title,
+                category="재개발재건축",
+                stage=stage_db,
+                source=src_label,
+                review_date=zone_sync_date,
+                completion_date=comp_default,
+                agency=region_full,
+                map_domain="REDEV",
+                dedup_key=dkey,
+                status_label=step_ko,
+            )
 
             portal_url = (
                 "https://cleanup.seoul.go.kr" if sido == "서울특별시"

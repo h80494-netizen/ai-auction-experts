@@ -170,6 +170,10 @@ def _enrich_issue_row(item: Dict[str, Any]) -> Dict[str, Any]:
     item["completion_type"] = item.get("completion_type") or "단계예상일"
     item["importance_score"] = int(item.get("importance_score") or ((item.get("importance_stars") or 3) * 18))
     item["importance_stars"] = int(item.get("importance_stars") or 3)
+    from crawler.importance_scorer import get_star_tier_meta
+    _st_meta = get_star_tier_meta(item["importance_stars"])
+    item["star_tier_label"] = _st_meta["label"]
+    item["star_tier_color"] = _st_meta["color"]
     item["dday_num"] = dd["dday_num"]
     item["dday_label"] = dd["dday_label"]
     item["is_urgent"] = dd["is_urgent"]
@@ -675,6 +679,7 @@ def get_all_issues(
     keyword: Optional[str] = None,
     source_filter: Optional[str] = None,
     star5_only: bool = False,
+    min_stars: Optional[int] = None,
     limit: int = 0,
     offset: int = 0,
     map_domain: Optional[str] = None,
@@ -763,6 +768,9 @@ def get_all_issues(
 
     if star5_only:
         clauses.append("importance_stars >= 5")
+    elif min_stars is not None and 1 <= int(min_stars) <= 5:
+        clauses.append("importance_stars >= ?")
+        params.append(int(min_stars))
 
     if keyword and keyword.strip():
         k_sql, k_params = _build_smart_search_clause(keyword.strip(), search_cols)
@@ -871,12 +879,16 @@ def get_issues_summary_counts(
             SUM(CASE WHEN completion_date >= ? AND completion_date <= ? THEN 1 ELSE 0 END),
             SUM(CASE WHEN map_domain IN ('RAIL', 'ROAD') THEN 1 ELSE 0 END),
             SUM(CASE WHEN map_domain = 'REDEV' THEN 1 ELSE 0 END),
-            SUM(CASE WHEN COALESCE(review_date, scanned_date) >= ? THEN 1 ELSE 0 END)
+            SUM(CASE WHEN COALESCE(review_date, scanned_date) >= ? THEN 1 ELSE 0 END),
+            SUM(CASE WHEN importance_stars = 4 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN importance_stars = 3 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN importance_stars = 2 THEN 1 ELSE 0 END),
+            SUM(CASE WHEN importance_stars <= 1 THEN 1 ELSE 0 END)
         FROM detected_issues WHERE {where_sql}
         """,
         tuple([today_str, d30_str, d7_str] + params),
     )
-    r = cur.fetchone() or (0, 0, 0, 0, 0, 0)
+    r = cur.fetchone() or (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
     # 6대 지도연동 도메인별 전체 및 최근 7일 신규 건수 집계
     cur.execute(
@@ -956,6 +968,14 @@ def get_issues_summary_counts(
         "core_new_7d": int(core_new_7d),
         "new_7d": int(r[5] or 0),
         "star5": int(r[1] or 0),
+        "star4plus": int((r[1] or 0) + (r[6] or 0)),
+        "star_counts": {
+            "5": int(r[1] or 0),
+            "4": int(r[6] or 0),
+            "3": int(r[7] or 0),
+            "2": int(r[8] or 0),
+            "1": int(r[9] or 0),
+        },
         "urgent30": int(r[2] or 0),
         "transit": int(r[3] or 0),
         "redev": int(r[4] or 0),

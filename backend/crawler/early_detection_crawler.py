@@ -271,79 +271,30 @@ def compute_importance(
     review_date: str,
     completion_date: str,
     completion_type: str,
+    agency: str = "",
+    map_domain: str = "",
+    dedup_key: str = "",
+    status_label: str = "",
+    description: str = "",
+    url: str = "",
 ) -> Tuple[int, int]:
-    """(importance_score 0~100, importance_stars 1~5) 산출"""
-    score = 52
-
-    # 1) 출처 권위도
-    if any(k in source for k in ["KDI", "PIMAC", "국토교통부", "EIASS", "환경영향평가"]):
-        score += 14
-    elif any(k in source for k in ["서울특별시", "경기도", "인천광역시", "나라장터"]):
-        score += 10
-
-    # 2) 6대 주제 가중치
-    if category in ("철도·광역교통", "도로·IC"):
-        score += 10
-    elif category in ("택지·도시개발", "산업단지", "재개발·재건축"):
-        score += 9
-    else:
-        score += 6
-
-    # 3) 대형 호재·핵심 행정행위 키워드
-    high_kw = [
-        "GTX", "광역철도", "도시철도", "신설", "연장", "고속도로", "나들목", "IC",
-        "예비타당성", "타당성재조사", "전략환경영향평가", "역세권 활성화", "특별계획구역",
-        "지형도면", "정비구역 지정", "지구단위계획구역 지정", "공공주택지구", "반도체",
-        "일반산업단지", "국가산업단지", "보상계획", "사업인정", "실시계획", "위례신사",
-    ]
-    matched = sum(1 for k in high_kw if k in title)
-    score += min(matched * 6, 18)
-
-    # 4) 단계 가중치 (실제 행정확정 임박 or 극초기 전략평가)
-    if stage in ("2단계_타당성환경", "4단계_설계보상"):
-        score += 6
-    elif stage == "3단계_입안열람":
-        score += 5
-    else:
-        score += 4
-
-    # 5) 최신성 및 완료일 임박도
-    today = datetime.now().date()
-    try:
-        r_dt = datetime.strptime(review_date, "%Y-%m-%d").date()
-        age = (today - r_dt).days
-        if age <= 14:
-            score += 6
-        elif age <= 45:
-            score += 3
-        elif age > 365:
-            score -= 10
-    except Exception:
-        pass
-
-    if completion_type == "확정마감일":
-        try:
-            c_dt = datetime.strptime(completion_date, "%Y-%m-%d").date()
-            dday = (c_dt - today).days
-            if 0 <= dday <= 21:
-                score += 8
-            elif 22 <= dday <= 60:
-                score += 4
-        except Exception:
-            pass
-
-    score = max(25, min(100, int(score)))
-    if score >= 84:
-        stars = 5
-    elif score >= 72:
-        stars = 4
-    elif score >= 58:
-        stars = 3
-    elif score >= 44:
-        stars = 2
-    else:
-        stars = 1
-    return score, stars
+    """(importance_score 0~100, importance_stars 1~5) 통합 정밀 채점 엔진 위임"""
+    from crawler.importance_scorer import compute_calibrated_importance
+    return compute_calibrated_importance(
+        title=title,
+        category=category,
+        stage=stage,
+        source=source,
+        review_date=review_date,
+        completion_date=completion_date,
+        completion_type=completion_type,
+        agency=agency,
+        map_domain=map_domain,
+        dedup_key=dedup_key,
+        status_label=status_label,
+        description=description,
+        url=url,
+    )
 
 
 def extract_region_text(title: str, body: str = "", default_region: str = "전국") -> str:
@@ -1667,9 +1618,30 @@ def run_full_early_detection_crawl(purge_dummies: bool = True, include_eiass_ful
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cur = conn.cursor()
     saved = 0
+    from crawler.dev_plan_doc_analyzer import classify_6_domain
     for it in all_items:
         lat, lng, rlabel = resolve_region_coords(it.get("region"), it.get("title"), it.get("keywords"))
         dkey = make_dedup_key(it["source"], it.get("notice_no", ""), it["title"], it["url"])
+        mdom_calc = it.get("map_domain") or classify_6_domain(
+            it.get("title", ""), it.get("description", ""), it.get("agency", "")
+        )
+        cal_score, cal_stars = compute_importance(
+            title=it["title"],
+            category=it["category"],
+            stage=it["stage"],
+            source=it["source"],
+            review_date=it["review_date"],
+            completion_date=it["completion_date"],
+            completion_type=it["completion_type"],
+            agency=it.get("agency", ""),
+            map_domain=mdom_calc,
+            dedup_key=dkey,
+            status_label=it.get("status_label", ""),
+            description=it.get("description", ""),
+            url=it.get("url", ""),
+        )
+        it["importance_score"] = cal_score
+        it["importance_stars"] = cal_stars
         try:
             cur.execute("""
                 INSERT INTO detected_issues (

@@ -22,13 +22,13 @@ logger = logging.getLogger(__name__)
 
 RAIL_PLAN_SOURCE = "국토부 · 제5차 철도망·예정철도"
 ROAD_PLAN_SOURCE = "국토부 · 도로망(고속·광역·국도·국지도)"
-PRESS_MASTER_SOURCE = "보도자료 · 국토교통부(국가상위계획)"
+PRESS_MASTER_SOURCE = "국토부 · 국가상위계획(확정·고시)"
 
-# 국토 전체 국가상위계획 공식 보도자료 마스터 (1단계 상위계획 고시 · 검색 누락 원천 차단)
+# 국토 전체 국가상위계획 국토교통부 공식 마스터 (1단계 상위계획 고시 · 검색 누락 원천 차단)
 NATIONAL_MASTER_PRESS_PLANS: List[Dict[str, Any]] = [
     {
         "key": "RAIL_UG_1ST_MASTER",
-        "title": "[보도자료 · 국토교통부 상위계획] 제1차 철도지하화 통합개발 종합계획 최종 확정·고시 (전국 12개 구간)",
+        "title": "[국토교통부 국가상위계획] 제1차 철도지하화 통합개발 종합계획 최종 확정·고시 (전국 12개 구간)",
         "region": "전국(서울·경기·인천·부산·대전·광주)",
         "category": "철도·광역교통",
         "map_domain": "RAIL",
@@ -269,7 +269,7 @@ NATIONAL_MASTER_PRESS_PLANS: List[Dict[str, Any]] = [
     },
     {
         "key": "RAIL_5TH_MASTER_PLAN",
-        "title": "[보도자료 · 국토교통부 상위계획] 제5차 국가철도망 구축계획 (2026~2035) 종합 보도자료 (신규·연장 38개 노선)",
+        "title": "[국토교통부 국가상위계획] 제5차 국가철도망 구축계획 (2026~2035) 최종 확정 (신규·연장 38개 노선)",
         "region": "전국",
         "category": "철도·광역교통",
         "map_domain": "RAIL",
@@ -286,7 +286,7 @@ NATIONAL_MASTER_PRESS_PLANS: List[Dict[str, Any]] = [
     },
     {
         "key": "ROAD_2026_MASTER_PLAN",
-        "title": "[보도자료 · 국토교통부 상위계획] 제2차 국가도로망 수정 · 제3차 고속도로(35건) · 제6차 국도·국지도 건설계획 종합 확정",
+        "title": "[국토교통부 국가상위계획] 제2차 국가도로망 수정 · 제3차 고속도로(35건) · 제6차 국도·국지도 건설계획 종합 확정",
         "region": "전국",
         "category": "도로·IC",
         "map_domain": "ROAD",
@@ -303,7 +303,7 @@ NATIONAL_MASTER_PRESS_PLANS: List[Dict[str, Any]] = [
     },
     {
         "key": "METRO_TRANSIT_5TH_MASTER",
-        "title": "[보도자료 · 국토부 대광위 상위계획] 제5차 대도시권 광역교통시행계획 (2026~2030) 종합 추진",
+        "title": "[국토부 대광위 국가상위계획] 제5차 대도시권 광역교통시행계획 (2026~2030) 종합 추진",
         "region": "전국 대도시권(수도권·부산울산·대구·대전·광주권)",
         "category": "철도·광역교통",
         "map_domain": "RAIL",
@@ -320,7 +320,7 @@ NATIONAL_MASTER_PRESS_PLANS: List[Dict[str, Any]] = [
     },
     {
         "key": "OLD_NEWTOWN_1ST_MASTER",
-        "title": "[보도자료 · 국토부·경기도 상위계획] 1기 신도시(분당·일산·평촌·중동·산본) 노후계획도시 정비 선도지구 및 기본계획",
+        "title": "[국토부·경기도 국가상위계획] 1기 신도시(분당·일산·평촌·중동·산본) 노후계획도시 정비 선도지구 및 기본계획",
         "region": "경기도(성남·고양·안양·부천·군포)",
         "category": "재개발재건축",
         "map_domain": "REDEV",
@@ -337,7 +337,7 @@ NATIONAL_MASTER_PRESS_PLANS: List[Dict[str, Any]] = [
     },
     {
         "key": "NAT_HITECH_IND_15_MASTER",
-        "title": "[보도자료 · 국토부·지자체 상위계획] 전국 국가첨단산업단지 15개소 조성계획 (용인 반도체 국가산단 등)",
+        "title": "[국토부·지자체 국가상위계획] 전국 국가첨단산업단지 15개소 조성계획 (용인 반도체 국가산단 등)",
         "region": "전국(용인·대전·천안·오송·광주·대구·창원 등)",
         "category": "산업단지",
         "map_domain": "INDUSTRIAL",
@@ -656,6 +656,18 @@ def sync_national_infra_plans_to_issues(conn: sqlite3.Connection) -> Dict[str, i
         note = entry.get("note") or ""
         cat_sub = entry.get("category_sub") or ("제5차 국가철도망" if is_5th else "예정철도")
         stage_db, proc_step, imp_score, imp_stars, target_hint = _map_rail_stage_to_db(ln, entry.get("status") or "", is_5th)
+        # 국토부 공식 철도망 계획 자료는 통합 채점 기준에 따라 ★5 확정
+        from crawler.importance_scorer import compute_calibrated_importance
+        imp_score, imp_stars = compute_calibrated_importance(
+            title=f"[{cat_sub}] {ln}",
+            category="철도·광역교통",
+            stage=stage_db,
+            source=RAIL_PLAN_SOURCE,
+            agency="국토교통부 (철도정책과·대광위)",
+            map_domain="RAIL",
+            dedup_key=f"RAIL_PLAN::{nkey}",
+            description=f"{route_sum} {note}",
+        )
 
         valid_pts = [(s[2], s[3]) for s in sts if s[2] > 30 and s[3] > 120]
         if valid_pts:
@@ -763,6 +775,17 @@ def sync_national_infra_plans_to_issues(conn: sqlite3.Connection) -> Dict[str, i
 
             rkind, rno, action, plan_tag = _infer_road_kind_and_no(pname, rname, sec, stage, rtype or "")
             stage_db, proc_step, imp_score, imp_stars = _map_road_stage_to_db(stage)
+            from crawler.importance_scorer import compute_calibrated_importance
+            imp_score, imp_stars = compute_calibrated_importance(
+                title=f"[{plan_tag}] {pname or rname}",
+                category="도로·IC",
+                stage=stage_db,
+                source=ROAD_PLAN_SOURCE,
+                agency="국토교통부 (도로정책과)",
+                map_domain="ROAD",
+                dedup_key=f"ROAD_PLAN::{rid}",
+                description=f"{sec} {summary}",
+            )
 
             # 포인트(예상 IC/분기점/시종점) 파싱
             pts_list: List[Dict[str, Any]] = []
@@ -903,29 +926,45 @@ def sync_national_infra_plans_to_issues(conn: sqlite3.Connection) -> Dict[str, i
             stats["road_synced"] += 1
 
     # =========================================================================
-    # 3. 국토 전체 국가상위계획 공식 보도자료 마스터 (제1차 철도지하화 13건 + 5차 철도망·도로망·광역교통·1기신도시·국가산단)
+    # 3. 국토 전체 국가상위계획 공식 마스터 (제1차 철도지하화 13건 + 5차 철도망·도로망·광역교통·1기신도시·국가산단)
     # =========================================================================
+    from crawler.importance_scorer import compute_calibrated_importance
     for mp in NATIONAL_MASTER_PRESS_PLANS:
         dkey = f"MASTER_PLAN::{mp['key']}"
+        mp_score, mp_stars = compute_calibrated_importance(
+            title=mp["title"],
+            category=mp["category"],
+            stage="1단계_구상발주" if int(mp["proc_step"]) <= 1 else "3단계_입안열람",
+            source=PRESS_MASTER_SOURCE,
+            review_date=mp["review_date"],
+            completion_date=mp["comp_date"],
+            agency="국토교통부 (국가상위계획)",
+            map_domain=mp["map_domain"],
+            dedup_key=dkey,
+            status_label="국가상위계획 고시·확정",
+            description=mp["desc"],
+            url=mp["url"],
+            process_step=int(mp["proc_step"]),
+        )
         _queue_upsert(
             dkey=dkey,
             title=mp["title"],
             source=PRESS_MASTER_SOURCE,
             review_date=mp["review_date"],
             keywords=mp["keywords"],
-            status_label="국가상위계획 보도자료",
+            status_label="국가상위계획 고시·확정",
             description=mp["desc"],
             url=mp["url"],
             region=mp["region"],
             category=mp["category"],
-            imp_stars=5,
+            imp_stars=mp_stars,
             lat=float(mp["lat"]),
             lng=float(mp["lng"]),
             stage_db="1단계_구상발주" if int(mp["proc_step"]) <= 1 else "3단계_입안열람",
             comp_date=mp["comp_date"],
             comp_type="상위계획목표",
-            imp_score=98 if "MASTER" in mp["key"] or "LEAD" in mp["key"] else 94,
-            agency="국토교통부 (공식 보도자료)",
+            imp_score=mp_score,
+            agency="국토교통부 (국가상위계획)",
             notice_no=mp["key"][:18],
             orig_content=mp["content"],
             map_domain=mp["map_domain"],
