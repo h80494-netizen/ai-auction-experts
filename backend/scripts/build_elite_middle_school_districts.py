@@ -421,17 +421,30 @@ def apply_elite_districts_snapshot(db_path: str, snapshot_obj: Optional[Dict[str
             ),
         )
 
-    # middle_schools.special_hs_rate 동기화
+    # middle_schools.special_hs_rate 동기화 (기존 구버전 비율 초기화 후 최신 가중치 반영 + 신규 10%↑ 학교 보강)
+    cur.execute("UPDATE middle_schools SET special_hs_rate = 0 WHERE special_hs_rate > 0")
     rates = snapshot_obj.get("middle_school_rates") or {}
     updated_rates = 0
     for nm, pct in rates.items():
         cur.execute("UPDATE middle_schools SET special_hs_rate = ? WHERE name = ?", (float(pct), nm))
         updated_rates += cur.rowcount
 
+    inserted_extra = 0
+    for sc in snapshot_obj.get("extra_middle_schools") or []:
+        if not sc.get("name") or sc.get("lat") is None or sc.get("lng") is None:
+            continue
+        exists = cur.execute("SELECT id FROM middle_schools WHERE name = ?", (sc["name"],)).fetchone()
+        if not exists:
+            cur.execute(
+                "INSERT INTO middle_schools (name, address, lat, lng, special_hs_rate) VALUES (?, ?, ?, ?, ?)",
+                (sc["name"], sc.get("address") or "", float(sc["lat"]), float(sc["lng"]), float(sc.get("special_hs_rate") or 0)),
+            )
+            inserted_extra += 1
+
     conn.commit()
     cnt = cur.execute("SELECT COUNT(*) FROM elite_school_districts").fetchone()[0]
     conn.close()
-    return {"elite_districts": cnt, "updated_middle_school_rates": updated_rates}
+    return {"elite_districts": cnt, "updated_middle_school_rates": updated_rates, "inserted_extra_schools": inserted_extra}
 
 
 if __name__ == "__main__":
