@@ -491,6 +491,57 @@
             align-items: center;
         }
 
+        .primary-source-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.58);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+        }
+
+        .primary-source-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .src-sep-divider {
+            width: 1px;
+            height: 22px;
+            background: rgba(148, 163, 184, 0.32);
+            margin: 0 4px;
+        }
+
+        .press-separate-tab {
+            border-color: rgba(56, 189, 248, 0.65) !important;
+            background: rgba(14, 165, 233, 0.14) !important;
+            color: #bae6fd !important;
+            font-weight: 800 !important;
+        }
+
+        .press-separate-tab.active {
+            background: linear-gradient(135deg, #0284c7, #0ea5e9) !important;
+            border-color: #7dd3fc !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 12px rgba(14, 165, 233, 0.35);
+        }
+
+        .sub-source-bar {
+            display: none;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: rgba(30, 41, 59, 0.62);
+            border: 1px dashed rgba(148, 163, 184, 0.28);
+        }
+
         .cat-tab {
             background: rgba(30, 41, 59, 0.75);
             border: 1px solid var(--border-subtle);
@@ -1666,6 +1717,72 @@
                 </button>
             </div>
 
+            <!-- 상시 기관 대분류 메뉴 (공식 공고 vs 보도자료 완전 분리) -->
+            <div class="primary-source-bar" id="sourceTabs">
+                <div class="primary-source-group">
+                    <span style="font-size:0.74rem; color:#94a3b8; font-weight:800; margin-right:2px;"><i
+                            class="fa-solid fa-building-columns"></i> 기관:</span>
+                    <button type="button" class="cat-tab active" data-src="official" data-group="official"
+                        onclick="selectSource('official')"
+                        title="보도자료(언론·인용)를 제외한 공식 고시·공고·인허가·국토부 계획만 표시합니다">
+                        📋 전체(공식공고) (<span id="srcCntOfficial">0</span>)
+                    </button>
+                    <button type="button" class="cat-tab" data-src="g2b" data-group="g2b"
+                        onclick="selectSource('g2b')"
+                        style="border-color:rgba(16,185,129,0.45); color:#6ee7b7;">
+                        🏛️ 나라장터 (<span id="srcCntG2b">0</span>)
+                    </button>
+                    <button type="button" class="cat-tab" data-src="eiass_all" data-group="eiass"
+                        onclick="selectSource('eiass_all')"
+                        style="border-color:rgba(52,211,153,0.45); color:#a7f3d0;">
+                        🌿 환경영향평가시스템 (<span id="srcCntEiassAll">0</span>)
+                    </button>
+                    <button type="button" class="cat-tab" data-src="molit" data-group="molit"
+                        onclick="selectSource('molit')"
+                        style="border-color:rgba(251,146,60,0.55); color:#fed7aa;">
+                        🚆 국토부 (<span id="srcCntMolit">0</span>)
+                    </button>
+                    <button type="button" class="cat-tab" data-src="kdi" data-group="kdi"
+                        onclick="selectSource('kdi')"
+                        style="border-color:rgba(167,139,250,0.5); color:#ddd6fe;">
+                        📊 KDI 예타 (<span id="srcCntKdi">0</span>)
+                    </button>
+                    <button type="button" class="cat-tab" data-src="local" data-group="local"
+                        onclick="selectSource('local')">
+                        🏢 지자체 고시 (<span id="srcCntLocal">0</span>)
+                    </button>
+                </div>
+                <div class="primary-source-group">
+                    <span class="src-sep-divider"></span>
+                    <button type="button" class="cat-tab press-separate-tab" data-src="press" data-group="press"
+                        onclick="selectSource('press')"
+                        title="보도자료(국토부·지자체·언론 인용)만 별도로 모아봅니다. 공식공고 목록에는 섞이지 않습니다.">
+                        📰 보도자료 별도보기 (<span id="srcCntPress">0</span>)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 환경영향평가시스템 세부 서브메뉴 (환경영향평가시스템 선택 시 자동 표시) -->
+            <div class="sub-source-bar" id="eiassSubTabs">
+                <span style="font-size:0.72rem; color:#6ee7b7; font-weight:800;">🌿 EIASS 세부:</span>
+                <button type="button" class="cat-tab" data-subsrc="eiass_all" onclick="selectSource('eiass_all')">전체 (<span id="srcCntEiassAllSub">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="전략환경영향평가" onclick="selectSource('전략환경영향평가')">🌿 전략환경 (<span id="srcCntS">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="환경영향평가" onclick="selectSource('환경영향평가')">🌍 환경영향 (<span id="srcCntE">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="소규모환경영향평가" onclick="selectSource('소규모환경영향평가')">🌱 소규모 (<span id="srcCntM">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="사후환경영향조사" onclick="selectSource('사후환경영향조사')">🔎 사후 (<span id="srcCntA">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="사전환경성검토" onclick="selectSource('사전환경성검토')">📋 사전 (<span id="srcCntP">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="기후변화영향평가" onclick="selectSource('기후변화영향평가')">🌡️ 기후 (<span id="srcCntW">0</span>)</button>
+            </div>
+
+            <!-- 국토부 세부 서브메뉴 (국토부 선택 시 자동 표시) -->
+            <div class="sub-source-bar" id="molitSubTabs">
+                <span style="font-size:0.72rem; color:#fdba74; font-weight:800;">🚆 국토부 세부:</span>
+                <button type="button" class="cat-tab" data-subsrc="molit" onclick="selectSource('molit')">국토부 전체 (<span id="srcCntMolitSub">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="rail_plan" onclick="selectSource('rail_plan')">🚆 5차철도·예정철도 (<span id="srcCntRailPlan">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="road_plan" onclick="selectSource('road_plan')">🛣️ 고속·광역·국도·국지도 (<span id="srcCntRoadPlan">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="master_plan" onclick="selectSource('master_plan')">⭐ 국가상위계획·철도지하화 (<span id="srcCntMasterPlan">0</span>)</button>
+            </div>
+
             <!-- 정렬 & 핵심필터 바 -->
             <div class="sort-bar" style="padding-top:8px;">
                 <div class="sort-group">
@@ -1756,40 +1873,6 @@
                                 class="stage-count-badge" id="stCnt4">0</span></div>
                         <div class="stage-pill-lead">실시설계·지형도면</div>
                     </button>
-                </div>
-                <div class="tabs-row" id="sourceTabs">
-                    <span style="font-size:0.74rem; color:#94a3b8; font-weight:700;"><i
-                            class="fa-solid fa-building-columns"></i> 기관:</span>
-                    <button type="button" class="cat-tab active" data-src="all"
-                        onclick="selectSource('all')">전체</button>
-                    <button type="button" class="cat-tab" data-src="g2b" onclick="selectSource('g2b')"
-                        style="border-color:rgba(16,185,129,0.45); color:#6ee7b7;">🏛️ 나라장터 (<span
-                            id="srcCntG2b">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="전략환경영향평가" onclick="selectSource('전략환경영향평가')">🌿 전략환경
-                        (<span id="srcCntS">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="환경영향평가" onclick="selectSource('환경영향평가')">🌍 환경영향
-                        (<span id="srcCntE">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="소규모환경영향평가" onclick="selectSource('소규모환경영향평가')">🌱
-                        소규모 (<span id="srcCntM">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="사후환경영향조사" onclick="selectSource('사후환경영향조사')">🔎 사후
-                        (<span id="srcCntA">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="사전환경성검토" onclick="selectSource('사전환경성검토')">📋 사전
-                        (<span id="srcCntP">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="기후변화영향평가" onclick="selectSource('기후변화영향평가')">🌡️ 기후
-                        (<span id="srcCntW">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="kdi" onclick="selectSource('kdi')">📊 KDI (<span
-                            id="srcCntKdi">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="local" onclick="selectSource('local')">🏢 시·도 (<span
-                            id="srcCntLocal">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="rail_plan" onclick="selectSource('rail_plan')"
-                        style="border-color:rgba(167,139,250,0.55); color:#ddd6fe;">🚆 5차철도·예정철도 (<span
-                            id="srcCntRailPlan">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="road_plan" onclick="selectSource('road_plan')"
-                        style="border-color:rgba(251,146,60,0.55); color:#fed7aa;">🛣️ 고속·광역·국도·국지도 (<span
-                            id="srcCntRoadPlan">0</span>)</button>
-                    <button type="button" class="cat-tab" data-src="press" onclick="selectSource('press')"
-                        style="border-color:rgba(56,189,248,0.6); color:#bae6fd;">📰 국토부·지자체 보도자료 (<span
-                            id="srcCntPress">0</span>)</button>
                 </div>
             </div>
         </section>
@@ -2315,7 +2398,8 @@
         let userManualPeriod = false;
         let lastMatchedMapPlans = [];
         let coreOnlyMode = true;
-        let activeSource = 'all';
+        let activeSource = 'official';
+        let lastPressCount = 0;
         let activeSort = 'review_desc';
         let star5Only = false;
         let minStarsFilter = 0;
@@ -2960,18 +3044,25 @@
                 renderProcessTrackFilterRows(sum.process_counts);
             }
 
+            setTxt('srcCntOfficial', sc['official']);
             setTxt('srcCntG2b', sc['g2b']);
+            setTxt('srcCntEiassAll', sc['eiass_all']);
+            setTxt('srcCntEiassAllSub', sc['eiass_all']);
             setTxt('srcCntS', sc['전략환경영향평가']);
             setTxt('srcCntM', sc['소규모환경영향평가']);
             setTxt('srcCntE', sc['환경영향평가']);
             setTxt('srcCntA', sc['사후환경영향조사']);
             setTxt('srcCntP', sc['사전환경성검토']);
             setTxt('srcCntW', sc['기후변화영향평가']);
-            setTxt('srcCntKdi', sc['kdi']);
-            setTxt('srcCntLocal', sc['local']);
+            setTxt('srcCntMolit', sc['molit']);
+            setTxt('srcCntMolitSub', sc['molit']);
             setTxt('srcCntRailPlan', sc['rail_plan']);
             setTxt('srcCntRoadPlan', sc['road_plan']);
+            setTxt('srcCntMasterPlan', sc['master_plan']);
+            setTxt('srcCntKdi', sc['kdi']);
+            setTxt('srcCntLocal', sc['local']);
             setTxt('srcCntPress', sc['press']);
+            lastPressCount = Number(sc['press'] || 0);
             setTxt('star5ChipCnt', sum.star5 || 0);
             setTxt('star4PlusChipCnt', sum.star4plus || (sum.star5 || 0));
         }
@@ -3177,11 +3268,19 @@
             if (moreWrap) moreWrap.style.display = hasMoreRows ? 'block' : 'none';
 
             if (!items.length) {
+                const pressHintHtml = (activeSource !== 'press' && lastPressCount > 0)
+                    ? `<div style="margin-top:12px;">
+                        <button type="button" class="btn btn-primary" style="padding:7px 14px; font-size:0.8rem;" onclick="selectSource('press')">
+                            <i class="fa-solid fa-newspaper"></i> 📰 보도자료 별도보기에서 ${lastPressCount.toLocaleString()}건 확인하기
+                        </button>
+                       </div>`
+                    : '';
                 container.innerHTML = `
                     <div class="empty-box">
                         <i class="fa-regular fa-folder-open fa-2x" style="margin-bottom:10px; color:#64748b;"></i>
-                        <p style="font-size:0.95rem; font-weight:700; color:#cbd5e1;">조건에 맞는 공식 조기감지 공고가 없습니다.</p>
-                        <p style="font-size:0.8rem; margin-top:6px;">필터를 초기화하거나 상단 [공식 포털 실시간 재수집] 버튼을 눌러 최신 공고를 수집해 보세요.</p>
+                        <p style="font-size:0.95rem; font-weight:700; color:#cbd5e1;">${activeSource === 'press' ? '조건에 맞는 보도자료가 없습니다.' : '조건에 맞는 공식 고시·공고가 없습니다.'}</p>
+                        <p style="font-size:0.8rem; margin-top:6px;">기간을 [전체]로 넓히거나 필터를 초기화해 보세요.</p>
+                        ${pressHintHtml}
                     </div>
                 `;
                 return;
@@ -3290,11 +3389,35 @@
             fetchIssues(false);
         }
 
+        const EIASS_SUB_SOURCES = ['eiass_all', '전략환경영향평가', '환경영향평가', '소규모환경영향평가', '사후환경영향조사', '사전환경성검토', '기후변화영향평가'];
+        const MOLIT_SUB_SOURCES = ['molit', 'rail_plan', 'road_plan', 'master_plan'];
+
+        function _syncSourceMenuUI(src) {
+            const isEiass = EIASS_SUB_SOURCES.includes(src);
+            const isMolit = MOLIT_SUB_SOURCES.includes(src);
+            const primaryKey = isEiass ? 'eiass_all' : (isMolit ? 'molit' : src);
+
+            document.querySelectorAll('#sourceTabs .cat-tab').forEach(b => {
+                b.classList.toggle('active', b.dataset.src === primaryKey);
+            });
+
+            const eiassBar = document.getElementById('eiassSubTabs');
+            if (eiassBar) {
+                eiassBar.style.display = isEiass ? 'flex' : 'none';
+                eiassBar.querySelectorAll('.cat-tab').forEach(b => b.classList.toggle('active', b.dataset.subsrc === src));
+            }
+            const molitBar = document.getElementById('molitSubTabs');
+            if (molitBar) {
+                molitBar.style.display = isMolit ? 'flex' : 'none';
+                molitBar.querySelectorAll('.cat-tab').forEach(b => b.classList.toggle('active', b.dataset.subsrc === src));
+            }
+        }
+
         function selectSource(src) {
-            activeSource = src;
-            document.querySelectorAll('#sourceTabs .cat-tab').forEach(b => b.classList.toggle('active', b.dataset.src === src));
-            // 국토부·지자체 보도자료, 5차 철도망, 도로망 선택 시 최근 7일에 묶여 누락되지 않도록 기간을 자동으로 전체로 확장
-            if (['press', 'rail_plan', 'road_plan'].includes(src) && activePeriod !== 'all') {
+            activeSource = src || 'official';
+            _syncSourceMenuUI(activeSource);
+            // 국토부, KDI 예타, 보도자료 선택 시 기간 제한으로 누락되지 않도록 기간을 전체로 자동 확장
+            if (['press', 'molit', 'rail_plan', 'road_plan', 'master_plan', 'kdi'].includes(activeSource) && activePeriod !== 'all') {
                 activePeriod = 'all';
                 document.querySelectorAll('#periodChips .sort-btn').forEach(b => b.classList.toggle('active', b.dataset.period === 'all'));
             }
@@ -3337,13 +3460,13 @@
             activeMapDomain = 'all';
             activePeriod = '30d';
             coreOnlyMode = true;
-            activeSource = 'all';
+            activeSource = 'official';
             star5Only = false;
             minStarsFilter = 0;
             document.querySelectorAll('#domainCardsGrid .domain-card').forEach(b => b.classList.toggle('active', b.dataset.domain === 'all'));
             document.querySelectorAll('#periodChips .sort-btn').forEach(b => b.classList.toggle('active', b.dataset.period === '30d'));
             document.querySelectorAll('.stage-pill').forEach(b => b.classList.toggle('active', b.dataset.stage === 'all'));
-            document.querySelectorAll('#sourceTabs .cat-tab').forEach(b => b.classList.toggle('active', b.dataset.src === 'all'));
+            _syncSourceMenuUI('official');
             const btnCore = document.getElementById('btnCoreOnly');
             if (btnCore) btnCore.classList.add('active');
             _syncStarFilterButtons();

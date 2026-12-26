@@ -671,6 +671,58 @@ def search_matched_map_plans(query: str, limit: int = 12) -> List[Dict[str, Any]
     return results[:limit]
 
 
+_PRESS_SQL = "(source LIKE '%보도자료%' OR COALESCE(dedup_key, '') LIKE 'PRESS::%')"
+_NOT_PRESS_SQL = "(source NOT LIKE '%보도자료%' AND COALESCE(dedup_key, '') NOT LIKE 'PRESS::%')"
+_G2B_SQL = "source LIKE '%나라장터%'"
+_EIASS_SQL = "(source LIKE '%EIASS%' OR source LIKE '%환경영향평가%')"
+_MOLIT_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '국토부%' OR source LIKE '%국토교통부%' OR source LIKE '%제5차 철도망%' "
+    "OR source LIKE '%국토부 · 도로망%' OR source LIKE '%국가상위계획%' "
+    "OR COALESCE(dedup_key, '') LIKE 'RAIL_PLAN::%' "
+    "OR COALESCE(dedup_key, '') LIKE 'ROAD_PLAN::%' "
+    "OR COALESCE(dedup_key, '') LIKE 'MASTER_PLAN::%'))"
+)
+_KDI_SQL = "source LIKE '%KDI%'"
+_LOCAL_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' "
+    "OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' "
+    "OR source LIKE '%정비사업%' OR source LIKE '%정비구역%'))"
+)
+
+
+def _apply_source_filter_clause(clauses: List[str], params: List[Any], source_filter: Optional[str]) -> None:
+    if not source_filter or not source_filter.strip() or source_filter.strip() == "all":
+        return
+    sf = source_filter.strip()
+    if sf == "official":
+        clauses.append(_NOT_PRESS_SQL)
+    elif sf == "g2b":
+        clauses.append(_G2B_SQL)
+    elif sf == "kdi":
+        clauses.append(_KDI_SQL)
+    elif sf == "molit":
+        clauses.append(_MOLIT_SQL)
+    elif sf == "rail_plan":
+        clauses.append("source LIKE '%제5차 철도망%'")
+    elif sf == "road_plan":
+        clauses.append("source LIKE '%국토부 · 도로망%'")
+    elif sf == "master_plan":
+        clauses.append("(source LIKE '%국가상위계획%' OR COALESCE(dedup_key, '') LIKE 'MASTER_PLAN::%')")
+    elif sf == "press":
+        clauses.append(_PRESS_SQL)
+    elif sf == "local":
+        clauses.append(_LOCAL_SQL)
+    elif sf == "eiass_all":
+        clauses.append(_EIASS_SQL)
+    elif sf == "환경영향평가":
+        clauses.append("(source LIKE '%· 환경영향평가%' OR source LIKE '%협의결과%')")
+    else:
+        clauses.append("source LIKE ?")
+        params.append(f"%{sf}%")
+
+
 def get_all_issues(
     region: Optional[str] = None,
     category: Optional[str] = None,
@@ -746,25 +798,7 @@ def get_all_issues(
         clauses.append("process_step = ?")
         params.append(int(process_step))
 
-    if source_filter and source_filter.strip() and source_filter.strip() != "all":
-        sf = source_filter.strip()
-        if sf == "g2b":
-            clauses.append("source LIKE '%나라장터%'")
-        elif sf == "kdi":
-            clauses.append("source LIKE '%KDI%'")
-        elif sf == "rail_plan":
-            clauses.append("source LIKE '%제5차 철도망%'")
-        elif sf == "road_plan":
-            clauses.append("source LIKE '%국토부 · 도로망%'")
-        elif sf == "press":
-            clauses.append("source LIKE '%보도자료%'")
-        elif sf == "local":
-            clauses.append("(source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%')")
-        elif sf == "eiass_all":
-            clauses.append("(source LIKE '%EIASS%' OR source LIKE '%환경영향평가%')")
-        else:
-            clauses.append("source LIKE ?")
-            params.append(f"%{sf}%")
+    _apply_source_filter_clause(clauses, params, source_filter)
 
     if star5_only:
         clauses.append("importance_stars >= 5")
@@ -839,25 +873,22 @@ def get_issues_summary_counts(
         if k_sql:
             clauses.append(k_sql)
             params.extend(k_params)
-    if source_filter and source_filter.strip() and source_filter.strip() != "all":
-        sf = source_filter.strip()
-        if sf == "g2b":
-            clauses.append("source LIKE '%나라장터%'")
-        elif sf == "kdi":
-            clauses.append("source LIKE '%KDI%'")
-        elif sf == "rail_plan":
-            clauses.append("source LIKE '%제5차 철도망%'")
-        elif sf == "road_plan":
-            clauses.append("source LIKE '%국토부 · 도로망%'")
-        elif sf == "press":
-            clauses.append("source LIKE '%보도자료%'")
-        elif sf == "local":
-            clauses.append("(source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%')")
-        elif sf == "eiass_all":
-            clauses.append("(source LIKE '%EIASS%' OR source LIKE '%환경영향평가%')")
-        else:
-            clauses.append("source LIKE ?")
-            params.append(f"%{sf}%")
+    # 검색어·지역만 반영한 기관별 건수 집계용 조건 (탭 전환 시 타 기관 매칭 건수를 실시간 표시)
+    src_base_clauses = ["is_real = 1", "dedup_key IS NOT NULL", "dedup_key != ''"]
+    src_base_params: List[Any] = []
+    if region and region.strip():
+        r_sql2, r_params2, _ = _build_region_search_clause(region.strip(), search_cols)
+        if r_sql2:
+            src_base_clauses.append(r_sql2)
+            src_base_params.extend(r_params2)
+    if keyword and keyword.strip():
+        k_sql2, k_params2 = _build_smart_search_clause(keyword.strip(), search_cols)
+        if k_sql2:
+            src_base_clauses.append(k_sql2)
+            src_base_params.extend(k_params2)
+    src_where_sql = " AND ".join(src_base_clauses)
+
+    _apply_source_filter_clause(clauses, params, source_filter)
 
     has_non_region_query = bool((keyword and keyword.strip()) or (region and region.strip() and not is_pure_region))
     is_press_source = bool(source_filter and source_filter.strip() == "press")
@@ -942,24 +973,29 @@ def get_issues_summary_counts(
     cat_map = {row[0]: row[1] for row in cur.fetchall() if row[0]}
 
     cur.execute(
-        """
+        f"""
         SELECT
-            SUM(CASE WHEN source LIKE '%나라장터%' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_NOT_PRESS_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_G2B_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_EIASS_SQL} THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%전략환경영향평가%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%소규모환경영향평가%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%· 환경영향평가%' OR source LIKE '%협의결과%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%사후환경영향조사%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%사전환경성검토%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%기후변화영향평가%' THEN 1 ELSE 0 END),
-            SUM(CASE WHEN source LIKE '%KDI%' THEN 1 ELSE 0 END),
-            SUM(CASE WHEN source LIKE '%서울특별시%' OR source LIKE '%서울시%' OR source LIKE '%인천광역시%' OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' OR source LIKE '%정비사업%' OR source LIKE '%정비구역%' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_MOLIT_SQL} THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%제5차 철도망%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN source LIKE '%국토부 · 도로망%' THEN 1 ELSE 0 END),
-            SUM(CASE WHEN source LIKE '%보도자료%' THEN 1 ELSE 0 END)
-        FROM detected_issues WHERE is_real = 1 AND dedup_key IS NOT NULL AND dedup_key != ''
-        """
+            SUM(CASE WHEN source LIKE '%국가상위계획%' OR COALESCE(dedup_key, '') LIKE 'MASTER_PLAN::%' THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_KDI_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_LOCAL_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_PRESS_SQL} THEN 1 ELSE 0 END)
+        FROM detected_issues WHERE {src_where_sql}
+        """,
+        tuple(src_base_params),
     )
-    sr = cur.fetchone() or (0,) * 12
+    sr = cur.fetchone() or (0,) * 16
     conn.close()
 
     return {
@@ -984,18 +1020,22 @@ def get_issues_summary_counts(
         "stages": st_map,
         "categories": cat_map,
         "sources": {
-            "g2b": int(sr[0] or 0),
-            "전략환경영향평가": int(sr[1] or 0),
-            "소규모환경영향평가": int(sr[2] or 0),
-            "환경영향평가": int(sr[3] or 0),
-            "사후환경영향조사": int(sr[4] or 0),
-            "사전환경성검토": int(sr[5] or 0),
-            "기후변화영향평가": int(sr[6] or 0),
-            "kdi": int(sr[7] or 0),
-            "local": int(sr[8] or 0),
-            "rail_plan": int(sr[9] or 0),
-            "road_plan": int(sr[10] or 0),
-            "press": int(sr[11] or 0),
+            "official": int(sr[0] or 0),
+            "g2b": int(sr[1] or 0),
+            "eiass_all": int(sr[2] or 0),
+            "전략환경영향평가": int(sr[3] or 0),
+            "소규모환경영향평가": int(sr[4] or 0),
+            "환경영향평가": int(sr[5] or 0),
+            "사후환경영향조사": int(sr[6] or 0),
+            "사전환경성검토": int(sr[7] or 0),
+            "기후변화영향평가": int(sr[8] or 0),
+            "molit": int(sr[9] or 0),
+            "rail_plan": int(sr[10] or 0),
+            "road_plan": int(sr[11] or 0),
+            "master_plan": int(sr[12] or 0),
+            "kdi": int(sr[13] or 0),
+            "local": int(sr[14] or 0),
+            "press": int(sr[15] or 0),
         },
     }
 
