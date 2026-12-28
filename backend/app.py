@@ -1650,6 +1650,7 @@ def get_property_issues(
             source_filter=source_filter,
             period=period or "all",
             core_only=core_only,
+            map_domain=map_domain,
         )
         combined_q = " ".join(x.strip() for x in (region or "", keyword or "") if x and x.strip())
         matched_map_plans = search_matched_map_plans(combined_q, limit=12) if (combined_q and offset == 0) else []
@@ -1665,6 +1666,59 @@ def get_property_issues(
         import traceback
         logging.error(f"Error in get_property_issues: {str(e)}\n{traceback.format_exc()}")
         return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/issues/topdown_analysis_report")
+def api_issues_topdown_analysis_report(
+    request: Request,
+    map_domain: Optional[str] = None,
+    source_filter: Optional[str] = "official",
+    region: Optional[str] = None,
+    keyword: Optional[str] = None,
+    period: Optional[str] = "all",
+    issue_id: Optional[int] = None,
+    format: Optional[str] = "json",
+    user_pin: Optional[str] = None,
+    admin_key: Optional[str] = None,
+):
+    """탑다운 선택([6대 테마] x [출처] x [핵심지역]) 또는 개별 공고의 현재 단계·진행과정·완공시기·지역 파급효과 심층 분석 및 다운로드 파일(.html) 생성"""
+    _iss_ok, _iss_msg = check_issues_access_allowed(
+        admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
+        user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
+    )
+    if not _iss_ok:
+        raise HTTPException(status_code=403, detail=_iss_msg)
+    try:
+        from urllib.parse import quote
+        from fastapi.responses import HTMLResponse
+        from crawler.topdown_issue_analyzer import build_topdown_analysis_data, render_topdown_analysis_html
+
+        data = build_topdown_analysis_data(
+            map_domain=map_domain,
+            source_filter=source_filter,
+            region=region,
+            keyword=keyword,
+            period=period or "all",
+            issue_id=issue_id,
+        )
+        if (format or "json").strip().lower() == "html":
+            html_body = render_topdown_analysis_html(data)
+            bc = data.get("breadcrumb", {})
+            date_tag = datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d")
+            raw_fname = f"개발이슈_심층분석_{bc.get('theme_label','전체')}_{bc.get('source_label','공고')}_{bc.get('region_label','전국')}_{date_tag}.html"
+            safe_fname = re.sub(r'[\\/:*?"<>|\s]+', "_", raw_fname)
+            return HTMLResponse(
+                content=html_body,
+                headers={
+                    "Content-Disposition": f"attachment; filename=analysis_report_{date_tag}.html; filename*=UTF-8''{quote(safe_fname)}",
+                    "Cache-Control": "no-store",
+                },
+            )
+        return {"status": "success", "report": data}
+    except Exception as e:
+        import traceback
+        logging.error(f"Error in api_issues_topdown_analysis_report: {e}\n{traceback.format_exc()}")
+        raise HTTPException(status_code=500, detail=f"심층 분석 리포트 생성 오류: {str(e)}")
 
 
 @app.post("/api/issues/analyze_document")
@@ -2227,11 +2281,16 @@ def api_quick_update_map_layer(req: MapLayerQuickUpdateRequest):
 
 @app.post("/api/map/layers/parse_shp_preview")
 async def api_parse_shp_preview(
+    request: Request,
     file: UploadFile = File(...),
     target_layer: str = Form("redevelopment"),
     default_name: str = Form(""),
+    admin_key: Optional[str] = Form(None),
 ):
-    """업로드된 SHP(.zip) / GeoJSON / GPKG 파일을 파싱·좌표계 자동변환하고 미니맵 미리보기 및 기존 DB 중복 항목을 반환합니다."""
+    """업로드된 SHP(.zip) / GeoJSON / GPKG 파일을 파싱·좌표계 자동변환하고 미니맵 미리보기 및 기존 DB 중복 항목을 반환합니다. (관리자 전용)"""
+    _ak = (admin_key or request.headers.get("x-admin-key") or "").strip()
+    if not verify_admin_key(_ak):
+        raise HTTPException(status_code=403, detail="관리자 전용 기능입니다. SHP/API 업데이트는 관리자 로그인 후 이용 가능합니다.")
     try:
         from crawler.shp_layer_helper import parse_shp_or_gis_upload
         raw = await file.read()
@@ -3640,8 +3699,11 @@ class VWorldLayerSyncRequest(BaseModel):
 
 
 @app.post("/api/map/layers/sync_vworld")
-def api_sync_vworld_layer(req: VWorldLayerSyncRequest):
-    """V-World 2D Data API를 통해 택지지구, 규제완화지구(개발행위허가제한 등), 재개발/재건축, 산업단지, 예정도로, 도로폭원 레이어 자동 업데이트 및 SHP/GPKG 생성"""
+def api_sync_vworld_layer(req: VWorldLayerSyncRequest, request: Request):
+    """V-World 2D Data API를 통해 택지지구, 규제완화지구(개발행위허가제한 등), 재개발/재건축, 산업단지, 예정도로, 도로폭원 레이어 자동 업데이트 및 SHP/GPKG 생성 (관리자 전용)"""
+    _ak = (getattr(req, "admin_key", None) or request.headers.get("x-admin-key") or "").strip()
+    if not verify_admin_key(_ak):
+        raise HTTPException(status_code=403, detail="관리자 전용 기능입니다. SHP/API 레이어 동기화는 관리자만 실행할 수 있습니다.")
     try:
         from crawler.vworld_layer_sync import sync_layer_from_vworld, LAYER_DEFINITIONS
         bbox_override = None
@@ -3674,12 +3736,17 @@ from fastapi import Form, File, UploadFile
 
 @app.post("/api/map/layers/upload_shp")
 async def api_upload_layer_shp(
+    request: Request,
     layer_key: str = Form(...),
     sub_category: Optional[str] = Form(None),
     replace_existing: bool = Form(False),
+    admin_key: Optional[str] = Form(None),
     file: UploadFile = File(...)
 ):
-    """사용자가 SHP(.zip 묶음 또는 단일 .shp/.gpkg/.geojson) 파일을 업로드하면 레이어 양식에 맞춰 자동 변환·적재"""
+    """관리자가 SHP(.zip 묶음 또는 단일 .shp/.gpkg/.geojson) 파일을 업로드하면 레이어 양식에 맞춰 자동 변환·적재 (관리자 전용)"""
+    _ak = (admin_key or request.headers.get("x-admin-key") or "").strip()
+    if not verify_admin_key(_ak):
+        raise HTTPException(status_code=403, detail="관리자 전용 기능입니다. SHP 업로드는 관리자만 실행할 수 있습니다.")
     try:
         from crawler.vworld_layer_sync import process_uploaded_gis_file
         file_bytes = await file.read()
@@ -10962,6 +11029,123 @@ async def reset_admin_user_pw(user_id: int, req: AdminUserResetPwRequest):
     conn.close()
     return {"status": "success", "message": f"'{row['username']}' 회원의 비밀번호가 성공적으로 재설정되었습니다."}
 
+@app.post("/api/admin/users/deduplicate")
+def api_admin_deduplicate_users(req: AdminLoginRequest):
+    """이름·이메일·전화번호가 동일한 중복 회원(승인 정회원 및 신청DB)을 최근 등록 건만 남기고 이전 중복 레코드를 정리합니다."""
+    if not verify_admin_key(req.admin_key):
+        return {"status": "error", "message": "관리자 인증키가 올바르지 않습니다."}
+    db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
+    conn = sqlite3.connect(db_path, timeout=30.0)
+    conn.execute("PRAGMA busy_timeout=30000;")
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+
+    def _norm_name(v):
+        return re.sub(r"\s+", "", str(v or "")).strip().lower()
+
+    def _norm_email(v):
+        s = str(v or "").strip().lower()
+        return s if ("@" in s and "." in s) else ""
+
+    def _norm_phone(v):
+        d = re.sub(r"[^0-9]", "", str(v or ""))
+        return d if len(d) >= 9 else ""
+
+    def _extract_keys(name_v, email_v, phone_v, contact_v):
+        keys = set()
+        nn = _norm_name(name_v)
+        if nn and len(nn) >= 2:
+            keys.add("N:" + nn)
+        em = _norm_email(email_v)
+        if em:
+            keys.add("E:" + em)
+        ph = _norm_phone(phone_v)
+        if ph:
+            keys.add("P:" + ph)
+        c_raw = str(contact_v or "")
+        for m in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", c_raw):
+            keys.add("E:" + m.lower())
+        for m in re.findall(r"01[016789][\s.-]?\d{3,4}[\s.-]?\d{4}", c_raw):
+            d = re.sub(r"[^0-9]", "", m)
+            if len(d) >= 9:
+                keys.add("P:" + d)
+        return keys
+
+    def _find_dup_groups(rows, get_keys):
+        n = len(rows)
+        parent = list(range(n))
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        def union(a, b):
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[ra] = rb
+        key_owner = {}
+        for i, r in enumerate(rows):
+            for k in get_keys(r):
+                if k in key_owner:
+                    union(i, key_owner[k])
+                else:
+                    key_owner[k] = i
+        groups = {}
+        for i in range(n):
+            groups.setdefault(find(i), []).append(rows[i])
+        return [g for g in groups.values() if len(g) > 1]
+
+    # 1) approved_users 중복 정리
+    cur.execute("SELECT * FROM approved_users ORDER BY id ASC")
+    u_rows = [dict(r) for r in cur.fetchall()]
+    u_groups = _find_dup_groups(u_rows, lambda r: _extract_keys(r.get("username"), r.get("email"), r.get("phone"), r.get("contact")))
+    deleted_users = []
+    for g in u_groups:
+        g_sorted = sorted(g, key=lambda r: (str(r.get("approved_at") or ""), int(r.get("id") or 0)), reverse=True)
+        keeper = g_sorted[0]
+        to_del = g_sorted[1:]
+        # 권한/로그인 횟수 승계
+        max_rights = max(int(r.get("can_use_rights_analysis") or 0) for r in g_sorted)
+        sum_logins = sum(int(r.get("login_count") or 0) for r in g_sorted)
+        latest_login = max((str(r.get("last_login_at") or "") for r in g_sorted), default="")
+        cur.execute(
+            "UPDATE approved_users SET can_use_rights_analysis = ?, login_count = ?, last_login_at = CASE WHEN ? != '' THEN ? ELSE last_login_at END WHERE id = ?",
+            (max_rights, sum_logins, latest_login, latest_login, keeper["id"]),
+        )
+        for d in to_del:
+            cur.execute("DELETE FROM approved_users WHERE id = ?", (d["id"],))
+            deleted_users.append({"id": d["id"], "username": d.get("username"), "kept_id": keeper["id"]})
+
+    # 2) board_inquiries 중복 정리
+    cur.execute("SELECT * FROM board_inquiries ORDER BY id ASC")
+    b_rows = [dict(r) for r in cur.fetchall()]
+    b_groups = _find_dup_groups(b_rows, lambda r: _extract_keys(r.get("author"), r.get("email"), r.get("phone"), r.get("contact")))
+    deleted_inquiries = []
+    for g in b_groups:
+        g_sorted = sorted(g, key=lambda r: (str(r.get("created_at") or ""), int(r.get("id") or 0)), reverse=True)
+        keeper = g_sorted[0]
+        for d in g_sorted[1:]:
+            cur.execute("DELETE FROM board_comments WHERE inquiry_id = ?", (d["id"],))
+            cur.execute("DELETE FROM board_inquiries WHERE id = ?", (d["id"],))
+            deleted_inquiries.append({"id": d["id"], "author": d.get("author"), "kept_id": keeper["id"]})
+
+    conn.commit()
+    cur.execute("SELECT COUNT(*) FROM approved_users")
+    rem_users = int(cur.fetchone()[0])
+    cur.execute("SELECT COUNT(*) FROM board_inquiries")
+    rem_inq = int(cur.fetchone()[0])
+    conn.close()
+    return {
+        "status": "success",
+        "deleted_users_count": len(deleted_users),
+        "deleted_inquiries_count": len(deleted_inquiries),
+        "remaining_users": rem_users,
+        "remaining_inquiries": rem_inq,
+        "deleted_users": deleted_users,
+        "message": f"중복 정리 완료: 정회원 {len(deleted_users)}건, 신청DB {len(deleted_inquiries)}건 삭제 (남은 정회원 {rem_users}명)",
+    }
+
+
 @app.post("/api/admin/users/all")
 def get_all_users_combined(req: AdminLoginRequest):
     if not verify_admin_key(req.admin_key):
@@ -11976,6 +12160,72 @@ def _format_duration_ko(sec: int) -> str:
     return f"{hrs}시간 {rem_m}분"
 
 
+import threading as _visitor_threading
+_LIVE_VISITOR_LOCK = _visitor_threading.Lock()
+_LIVE_VISITOR_MEM: Dict[str, Dict[str, Any]] = {}
+
+
+def _upsert_live_visitor_mem(
+    today_str: str,
+    now_str: str,
+    now_epoch: int,
+    u_type: str,
+    u_name: str,
+    client_ip: str,
+    page_label: str,
+    u_contact: str = "",
+    is_new_visit: bool = False,
+    is_active_tab: bool = True,
+):
+    if u_type not in ("admin", "member") or not u_name or u_name == "AdminVerify":
+        return
+    if u_type == "admin":
+        u_name = "👑 관리자"
+    unified_sid = f"usr_{today_str}_{u_type}_{u_name}_{client_ip}"
+    with _LIVE_VISITOR_LOCK:
+        # 전일 메모리 항목 자동 정리
+        stale_keys = [k for k, v in _LIVE_VISITOR_MEM.items() if v.get("date_kst") != today_str]
+        for sk in stale_keys:
+            _LIVE_VISITOR_MEM.pop(sk, None)
+        prev = _LIVE_VISITOR_MEM.get(unified_sid)
+        if not prev:
+            _LIVE_VISITOR_MEM[unified_sid] = {
+                "session_id": unified_sid,
+                "date_kst": today_str,
+                "user_name": u_name,
+                "user_type": u_type,
+                "client_ip": client_ip,
+                "current_page": page_label,
+                "first_access_at": now_str,
+                "last_seen_at": now_str,
+                "last_seen_epoch": now_epoch,
+                "duration_seconds": 15,
+                "visit_count": 1,
+                "current_visit_start_at": now_str,
+                "current_visit_duration_seconds": 15,
+                "user_contact": u_contact or ("관리자 마스터 계정" if u_type == "admin" else ""),
+            }
+        else:
+            prev_epoch = int(prev.get("last_seen_epoch") or now_epoch)
+            gap = max(0, now_epoch - prev_epoch)
+            is_revisit = gap > 180
+            add_visit = 1 if (is_new_visit and gap > 15) or is_revisit else 0
+            add_dur = gap if (0 < gap <= 120) else (15 if add_visit else 0)
+            prev["last_seen_at"] = now_str
+            prev["last_seen_epoch"] = now_epoch
+            prev["duration_seconds"] = int(prev.get("duration_seconds") or 0) + add_dur
+            prev["visit_count"] = int(prev.get("visit_count") or 1) + add_visit
+            if is_revisit:
+                prev["current_visit_start_at"] = now_str
+                prev["current_visit_duration_seconds"] = 15
+            else:
+                prev["current_visit_duration_seconds"] = int(prev.get("current_visit_duration_seconds") or 15) + add_dur
+            if is_active_tab:
+                prev["current_page"] = page_label
+            if u_contact:
+                prev["user_contact"] = u_contact
+
+
 def record_visitor_heartbeat(
     client_ip: str,
     session_id: str = "",
@@ -11997,10 +12247,29 @@ def record_visitor_heartbeat(
     u_type = (user_type or "").strip().lower()
     u_name = (user_name or "").strip()
     u_contact = (user_contact or "").strip()
+    page_label = (current_page or "메인 대시보드(권리분석)").strip()
+
+    # pin이 관리자 키이면 DB 잠금 여부와 무관하게 즉시 메모리에 온라인 상태 반영
+    pin_clean = (user_pin or "").strip()
+    if pin_clean and verify_admin_key(pin_clean):
+        u_type = "admin"
+        u_name = "👑 관리자"
+    if u_type == "admin":
+        u_name = "👑 관리자"
+        _upsert_live_visitor_mem(
+            today_str, now_str, now_epoch, "admin", u_name, client_ip, page_label,
+            u_contact="관리자 마스터 계정", is_new_visit=is_new_visit, is_active_tab=is_active_tab,
+        )
+    elif u_type == "member" and u_name:
+        _upsert_live_visitor_mem(
+            today_str, now_str, now_epoch, "member", u_name, client_ip, page_label,
+            u_contact=u_contact, is_new_visit=is_new_visit, is_active_tab=is_active_tab,
+        )
 
     db_path = os.path.join(os.path.dirname(__file__), "data", "map_data.db")
     try:
-        conn = sqlite3.connect(db_path, timeout=10.0)
+        conn = sqlite3.connect(db_path, timeout=20.0)
+        conn.execute("PRAGMA busy_timeout=15000;")
         conn.row_factory = sqlite3.Row
         _init_visitor_analytics_table(conn)
         cur = conn.cursor()
@@ -12052,6 +12321,10 @@ def record_visitor_heartbeat(
 
         if u_type == "admin":
             u_name = "👑 관리자"
+        _upsert_live_visitor_mem(
+            today_str, now_str, now_epoch, u_type, u_name, client_ip, page_label,
+            u_contact=u_contact, is_new_visit=is_new_visit, is_active_tab=is_active_tab,
+        )
 
         # 회원별 단일 일일 세션 키(date + user_name + client_ip)로 통합 관리하여 탭 여러 개로 인한 시간 왜곡 방지
         unified_sid = f"usr_{today_str}_{u_type}_{u_name}_{client_ip}"
@@ -12272,6 +12545,28 @@ def api_admin_visitor_analytics(req: AdminVisitorAnalyticsRequest, request: Requ
         (today_str,),
     )
     today_rows = [dict(r) for r in cur.fetchall()]
+
+    # SQLite 쓰기 경합(database is locked)으로 누락된 실시간 하트비트를 메모리 스토어에서 즉시 병합
+    with _LIVE_VISITOR_LOCK:
+        mem_snapshot = [dict(v) for v in _LIVE_VISITOR_MEM.values() if v.get("date_kst") == today_str]
+    db_by_sid = {r.get("session_id"): r for r in today_rows}
+    for mv in mem_snapshot:
+        msid = mv["session_id"]
+        if msid in db_by_sid:
+            dr = db_by_sid[msid]
+            if int(mv.get("last_seen_epoch") or 0) > int(dr.get("last_seen_epoch") or 0):
+                dr["last_seen_epoch"] = mv["last_seen_epoch"]
+                dr["last_seen_at"] = mv["last_seen_at"]
+                dr["current_page"] = mv.get("current_page") or dr.get("current_page")
+            dr["duration_seconds"] = max(int(dr.get("duration_seconds") or 0), int(mv.get("duration_seconds") or 0))
+            dr["current_visit_duration_seconds"] = max(
+                int(dr.get("current_visit_duration_seconds") or 0),
+                int(mv.get("current_visit_duration_seconds") or 0),
+            )
+            dr["visit_count"] = max(int(dr.get("visit_count") or 1), int(mv.get("visit_count") or 1))
+        else:
+            today_rows.append(mv)
+
     existing_today_names = {r["user_name"] for r in today_rows}
 
     for m in approved_members:

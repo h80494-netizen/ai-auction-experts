@@ -851,6 +851,7 @@ def get_issues_summary_counts(
     source_filter: Optional[str] = None,
     period: Optional[str] = "all",
     core_only: bool = False,
+    map_domain: Optional[str] = None,
 ) -> Dict[str, Any]:
     """1만 건 이상 DB에서도 10ms 내에 전체 KPI·6대 지도연동 도메인·신규(7일)·단계별·출처별 건수 집계"""
     conn = sqlite3.connect(DB_PATH, timeout=60)
@@ -873,9 +874,13 @@ def get_issues_summary_counts(
         if k_sql:
             clauses.append(k_sql)
             params.extend(k_params)
-    # 검색어·지역만 반영한 기관별 건수 집계용 조건 (탭 전환 시 타 기관 매칭 건수를 실시간 표시)
+    dom_clean = (map_domain or "").strip().upper()
+    has_valid_domain = dom_clean in ("ROAD", "RAIL", "REDEV", "INDUSTRIAL", "PUBLIC_HOUSING", "URBAN_DEV")
+
+    # 검색어·지역·기간·선택테마를 반영한 기관별 건수 집계용 조건 (탑다운 Step 1 테마 선택 시 Step 2 출처 건수 즉시 갱신)
     src_base_clauses = ["is_real = 1", "dedup_key IS NOT NULL", "dedup_key != ''"]
     src_base_params: List[Any] = []
+    _apply_period_clause(src_base_clauses, src_base_params, period)
     if region and region.strip():
         r_sql2, r_params2, _ = _build_region_search_clause(region.strip(), search_cols)
         if r_sql2:
@@ -886,15 +891,27 @@ def get_issues_summary_counts(
         if k_sql2:
             src_base_clauses.append(k_sql2)
             src_base_params.extend(k_params2)
+    if has_valid_domain:
+        src_base_clauses.append("map_domain = ?")
+        src_base_params.append(dom_clean)
+    elif core_only:
+        src_base_clauses.append("map_domain IN ('ROAD', 'RAIL', 'REDEV', 'INDUSTRIAL', 'PUBLIC_HOUSING', 'URBAN_DEV')")
     src_where_sql = " AND ".join(src_base_clauses)
 
+    # 6대 테마 카드 자체 건수는 출처 무관(또는 검색어·지역·기간 반영)으로 전체 6대 테마 비교 유지
+    domain_card_clauses = list(clauses)
+    domain_card_params = list(params)
     _apply_source_filter_clause(clauses, params, source_filter)
 
     has_non_region_query = bool((keyword and keyword.strip()) or (region and region.strip() and not is_pure_region))
     is_press_source = bool(source_filter and source_filter.strip() == "press")
-    base_where = " AND ".join(clauses)
+    base_where = " AND ".join(domain_card_clauses)
     core_clauses = list(clauses)
-    if core_only and not has_non_region_query and not is_press_source:
+    core_params = list(params)
+    if has_valid_domain:
+        core_clauses.append("map_domain = ?")
+        core_params.append(dom_clean)
+    elif core_only and not has_non_region_query and not is_press_source:
         core_clauses.append("map_domain IN ('ROAD', 'RAIL', 'REDEV', 'INDUSTRIAL', 'PUBLIC_HOUSING', 'URBAN_DEV')")
     where_sql = " AND ".join(core_clauses)
 
@@ -917,7 +934,7 @@ def get_issues_summary_counts(
             SUM(CASE WHEN importance_stars <= 1 THEN 1 ELSE 0 END)
         FROM detected_issues WHERE {where_sql}
         """,
-        tuple([today_str, d30_str, d7_str] + params),
+        tuple([today_str, d30_str, d7_str] + core_params),
     )
     r = cur.fetchone() or (0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
@@ -931,7 +948,7 @@ def get_issues_summary_counts(
         FROM detected_issues WHERE {base_where}
         GROUP BY COALESCE(map_domain, 'OTHER')
         """,
-        tuple([d7_str] + params),
+        tuple([d7_str] + domain_card_params),
     )
     map_domain_counts: Dict[str, Dict[str, int]] = {
         k: {"total": 0, "new_7d": 0}
@@ -950,7 +967,7 @@ def get_issues_summary_counts(
         for k in ["ROAD", "RAIL", "REDEV", "INDUSTRIAL", "PUBLIC_HOUSING", "URBAN_DEV"]
     )
 
-    cur.execute(f"SELECT stage, COUNT(*) FROM detected_issues WHERE {where_sql} GROUP BY stage", tuple(params))
+    cur.execute(f"SELECT stage, COUNT(*) FROM detected_issues WHERE {where_sql} GROUP BY stage", tuple(core_params))
     st_map = {row[0]: row[1] for row in cur.fetchall() if row[0]}
 
     # 4대 개발유형(SOC/REDEV/HOUSING/INDUSTRIAL) × 7단계별 실시간 건수 집계
@@ -960,7 +977,7 @@ def get_issues_summary_counts(
     }
     cur.execute(
         f"SELECT process_track, process_step, COUNT(*) FROM detected_issues WHERE {where_sql} AND process_track IS NOT NULL AND process_step IS NOT NULL GROUP BY process_track, process_step",
-        tuple(params),
+        tuple(core_params),
     )
     for pt, ps, pcnt in cur.fetchall():
         pt_u = str(pt or "").upper()
@@ -969,7 +986,7 @@ def get_issues_summary_counts(
             process_counts[pt_u][ps_s] = int(pcnt or 0)
             process_counts[pt_u]["total"] += int(pcnt or 0)
 
-    cur.execute(f"SELECT category, COUNT(*) FROM detected_issues WHERE {where_sql} GROUP BY category", tuple(params))
+    cur.execute(f"SELECT category, COUNT(*) FROM detected_issues WHERE {where_sql} GROUP BY category", tuple(core_params))
     cat_map = {row[0]: row[1] for row in cur.fetchall() if row[0]}
 
     cur.execute(
@@ -996,6 +1013,27 @@ def get_issues_summary_counts(
         tuple(src_base_params),
     )
     sr = cur.fetchone() or (0,) * 16
+
+    # Step 3 핵심지역 빠른 선택 칩용: 현재 [테마 × 출처 × 기간] 내 상위 12개 지역 집계
+    reg_clauses = ["is_real = 1", "dedup_key IS NOT NULL", "dedup_key != ''", "region IS NOT NULL", "TRIM(region) != ''", "TRIM(region) NOT IN ('전국', '미상', '-')"]
+    reg_params: List[Any] = []
+    _apply_period_clause(reg_clauses, reg_params, period)
+    if keyword and keyword.strip():
+        k_sql3, k_params3 = _build_smart_search_clause(keyword.strip(), search_cols)
+        if k_sql3:
+            reg_clauses.append(k_sql3)
+            reg_params.extend(k_params3)
+    _apply_source_filter_clause(reg_clauses, reg_params, source_filter)
+    if has_valid_domain:
+        reg_clauses.append("map_domain = ?")
+        reg_params.append(dom_clean)
+    elif core_only and not is_press_source:
+        reg_clauses.append("map_domain IN ('ROAD', 'RAIL', 'REDEV', 'INDUSTRIAL', 'PUBLIC_HOUSING', 'URBAN_DEV')")
+    cur.execute(
+        f"SELECT TRIM(region) AS rg, COUNT(*) AS cnt FROM detected_issues WHERE {' AND '.join(reg_clauses)} GROUP BY TRIM(region) ORDER BY cnt DESC LIMIT 12",
+        tuple(reg_params),
+    )
+    top_regions = [{"region": row[0], "count": int(row[1] or 0)} for row in cur.fetchall() if row[0]]
     conn.close()
 
     return {
@@ -1037,6 +1075,7 @@ def get_issues_summary_counts(
             "local": int(sr[14] or 0),
             "press": int(sr[15] or 0),
         },
+        "top_regions": top_regions,
     }
 
 

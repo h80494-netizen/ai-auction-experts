@@ -1601,6 +1601,192 @@
             border-color: #38bdf8;
             background: rgba(56, 189, 248, 0.16);
         }
+
+        /* === 탑다운 4단계 메뉴 & 심층 분석 리포트 스타일 === */
+        .topdown-step-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 14px 0 8px;
+        }
+        .step-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(37, 99, 235, 0.25));
+            border: 1px solid rgba(56, 189, 248, 0.55);
+            color: #7dd3fc;
+        }
+        .step-hint {
+            font-size: 0.74rem;
+            color: #94a3b8;
+        }
+        .topdown-card {
+            background: rgba(15, 23, 42, 0.78);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            border-radius: 14px;
+            padding: 13px 16px;
+            margin-bottom: 12px;
+        }
+        .region-chip-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            margin-top: 9px;
+        }
+        .region-chip {
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            background: rgba(30, 41, 59, 0.85);
+            color: #cbd5e1;
+            border-radius: 999px;
+            padding: 4px 11px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .region-chip:hover {
+            border-color: #38bdf8;
+            color: #f8fafc;
+        }
+        .region-chip.active {
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            border-color: #38bdf8;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(14, 165, 233, 0.35);
+        }
+        .topdown-analysis-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(16, 185, 129, 0.12));
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-radius: 13px;
+            padding: 12px 16px;
+            margin-bottom: 12px;
+        }
+        .td-path-pills {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+            font-size: 0.79rem;
+            font-weight: 800;
+            color: #e2e8f0;
+        }
+        .td-pill {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(56, 189, 248, 0.5);
+            color: #7dd3fc;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+        }
+        .td-pill.src { border-color: rgba(52, 211, 153, 0.55); color: #6ee7b7; }
+        .td-pill.reg { border-color: rgba(251, 191, 36, 0.55); color: #fde68a; }
+        .td-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .td-btn-view {
+            border: 1px solid #38bdf8;
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 9px;
+            font-size: 0.8rem;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .td-btn-view:hover { filter: brightness(1.1); }
+        .td-btn-dl {
+            border: 1px solid #10b981;
+            background: linear-gradient(135deg, #059669, #0d9488);
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 9px;
+            font-size: 0.8rem;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .td-btn-dl:hover { filter: brightness(1.1); }
+        .td-modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.82);
+            backdrop-filter: blur(5px);
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+        }
+        .td-modal-box {
+            width: 100%;
+            max-width: 980px;
+            max-height: 90vh;
+            overflow-y: auto;
+            background: #0f172a;
+            border: 1px solid #38bdf8;
+            border-radius: 16px;
+            padding: 22px 24px;
+            color: #e2e8f0;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        }
+        .td-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 10px;
+            margin: 14px 0;
+        }
+        .td-kpi-card {
+            background: #111c33;
+            border: 1px solid #243554;
+            border-radius: 10px;
+            padding: 11px 13px;
+        }
+        .td-rm-item {
+            border: 1px solid #243554;
+            border-radius: 9px;
+            padding: 9px 12px;
+            background: #111c33;
+            margin-bottom: 7px;
+            font-size: 0.8rem;
+        }
+        .td-rm-item.done { border-color: #15803d; background: rgba(16, 185, 129, 0.08); }
+        .td-rm-item.current { border: 2px solid #38bdf8; background: rgba(14, 165, 233, 0.14); }
+        .td-imp-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 10px;
+            margin-top: 8px;
+        }
+        .td-imp-card {
+            background: #111c33;
+            border: 1px solid #243554;
+            border-radius: 10px;
+            padding: 11px 13px;
+            font-size: 0.8rem;
+            line-height: 1.5;
+        }
     </style>
 </head>
 
@@ -1636,8 +1822,42 @@
             </div>
         </header>
 
-        <!-- 지도 레이어 연동 6대 핵심 분야 카드 (신규 7일 배지 포함) -->
-        <section class="domain-grid" id="domainCardsGrid">
+        <!-- [최상단 통합 검색 바] 검색어·기간 통합 검색 (항상 상단 유지) -->
+        <section class="control-panel" id="topSearchBar" style="padding:12px 16px; gap:10px; margin-bottom:10px;">
+            <div class="search-grid">
+                <div class="input-box" style="flex:1; min-width:240px;">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="keywordInput"
+                        placeholder="통합 키워드 검색 (예: GTX, 5차 철도망, 용인 반도체, 철도지하화, 국도 38호선, 공기업 지방이전)"
+                        oninput="onSearchBoxInput()" onkeydown="handleSearchKeyDown(event)">
+                </div>
+                <button type="button" id="btnRunSearch" class="btn btn-primary"
+                    style="padding:8px 16px; font-size:0.82rem; font-weight:800; white-space:nowrap;"
+                    onclick="triggerImmediateSearch()">
+                    <i class="fa-solid fa-magnifying-glass"></i> 통합 검색
+                </button>
+                <div class="sort-group" id="periodChips">
+                    <button type="button" class="sort-btn" data-period="today"
+                        onclick="selectPeriod('today')">오늘</button>
+                    <button type="button" class="sort-btn" data-period="7d" onclick="selectPeriod('7d')">🆕 최근
+                        7일</button>
+                    <button type="button" class="sort-btn active" data-period="30d" onclick="selectPeriod('30d')">최근
+                        30일</button>
+                    <button type="button" class="sort-btn" data-period="all" onclick="selectPeriod('all')">전체</button>
+                </div>
+                <button type="button" id="btnToggleAdvanced" class="btn" style="padding:8px 12px; font-size:0.78rem;"
+                    onclick="toggleAdvancedFilters()">
+                    <i class="fa-solid fa-sliders"></i> 상세필터 ▾
+                </button>
+            </div>
+        </section>
+
+        <!-- [STEP 1] 6대 핵심 테마 선택 (탑다운 출발점) -->
+        <div class="topdown-step-header">
+            <span class="step-badge"><i class="fa-solid fa-1"></i> STEP 1 · 6대 핵심 테마 선택</span>
+            <span class="step-hint">먼저 관심 테마를 선택하면 아래 STEP 2 출처(나라장터·환경영향평가·국토부·지자체·보도자료) 건수가 해당 테마 기준으로 자동 집계됩니다.</span>
+        </div>
+        <section class="domain-grid" id="domainCardsGrid" style="margin-bottom:12px;">
             <button type="button" class="domain-card active" data-domain="all" onclick="selectMapDomain('all')">
                 <div class="domain-card-top"><span><i class="fa-solid fa-layer-group" style="color:#38bdf8;"></i> 전체 6대
                         핵심</span><span class="new-pill" id="domNewAll">+0</span></div>
@@ -1683,45 +1903,15 @@
             </button>
         </section>
 
-        <!-- 간소화된 통합 검색 · 기간 · 정렬 바 -->
+        <!-- [STEP 2 ~ STEP 4] 출처 선택 -> 핵심지역 검색(디폴트 전체) -> 심층 분석 리포트 -->
         <section class="control-panel" style="padding:14px 16px; gap:11px;">
-            <div class="search-grid">
-                <div class="input-box" style="min-width:190px; max-width:290px;">
-                    <i class="fa-solid fa-location-dot"></i>
-                    <input type="text" id="regionInput" placeholder="복수 지역 가능 (예: 서울 경기 인천, 용인 화성)"
-                        oninput="onSearchBoxInput()" onkeydown="handleSearchKeyDown(event)">
-                </div>
-                <div class="input-box">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" id="keywordInput"
-                        placeholder="사업·보도자료·노선·정책 (예: 공기업 지방이전, 철도지하화, 5차 철도망, 국도 38호선)"
-                        oninput="onSearchBoxInput()" onkeydown="handleSearchKeyDown(event)">
-                </div>
-                <button type="button" id="btnRunSearch" class="btn btn-primary"
-                    style="padding:8px 14px; font-size:0.8rem; font-weight:800; white-space:nowrap;"
-                    onclick="triggerImmediateSearch()">
-                    <i class="fa-solid fa-magnifying-glass"></i> 검색
-                </button>
-                <div class="sort-group" id="periodChips">
-                    <button type="button" class="sort-btn" data-period="today"
-                        onclick="selectPeriod('today')">오늘</button>
-                    <button type="button" class="sort-btn" data-period="7d" onclick="selectPeriod('7d')">🆕 최근
-                        7일</button>
-                    <button type="button" class="sort-btn active" data-period="30d" onclick="selectPeriod('30d')">최근
-                        30일</button>
-                    <button type="button" class="sort-btn" data-period="all" onclick="selectPeriod('all')">전체</button>
-                </div>
-                <button type="button" id="btnToggleAdvanced" class="btn" style="padding:8px 12px; font-size:0.78rem;"
-                    onclick="toggleAdvancedFilters()">
-                    <i class="fa-solid fa-sliders"></i> 상세필터 ▾
-                </button>
+            <!-- STEP 2: 출처(기관) 선택 (STEP 1 선택 테마 기준 자동 집계) -->
+            <div class="topdown-step-header" style="margin:0 0 2px;">
+                <span class="step-badge" style="border-color:rgba(52,211,153,0.55); color:#6ee7b7;"><i class="fa-solid fa-2"></i> STEP 2 · 출처(기관) 선택</span>
+                <span class="step-hint" id="step2ScopeHint">현재 선택 테마 [전체 6대 핵심] 기준 출처별 집계</span>
             </div>
-
-            <!-- 상시 기관 대분류 메뉴 (공식 공고 vs 보도자료 완전 분리) -->
             <div class="primary-source-bar" id="sourceTabs">
                 <div class="primary-source-group">
-                    <span style="font-size:0.74rem; color:#94a3b8; font-weight:800; margin-right:2px;"><i
-                            class="fa-solid fa-building-columns"></i> 기관:</span>
                     <button type="button" class="cat-tab active" data-src="official" data-group="official"
                         onclick="selectSource('official')"
                         title="보도자료(언론·인용)를 제외한 공식 고시·공고·인허가·국토부 계획만 표시합니다">
@@ -1735,7 +1925,7 @@
                     <button type="button" class="cat-tab" data-src="eiass_all" data-group="eiass"
                         onclick="selectSource('eiass_all')"
                         style="border-color:rgba(52,211,153,0.45); color:#a7f3d0;">
-                        🌿 환경영향평가시스템 (<span id="srcCntEiassAll">0</span>)
+                        🌿 환경영향평가 (<span id="srcCntEiassAll">0</span>)
                     </button>
                     <button type="button" class="cat-tab" data-src="molit" data-group="molit"
                         onclick="selectSource('molit')"
@@ -1757,12 +1947,12 @@
                     <button type="button" class="cat-tab press-separate-tab" data-src="press" data-group="press"
                         onclick="selectSource('press')"
                         title="보도자료(국토부·지자체·언론 인용)만 별도로 모아봅니다. 공식공고 목록에는 섞이지 않습니다.">
-                        📰 보도자료 별도보기 (<span id="srcCntPress">0</span>)
+                        📰 보도자료 (<span id="srcCntPress">0</span>)
                     </button>
                 </div>
             </div>
 
-            <!-- 환경영향평가시스템 세부 서브메뉴 (환경영향평가시스템 선택 시 자동 표시) -->
+            <!-- 환경영향평가시스템 세부 서브메뉴 -->
             <div class="sub-source-bar" id="eiassSubTabs">
                 <span style="font-size:0.72rem; color:#6ee7b7; font-weight:800;">🌿 EIASS 세부:</span>
                 <button type="button" class="cat-tab" data-subsrc="eiass_all" onclick="selectSource('eiass_all')">전체 (<span id="srcCntEiassAllSub">0</span>)</button>
@@ -1774,13 +1964,64 @@
                 <button type="button" class="cat-tab" data-subsrc="기후변화영향평가" onclick="selectSource('기후변화영향평가')">🌡️ 기후 (<span id="srcCntW">0</span>)</button>
             </div>
 
-            <!-- 국토부 세부 서브메뉴 (국토부 선택 시 자동 표시) -->
+            <!-- 국토부 세부 서브메뉴 -->
             <div class="sub-source-bar" id="molitSubTabs">
                 <span style="font-size:0.72rem; color:#fdba74; font-weight:800;">🚆 국토부 세부:</span>
                 <button type="button" class="cat-tab" data-subsrc="molit" onclick="selectSource('molit')">국토부 전체 (<span id="srcCntMolitSub">0</span>)</button>
                 <button type="button" class="cat-tab" data-subsrc="rail_plan" onclick="selectSource('rail_plan')">🚆 5차철도·예정철도 (<span id="srcCntRailPlan">0</span>)</button>
                 <button type="button" class="cat-tab" data-subsrc="road_plan" onclick="selectSource('road_plan')">🛣️ 고속·광역·국도·국지도 (<span id="srcCntRoadPlan">0</span>)</button>
                 <button type="button" class="cat-tab" data-subsrc="master_plan" onclick="selectSource('master_plan')">⭐ 국가상위계획·철도지하화 (<span id="srcCntMasterPlan">0</span>)</button>
+            </div>
+
+            <!-- STEP 3: 핵심지역 검색 (디폴트: 전체 + 상위 집중지역 빠른선택 칩) -->
+            <div id="step3RegionBar" style="border-top:1px solid rgba(148,163,184,0.16); padding-top:10px;">
+                <div class="topdown-step-header" style="margin:0 0 8px;">
+                    <span class="step-badge" style="border-color:rgba(251,191,36,0.55); color:#fde68a;"><i class="fa-solid fa-3"></i> STEP 3 · 핵심지역 검색 (디폴트: 전체)</span>
+                    <span class="step-hint">지역을 입력하거나 아래 자동 집계된 상위 집중지역 칩을 클릭하세요. 미입력 시 전국 전체가 조회됩니다.</span>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <div class="input-box" style="flex:1; min-width:220px; max-width:420px;">
+                        <i class="fa-solid fa-location-dot" style="color:#fbbf24;"></i>
+                        <input type="text" id="regionInput" placeholder="핵심지역 입력 (디폴트: 전체 · 예: 용인, 화성, 서울 강남, 인천)"
+                            oninput="onSearchBoxInput(); syncTopdownBreadcrumb();" onkeydown="handleSearchKeyDown(event)">
+                    </div>
+                    <button type="button" class="btn btn-primary" style="padding:8px 14px; font-size:0.79rem; font-weight:800;"
+                        onclick="triggerImmediateSearch()">
+                        <i class="fa-solid fa-location-crosshairs"></i> 지역 적용
+                    </button>
+                    <button type="button" class="btn" style="padding:8px 12px; font-size:0.78rem;"
+                        onclick="selectTopRegionChip('')">
+                        🌐 전체로 초기화
+                    </button>
+                </div>
+                <div class="region-chip-bar" id="topRegionChips">
+                    <button type="button" class="region-chip active" data-region="" onclick="selectTopRegionChip('')">🌐 전국 전체 (디폴트)</button>
+                </div>
+            </div>
+
+            <!-- STEP 4: 선택 경로 브레드크럼 & 심층 분석 리포트 / 분석파일 다운로드 -->
+            <div class="topdown-analysis-bar" id="topdownAnalysisBar">
+                <div>
+                    <div style="font-size:0.72rem; color:#7dd3fc; font-weight:800; margin-bottom:5px;">
+                        <i class="fa-solid fa-chart-line"></i> STEP 4 · 현재 선택 조합의 단계 진단 · 향후 진행과정 · 완공시기 · 지역 파급효과 심층 분석
+                    </div>
+                    <div class="td-path-pills" id="topdownBreadcrumbPills">
+                        <span class="td-pill" id="tdPathTheme">전체 6대 핵심</span>
+                        <span>▶</span>
+                        <span class="td-pill src" id="tdPathSource">전체(공식공고)</span>
+                        <span>▶</span>
+                        <span class="td-pill reg" id="tdPathRegion">전국 전체</span>
+                        <span style="color:#94a3b8; font-size:0.75rem; margin-left:4px;">(<span id="tdPathCount">0</span>건)</span>
+                    </div>
+                </div>
+                <div class="td-actions">
+                    <button type="button" class="td-btn-view" onclick="openTopdownAnalysisModal(null)">
+                        <i class="fa-solid fa-magnifying-glass-chart"></i> 심층 분석 보기 (단계·진행·완공·파급효과)
+                    </button>
+                    <button type="button" class="td-btn-dl" onclick="downloadTopdownAnalysisFile(null)">
+                        <i class="fa-solid fa-file-arrow-down"></i> 분석파일 다운로드 (.html / PDF)
+                    </button>
+                </div>
             </div>
 
             <!-- 정렬 & 핵심필터 바 -->
@@ -3065,6 +3306,8 @@
             lastPressCount = Number(sc['press'] || 0);
             setTxt('star5ChipCnt', sum.star5 || 0);
             setTxt('star4PlusChipCnt', sum.star4plus || (sum.star5 || 0));
+            renderTopRegionChips(sum.top_regions || []);
+            syncTopdownBreadcrumb(total);
         }
 
         function mapDomainToLayerKey(dom) {
@@ -3185,6 +3428,7 @@
             }
             document.querySelectorAll('#domainCardsGrid .domain-card').forEach(b => b.classList.toggle('active', b.dataset.domain === dom));
             renderProcessTrackFilterRows(lastProcessCounts);
+            syncTopdownBreadcrumb();
             fetchIssues(false);
         }
 
@@ -3345,6 +3589,9 @@
                                 <button type="button" class="act-btn act-map" onclick="openMapModal(${Number(it.latitude) || 37.5665}, ${Number(it.longitude) || 126.9780}, ${JSON.stringify(it.title || '')}, ${JSON.stringify((it.region || '') + ' · ' + (it.stage_label || ''))})">
                                     <i class="fa-solid fa-map-pin"></i> 위치
                                 </button>
+                                <button type="button" class="act-btn" style="background:rgba(14,165,233,0.18); border:1px solid rgba(56,189,248,0.55); color:#7dd3fc; font-weight:800;" onclick="openTopdownAnalysisModal(${Number(it.id)})" title="이 공고의 현재 단계·향후 진행과정·완공시기·지역 파급효과 심층 분석 및 파일 다운로드">
+                                    <i class="fa-solid fa-file-contract"></i> 심층 분석파일
+                                </button>
                             </div>
                         </div>
                         <div class="meta-col">
@@ -3416,6 +3663,7 @@
         function selectSource(src) {
             activeSource = src || 'official';
             _syncSourceMenuUI(activeSource);
+            syncTopdownBreadcrumb();
             // 국토부, KDI 예타, 보도자료 선택 시 기간 제한으로 누락되지 않도록 기간을 전체로 자동 확장
             if (['press', 'molit', 'rail_plan', 'road_plan', 'master_plan', 'kdi'].includes(activeSource) && activePeriod !== 'all') {
                 activePeriod = 'all';
@@ -3969,7 +4217,8 @@
                     th { background: #f1f5f9; }
                     button, .mini-btn { display: none !important; }
                 </style></head><body>${target.innerHTML}
-                <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script></body></html>
+                <script>window.onload = () => setTimeout(() => window.print(), 300);<\/script>
+</body></html>
             `);
             w.document.close();
         }
@@ -4757,6 +5006,281 @@
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
+            }
+        }
+    </script>
+
+    <!-- 탑다운 심층 분석 리포트 모달 -->
+    <div id="topdownAnalysisModal" class="td-modal-overlay" onclick="if(event.target===this) closeTopdownAnalysisModal()">
+        <div class="td-modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:1px solid #1e293b; padding-bottom:12px; margin-bottom:14px;">
+                <div>
+                    <div style="font-size:0.75rem; color:#38bdf8; font-weight:800;">AI Auction Expert · 탑다운 개발계획 심층 분석 리포트</div>
+                    <h2 id="tdModalTitle" style="margin:4px 0 0; font-size:1.15rem; color:#f8fafc;">심층 분석 로딩 중...</h2>
+                </div>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <button type="button" id="tdModalDlBtn" class="td-btn-dl" style="padding:7px 12px; font-size:0.78rem;" onclick="downloadTopdownAnalysisFile(currentTopdownIssueId)">
+                        <i class="fa-solid fa-file-arrow-down"></i> 분석파일 다운로드 (.html / PDF)
+                    </button>
+                    <button type="button" onclick="closeTopdownAnalysisModal()" style="border:1px solid #475569; background:#1e293b; color:#e2e8f0; border-radius:8px; padding:7px 11px; cursor:pointer; font-weight:700;">✕</button>
+                </div>
+            </div>
+            <div id="tdModalBody">
+                <div style="text-align:center; padding:36px; color:#94a3b8;"><i class="fa-solid fa-spinner fa-spin"></i> 현재 단계 · 향후 진행과정 · 완공시기 · 지역 파급효과를 분석하고 있습니다...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const TD_THEME_NAMES = {
+            all: '전체 6대 핵심',
+            ROAD: '광역도로·IC',
+            RAIL: '지하철·철도',
+            REDEV: '재개발·재건축',
+            INDUSTRIAL: '산업단지',
+            PUBLIC_HOUSING: '공공택지지구',
+            URBAN_DEV: '일반택지·도시개발'
+        };
+        const TD_SOURCE_NAMES = {
+            official: '전체(공식공고)',
+            all: '전체 출처',
+            g2b: '나라장터',
+            eiass_all: '환경영향평가',
+            '전략환경영향평가': '전략환경영향평가',
+            '환경영향평가': '본 환경영향평가',
+            '소규모환경영향평가': '소규모환경영향평가',
+            '사후환경영향조사': '사후환경영향조사',
+            '사전환경성검토': '사전환경성검토',
+            '기후변화영향평가': '기후변화영향평가',
+            molit: '국토부',
+            rail_plan: '국토부(5차철도망)',
+            road_plan: '국토부(도로망)',
+            master_plan: '국토부(국가상위계획)',
+            kdi: 'KDI 예타',
+            local: '지자체 고시',
+            press: '보도자료'
+        };
+        let currentTopdownIssueId = null;
+
+        function syncTopdownBreadcrumb(totalCount = null) {
+            const tLabel = TD_THEME_NAMES[activeMapDomain] || activeMapDomain || '전체 6대 핵심';
+            const sLabel = TD_SOURCE_NAMES[activeSource] || activeSource || '전체(공식공고)';
+            const rVal = (document.getElementById('regionInput')?.value || '').trim();
+            const rLabel = rVal || '전국 전체';
+
+            const elT = document.getElementById('tdPathTheme');
+            const elS = document.getElementById('tdPathSource');
+            const elR = document.getElementById('tdPathRegion');
+            const elC = document.getElementById('tdPathCount');
+            const elH = document.getElementById('step2ScopeHint');
+            if (elT) elT.textContent = tLabel;
+            if (elS) elS.textContent = sLabel;
+            if (elR) elR.textContent = rLabel;
+            if (elC && totalCount !== null) elC.textContent = Number(totalCount || 0).toLocaleString();
+            if (elH) elH.textContent = `현재 선택 테마 [${tLabel}] 기준 출처별 실시간 집계`;
+        }
+
+        function renderTopRegionChips(regions) {
+            const box = document.getElementById('topRegionChips');
+            if (!box) return;
+            const curReg = (document.getElementById('regionInput')?.value || '').trim();
+            const chips = [
+                `<button type="button" class="region-chip ${!curReg ? 'active' : ''}" data-region="" onclick="selectTopRegionChip('')">🌐 전국 전체 (디폴트)</button>`
+            ];
+            (regions || []).forEach(item => {
+                const r = String(item.region || '').trim();
+                if (!r) return;
+                const isAct = curReg === r;
+                chips.push(
+                    `<button type="button" class="region-chip ${isAct ? 'active' : ''}" onclick="selectTopRegionChip(${JSON.stringify(r).replace(/"/g, '&quot;')})">${escapeHtml(r)} <span style="opacity:0.75;">(${Number(item.count || 0).toLocaleString()})</span></button>`
+                );
+            });
+            box.innerHTML = chips.join('');
+        }
+
+        function selectTopRegionChip(regName) {
+            const inp = document.getElementById('regionInput');
+            if (inp) inp.value = regName || '';
+            syncTopdownBreadcrumb();
+            fetchIssues(false);
+        }
+
+        function _buildTopdownReportParams(issueId = null, fmt = 'json') {
+            const params = new URLSearchParams();
+            params.set('format', fmt);
+            if (issueId) {
+                params.set('issue_id', String(issueId));
+            } else {
+                if (activeMapDomain && activeMapDomain !== 'all') params.set('map_domain', activeMapDomain);
+                if (activeSource && activeSource !== 'all') params.set('source_filter', activeSource);
+                const rVal = (document.getElementById('regionInput')?.value || '').trim();
+                const kVal = (document.getElementById('keywordInput')?.value || '').trim();
+                if (rVal) params.set('region', rVal);
+                if (kVal) params.set('keyword', kVal);
+                if (activePeriod && activePeriod !== 'all') params.set('period', activePeriod);
+            }
+            return params;
+        }
+
+        function closeTopdownAnalysisModal() {
+            const modal = document.getElementById('topdownAnalysisModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        async function openTopdownAnalysisModal(issueId = null) {
+            currentTopdownIssueId = issueId || null;
+            const modal = document.getElementById('topdownAnalysisModal');
+            const body = document.getElementById('tdModalBody');
+            const titleEl = document.getElementById('tdModalTitle');
+            if (!modal || !body) return;
+            modal.style.display = 'flex';
+            if (titleEl) titleEl.textContent = issueId ? '개별 공고 심층 분석 생성 중...' : '탑다운 심층 분석 리포트 생성 중...';
+            body.innerHTML = `<div style="text-align:center; padding:40px; color:#94a3b8;"><i class="fa-solid fa-spinner fa-spin" style="color:#38bdf8; margin-right:6px;"></i> 현재 단계 · 향후 진행과정 · 예상 완공시기 · 지역 파급효과를 분석하고 있습니다...</div>`;
+
+            try {
+                const qs = _buildTopdownReportParams(issueId, 'json').toString();
+                const res = await fetch(`/api/issues/topdown_analysis_report?${qs}`);
+                const json = await res.json();
+                if (!res.ok || json.status !== 'success' || !json.report) {
+                    throw new Error(json.detail || json.message || '분석 리포트 조회 실패');
+                }
+                const r = json.report;
+                const bc = r.breadcrumb || {};
+                const kpi = r.kpi || {};
+                const diag = r.current_stage_diagnosis || {};
+                const tl = r.timeline_estimate || {};
+                const imp = r.regional_impact || {};
+
+                if (titleEl) titleEl.textContent = r.report_title || '심층 분석 보고서';
+
+                const rmHtml = (r.roadmap || []).map(st => {
+                    const bdg = st.status === 'done' ? '✅ 완료' : (st.status === 'current' ? '🔥 현재 핵심 단계' : '⏳ 향후 예정');
+                    return `
+                        <div class="td-rm-item ${st.status}">
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                                <span style="background:#1e293b; color:#38bdf8; padding:2px 8px; border-radius:6px; font-weight:800;">${st.step}단계</span>
+                                <strong style="color:#f8fafc;">${escapeHtml(st.name)}</strong>
+                                <span style="font-size:0.72rem; padding:2px 8px; border-radius:999px; background:${st.status === 'current' ? '#0284c7' : '#1e293b'}; color:#fff; font-weight:700;">${bdg}</span>
+                                <span style="margin-left:auto; color:#fbbf24; font-weight:700; font-size:0.74rem;">${escapeHtml(st.duration_label)}</span>
+                                <span style="color:#94a3b8; font-size:0.74rem;">(${st.count}건)</span>
+                            </div>
+                            <div style="color:#cbd5e1; font-size:0.76rem;">
+                                <b>행정 신호:</b> ${escapeHtml(st.signal)} · <b>병행 절차:</b> ${escapeHtml(st.parallel)}
+                                <div style="color:#6ee7b7; margin-top:2px;"><b>투자 포인트:</b> ${escapeHtml(st.invest_tip)}</div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                const issueRowsHtml = (r.issues || []).slice(0, 12).map((it, idx) => `
+                    <tr style="border-bottom:1px solid #1e293b;">
+                        <td style="padding:7px 6px; text-align:center; color:#94a3b8;">${idx + 1}</td>
+                        <td style="padding:7px 6px;">
+                            <div style="font-weight:700; color:#f8fafc;">${escapeHtml(it.title)}</div>
+                            <div style="font-size:0.71rem; color:#94a3b8;">${escapeHtml(it.agency)} · ${escapeHtml(it.source)}</div>
+                        </td>
+                        <td style="padding:7px 6px; text-align:center; white-space:nowrap;">${escapeHtml(it.region)}</td>
+                        <td style="padding:7px 6px; text-align:center; white-space:nowrap;">
+                            <span style="background:#1e3a5f; color:#7dd3fc; padding:2px 6px; border-radius:5px; font-size:0.72rem; font-weight:700;">${it.step_no}단계·${escapeHtml(it.step_name)}</span>
+                            <div style="font-size:0.69rem; color:#94a3b8;">다음: ${escapeHtml(it.next_step)}</div>
+                        </td>
+                        <td style="padding:7px 6px; text-align:center; white-space:nowrap; color:#34d399; font-weight:700;">${escapeHtml(it.est_completion)}</td>
+                    </tr>
+                `).join('') || '<tr><td colspan="5" style="text-align:center; padding:16px; color:#64748b;">매칭 공고가 없습니다.</td></tr>';
+
+                body.innerHTML = `
+                    <div style="background:rgba(14,165,233,0.12); border-left:4px solid #38bdf8; border-radius:8px; padding:11px 14px; font-size:0.84rem; line-height:1.55; margin-bottom:10px;">
+                        ${escapeHtml(r.executive_summary || '')}
+                    </div>
+                    <div style="background:rgba(245,158,11,0.09); border:1px solid rgba(245,158,11,0.35); border-radius:8px; padding:9px 13px; font-size:0.78rem; color:#fde68a; margin-bottom:12px;">
+                        <b>📌 [${escapeHtml(bc.source_label || '')}] 출처 해석:</b> ${escapeHtml(bc.source_explain || '')}
+                    </div>
+
+                    <div class="td-kpi-grid">
+                        <div class="td-kpi-card">
+                            <div style="font-size:0.72rem; color:#94a3b8;">매칭 공식 공고</div>
+                            <div style="font-size:1.15rem; font-weight:800; color:#38bdf8; margin-top:3px;">${Number(kpi.total_matched || 0).toLocaleString()}건</div>
+                            <div style="font-size:0.71rem; color:#cbd5e1;">평균 중요도 ${kpi.avg_importance_score || 0}점</div>
+                        </div>
+                        <div class="td-kpi-card">
+                            <div style="font-size:0.72rem; color:#94a3b8;">현재 추진 단계 (${escapeHtml(kpi.track_label || '')})</div>
+                            <div style="font-size:1.05rem; font-weight:800; color:#7dd3fc; margin-top:3px;">${kpi.current_step_no || 1}단계 · ${escapeHtml(kpi.current_step_name || '')}</div>
+                            <div style="font-size:0.71rem; color:#6ee7b7;">전체 7단계 중 진행률 ${kpi.progress_pct || 0}%</div>
+                        </div>
+                        <div class="td-kpi-card">
+                            <div style="font-size:0.72rem; color:#94a3b8;">예상 착공 시기</div>
+                            <div style="font-size:0.88rem; font-weight:800; color:#fbbf24; margin-top:4px;">${escapeHtml(tl.estimated_start || '-')}</div>
+                        </div>
+                        <div class="td-kpi-card">
+                            <div style="font-size:0.72rem; color:#94a3b8;">예상 완공·개통 시기</div>
+                            <div style="font-size:0.88rem; font-weight:800; color:#34d399; margin-top:4px;">${escapeHtml(tl.estimated_completion || '-')}</div>
+                            <div style="font-size:0.69rem; color:#94a3b8; margin-top:2px;">${escapeHtml(tl.year_basis_note || '')}</div>
+                        </div>
+                    </div>
+
+                    <h3 style="font-size:0.92rem; color:#7dd3fc; margin:16px 0 8px;">1. 현재 단계 위치 & 향후 7단계 진행 로드맵</h3>
+                    <div style="height:10px; background:#1e293b; border-radius:999px; overflow:hidden; margin-bottom:10px;">
+                        <div style="height:100%; width:${Number(kpi.progress_pct || 0)}%; background:linear-gradient(90deg,#0ea5e9,#10b981);"></div>
+                    </div>
+                    ${rmHtml}
+
+                    <h3 style="font-size:0.92rem; color:#7dd3fc; margin:18px 0 8px;">2. 해당 지역 (${escapeHtml(imp.focus_region || '')}) 파급효과 & 실전 전략</h3>
+                    <div class="td-imp-grid">
+                        <div class="td-imp-card"><b style="color:#38bdf8;">📈 지가·부동산 시세</b><p style="margin:5px 0 0; color:#cbd5e1;">${escapeHtml(imp.property_price_effect || '')}</p></div>
+                        <div class="td-imp-card"><b style="color:#34d399;">🏙️ 상권·인구·일자리</b><p style="margin:5px 0 0; color:#cbd5e1;">${escapeHtml(imp.commercial_population_effect || '')}</p></div>
+                        <div class="td-imp-card"><b style="color:#fbbf24;">⚖️ 경매·공매·NPL 전략</b><p style="margin:5px 0 0; color:#cbd5e1;">${escapeHtml(imp.auction_npl_strategy || '')}</p></div>
+                        <div class="td-imp-card"><b style="color:#fb7185;">⚠️ 핵심 리스크</b><p style="margin:5px 0 0; color:#cbd5e1;">${escapeHtml(imp.key_risks || '')}</p></div>
+                    </div>
+
+                    <h3 style="font-size:0.92rem; color:#7dd3fc; margin:18px 0 8px;">3. 핵심 매칭 공고별 단계·완공 매트릭스 (상위 12건 · 전체는 분석파일 다운로드)</h3>
+                    <div style="overflow-x:auto; border:1px solid #1e293b; border-radius:10px;">
+                        <table style="width:100%; border-collapse:collapse; font-size:0.78rem;">
+                            <thead>
+                                <tr style="background:#14223e; color:#93c5fd;">
+                                    <th style="padding:8px 6px;">#</th>
+                                    <th style="padding:8px 6px; text-align:left;">공고명 / 발주기관</th>
+                                    <th style="padding:8px 6px;">지역</th>
+                                    <th style="padding:8px 6px;">현재 단계 / 다음 절차</th>
+                                    <th style="padding:8px 6px;">추정 완공</th>
+                                </tr>
+                            </thead>
+                            <tbody>${issueRowsHtml}</tbody>
+                        </table>
+                    </div>
+                `;
+            } catch (e) {
+                body.innerHTML = `<div style="padding:24px; text-align:center; color:#fca5a5;">❌ 심층 분석 리포트 조회 실패: ${escapeHtml(e.message || '오류')}</div>`;
+            }
+        }
+
+        async function downloadTopdownAnalysisFile(issueId = null) {
+            try {
+                const qs = _buildTopdownReportParams(issueId, 'html').toString();
+                const res = await fetch(`/api/issues/topdown_analysis_report?${qs}`);
+                if (!res.ok) {
+                    const txt = await res.text();
+                    alert('분석파일 다운로드 실패: ' + txt);
+                    return;
+                }
+                const blob = await res.blob();
+                const tLabel = TD_THEME_NAMES[activeMapDomain] || '전체';
+                const sLabel = TD_SOURCE_NAMES[activeSource] || '공고';
+                const rVal = (document.getElementById('regionInput')?.value || '').trim() || '전국전체';
+                const dStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+                const fname = issueId
+                    ? `개발이슈_개별공고_${issueId}_심층분석_${dStr}.html`
+                    : `개발이슈_심층분석_${tLabel}_${sLabel}_${rVal}_${dStr}.html`.replace(/[\/:*?"<>|\s]+/g, '_');
+
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fname;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 4000);
+            } catch (e) {
+                alert('분석파일 다운로드 통신 오류: ' + e.message);
             }
         }
     </script>
