@@ -1661,6 +1661,16 @@
             background: #dc2626;
             transform: scale(1.15);
         }
+
+        /* SHP/API 레이어 업데이트 버튼은 관리자 로그인 시에만 노출 (일반회원 완전 비노출) */
+        .admin-only-gis-btn {
+            display: none !important;
+        }
+        body.map-admin-active .admin-only-gis-btn {
+            display: inline-flex !important;
+            align-items: center;
+            gap: 4px;
+        }
     </style>
 
     <style>
@@ -2221,7 +2231,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-industry" style="color: #f59e0b;"></i> 산업단지
-                        <button type="button" onclick="openGisLayerSyncModal('industrial')"
+                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('industrial')"
                             title="산업단지 V-World API 업데이트 / SHP 업로드"
                             style="border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-rotate" style="color:#2563eb;"></i> SHP/API</button>
@@ -2597,7 +2607,7 @@
                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                                 <i class="fa-solid fa-building-circle-exclamation" style="color: #ea580c;"></i>
                                 <span>노후화 집중 구역 (1km 격자)</span>
-                                <button type="button" onclick="openGisLayerSyncModal('aging_grid')"
+                                <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('aging_grid')"
                                     title="국토정보플랫폼(map.ngii.go.kr) 국토통계 1km 격자 SHP(.zip) 업로드 및 V-World 건축물통합(LT_C_SPBD) 자동업데이트"
                                     style="border:1px solid #fdba74; background:#ffffff; color:#9a3412; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:700;">
                                     <i class="fa-solid fa-rotate" style="color:#ea580c;"></i> 국토정보/API
@@ -2692,7 +2702,7 @@
             <div class="layer-group-title"
                 style="margin-top: 15px; display:flex; justify-content:space-between; align-items:center;">
                 <span>개발구역 및 도시계획</span>
-                <button type="button" onclick="openGisLayerSyncModal('all')"
+                <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('all')"
                     style="border:1px solid #2563eb; background:linear-gradient(135deg,#eff6ff,#dbeafe); color:#1d4ed8; font-size:0.68rem; font-weight:700; padding:3px 8px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:4px; box-shadow:0 1px 2px rgba(37,99,235,0.12);">
                     <i class="fa-solid fa-cloud-arrow-up"></i> V-World/SHP 통합관리
                 </button>
@@ -2703,7 +2713,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-map" style="color: #3b82f6;"></i> 택지지구
-                        <button type="button" onclick="openGisLayerSyncModal('taekji')"
+                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('taekji')"
                             title="택지지구 V-World API 자동업데이트 및 SHP 업로드"
                             style="border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-rotate" style="color:#2563eb;"></i> SHP/API</button>
@@ -2764,7 +2774,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-map" style="color: #ec4899;"></i> 규제완화지구
-                        <button type="button" onclick="openGisLayerSyncModal('deregulation')"
+                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('deregulation')"
                             title="개발행위허가제한지역 등 규제완화지구 V-World API 업데이트 / SHP 업로드"
                             style="border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-rotate" style="color:#ec4899;"></i> SHP/API</button>
@@ -2817,7 +2827,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-map" style="color: #8b5cf6;"></i> 재개발/재건축구역
-                        <button type="button" onclick="openGisLayerSyncModal('redevelopment')"
+                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('redevelopment')"
                             title="재개발/재건축구역 V-World API 업데이트 / SHP 업로드"
                             style="border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-rotate" style="color:#8b5cf6;"></i> SHP/API</button>
@@ -2918,7 +2928,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-road" style="color: #6b7280;"></i> 도시계획도로 (도로폭)
-                        <button type="button" onclick="openGisLayerSyncModal('planned_urban_road')"
+                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('planned_urban_road')"
                             title="도시계획도로·도로폭원(LT_C_UPISUQ151) V-World API 업데이트 / SHP 업로드·다운로드"
                             style="border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-rotate" style="color:#ef4444;"></i> SHP/API</button>
@@ -2976,7 +2986,7 @@
                         title="지자체 도시계획시설 중 미집행 소로·중로·대로 예정구간 100m 반경 (광역 고속도로는 아래 '고속·광역도로 사업'에서 확인)">
                         <i class="fa-solid fa-road-circle-exclamation" style="color: #ef4444;"></i>
                         <span>도시계획 예정도로 (100m)</span>
-                        <button type="button" onclick="openGisLayerSyncModal('planned_urban_road')"
+                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('planned_urban_road')"
                             title="도시계획 미집행 예정도로 SHP 다운로드 / API 동기화"
                             style="border:1px solid #fca5a5; background:#fff; color:#dc2626; font-size:0.64rem; padding:1px 5px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-download"></i> SHP</button>
@@ -3052,12 +3062,12 @@
                         style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-weight:800; color:#9a3412;">
                         <i class="fa-solid fa-road-Bridge" style="color: #ea580c;"></i>
                         <span>고속·예정도로 IC</span>
-                        <button type="button" onclick="openHighwayIcManageModal()"
+                        <button class="admin-only-gis-btn" type="button" onclick="openHighwayIcManageModal()"
                             title="최근 예정도로 IC 업데이트 · QGIS SHP(EPSG:5186) 업로드 · 신규 예정IC 좌표 추가 및 목록 검색"
                             style="border:1px solid #ea580c; background:#ea580c; color:#fff; font-size:0.64rem; padding:2px 6px; border-radius:4px; cursor:pointer; font-weight:700;">
                             <i class="fa-solid fa-plus-circle"></i> 예정IC 관리
                         </button>
-                        <button type="button" onclick="openGisLayerSyncModal('highway_ic')"
+                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('highway_ic')"
                             title="V-World API 동기화 및 예정IC_위치.shp 다운로드"
                             style="border:1px solid #fdba74; background:#fff; color:#c2410c; font-size:0.64rem; padding:2px 5px; border-radius:4px; cursor:pointer; font-weight:700;">
                             <i class="fa-solid fa-rotate"></i> SHP
@@ -3110,6 +3120,23 @@
                                 style="flex:1; padding:3px 0; font-size:0.68rem; font-weight:700; border:1px solid #fed7aa; background:#fff; color:#9a3412; border-radius:4px; cursor:pointer;">2km</button>
                             <button type="button" onclick="setHighwayIcRadiusPreset(3000)"
                                 style="flex:1; padding:3px 0; font-size:0.68rem; font-weight:700; border:1px solid #fed7aa; background:#fff; color:#9a3412; border-radius:4px; cursor:pointer;">3km</button>
+                        </div>
+                        <div style="margin-top: 4px; padding-top: 5px; border-top: 1px dashed #fed7aa; display: flex; flex-direction: column; gap: 4px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                                <span style="font-size: 0.72rem; font-weight: 800; color: #7c2d12;">
+                                    <i class="fa-solid fa-magnifying-glass-plus" style="color:#ea580c;"></i> IC명 표시 줌:
+                                </span>
+                                <select id="highway-ic-label-zoom" onchange="fetchHighwayIcs()"
+                                    style="padding: 2px 6px; border: 1px solid #fb923c; border-radius: 5px; font-size: 0.72rem; font-weight: 800; color: #9a3412; background: #fff; cursor: pointer;">
+                                    <option value="11" selected>자동 (줌 11↑)</option>
+                                    <option value="12">줌인 시 (줌 12↑)</option>
+                                    <option value="13">상세 시 (줌 13↑)</option>
+                                    <option value="99">점만 표시 (호버)</option>
+                                </select>
+                            </div>
+                            <div id="highway-ic-zoom-status" style="font-size: 0.67rem; color: #9a3412; line-height: 1.3;">
+                                지도 이동·줌인 시 현재 화면 내 IC명이 자동 표시됩니다.
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -8421,25 +8448,51 @@
                 icPane.style.pointerEvents = 'none';
             }
 
-            data.forEach(ic => {
-                if (!ic.lat || !ic.lng) return;
-                const isPlanned = ic.ic_type === '예정';
-                if (!checkedTypes.includes(isPlanned ? '예정' : '기존')) return;
+            // 지도 이동(Pan)·줌인(Zoom) 연동: 현재 보이는 화면 내 IC만 렌더링하고,
+            // 줌 레벨 및 화면 픽셀 겹침 방지에 따라 IC명 배지를 단계적으로 표시
+            const curZoom = typeof map.getZoom === 'function' ? map.getZoom() : 12;
+            const labelZoomMin = parseFloat(document.getElementById('highway-ic-label-zoom')?.value || '11');
+            const viewBounds = bounds.pad(0.03);
+            const visibleIcs = data.filter(ic => {
+                if (!ic.lat || !ic.lng) return false;
+                const isP = ic.ic_type === '예정';
+                if (!checkedTypes.includes(isP ? '예정' : '기존')) return false;
+                return viewBounds.contains(L.latLng(ic.lat, ic.lng));
+            });
 
+            // 주요 JCT 및 예정IC가 겹침 방지 시 우선적으로 라벨을 차지하도록 정렬
+            visibleIcs.sort((a, b) => {
+                const aP = a.ic_type === '예정' ? 1 : 0;
+                const bP = b.ic_type === '예정' ? 1 : 0;
+                if (bP !== aP) return bP - aP;
+                const aJ = String(a.ic_name || '').includes('JCT') ? 1 : 0;
+                const bJ = String(b.ic_name || '').includes('JCT') ? 1 : 0;
+                return bJ - aJ;
+            });
+
+            const placedLabelBoxes = [];
+            let shownLabelCount = 0;
+            const showAllLabels = curZoom >= (labelZoomMin + 2) && labelZoomMin < 90;
+            const showSomeLabels = curZoom >= labelZoomMin && labelZoomMin < 90;
+
+            visibleIcs.forEach(ic => {
+                const isPlanned = ic.ic_type === '예정';
                 const mainColor = isPlanned ? '#ea580c' : '#0284c7';
                 const fillColor = isPlanned ? '#f97316' : '#38bdf8';
 
-                // 1) 반경 원 (디폴트 1000m = 1km, 형광펜 중첩 분석과 자동 연동되는 dashArray: '4, 4' 설정)
-                const radiusCircle = L.circle([ic.lat, ic.lng], {
-                    color: mainColor,
-                    fillColor: fillColor,
-                    fillOpacity: isPlanned ? 0.16 : 0.11,
-                    radius: radiusMeters,
-                    weight: isPlanned ? 2.2 : 1.6,
-                    dashArray: '4, 4',
-                    interactive: false
-                });
-                radiusCircle.addTo(layers.highwayIc);
+                // 1) 반경 원 (줌 10 이상에서 표시하여 광역 축소 시 시각적 혼잡 방지; 형광펜 중첩 분석은 항상 유지)
+                if (curZoom >= 10 || document.getElementById('btn-highlighter')?.classList.contains('active')) {
+                    const radiusCircle = L.circle([ic.lat, ic.lng], {
+                        color: mainColor,
+                        fillColor: fillColor,
+                        fillOpacity: isPlanned ? 0.16 : 0.11,
+                        radius: radiusMeters,
+                        weight: isPlanned ? 2.2 : 1.6,
+                        dashArray: '4, 4',
+                        interactive: false
+                    });
+                    radiusCircle.addTo(layers.highwayIc);
+                }
 
                 // 2) 선택적 도로구역/IC 램프 폴리곤 (QGIS 업로드 시 포함된 경우)
                 if (ic.ramp_geojson) {
@@ -8456,25 +8509,52 @@
                     } catch (e) { }
                 }
 
-                // 3) 중심점 마커 & 라벨 배지
+                // 3) 줌 레벨 + 화면 픽셀 겹침 방지 기반 라벨 표시 여부 판정
+                let showLabelBadge = false;
+                if (showAllLabels) {
+                    showLabelBadge = true;
+                } else if (showSomeLabels && typeof map.latLngToContainerPoint === 'function') {
+                    const px = map.latLngToContainerPoint([ic.lat, ic.lng]);
+                    const estW = Math.min(185, Math.max(96, String(ic.ic_name || '').length * 9 + 54));
+                    const estH = 30;
+                    const box = { x1: px.x - estW / 2, x2: px.x + estW / 2, y1: px.y - estH - 6, y2: px.y + 4 };
+                    const overlaps = placedLabelBoxes.some(b =>
+                        !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+                    );
+                    if (!overlaps) {
+                        placedLabelBoxes.push(box);
+                        showLabelBadge = true;
+                    }
+                }
+                if (showLabelBadge) shownLabelCount++;
+
+                // 4) 중심점 마커 & 조건부 라벨 배지 (축소/겹침 시 깔끔한 점 마커 + 마우스 호버 툴팁)
                 const badgeBg = isPlanned ? 'linear-gradient(135deg, #ea580c, #dc2626)' : 'linear-gradient(135deg, #0369a1, #0284c7)';
                 const badgeBorder = isPlanned ? '#fef08a' : '#bae6fd';
-                const prefixIcon = isPlanned ? '🚧 [예정IC]' : '🛣️ [기존IC]';
+                const prefixIcon = isPlanned ? '🚧' : '🛣️';
                 const roadShort = (ic.road_name || '').split('(')[0].replace('고속도로', '선');
                 const tentativeTxt = (ic.tentative_name && ic.tentative_name !== ic.ic_name) ? ` <span style="font-weight:500;opacity:0.92;">(${ic.tentative_name})</span>` : '';
 
-                const markerIcon = L.divIcon({
-                    className: 'highway-ic-div-icon',
-                    html: `
+                const markerHtml = showLabelBadge
+                    ? `
                         <div style="display:inline-flex; flex-direction:column; align-items:center; transform:translate(-50%, -100%); pointer-events:auto; cursor:pointer; padding-bottom:2px;">
-                            <div style="background:${badgeBg}; color:#ffffff; border:1.5px solid ${badgeBorder}; padding:3px 9px; border-radius:14px; font-weight:800; font-size:11.5px; white-space:nowrap; box-shadow:0 3px 10px rgba(15,23,42,0.45); display:flex; align-items:center; gap:4px; line-height:1.2;">
+                            <div style="background:${badgeBg}; color:#ffffff; border:1.5px solid ${badgeBorder}; padding:2.5px 8px; border-radius:13px; font-weight:800; font-size:${curZoom >= 13 ? '11.5px' : '10.5px'}; white-space:nowrap; box-shadow:0 3px 9px rgba(15,23,42,0.42); display:flex; align-items:center; gap:3px; line-height:1.2;">
                                 <span>${prefixIcon}</span>
                                 <span>${ic.ic_name}</span>
-                                <span style="background:rgba(0,0,0,0.24); padding:1px 5px; border-radius:8px; font-size:10px;">${radiusKmLabel}</span>
+                                ${curZoom >= 12 ? `<span style="background:rgba(0,0,0,0.24); padding:1px 4px; border-radius:7px; font-size:9.5px;">${radiusKmLabel}</span>` : ''}
                             </div>
                             <div style="width:10px; height:10px; border-radius:50%; background:${mainColor}; border:2px solid #ffffff; margin-top:2px; box-shadow:0 1px 4px rgba(0,0,0,0.45);"></div>
                         </div>
-                    `,
+                    `
+                    : `
+                        <div style="transform:translate(-50%, -50%); pointer-events:auto; cursor:pointer;">
+                            <div style="width:${isPlanned ? 12 : 10}px; height:${isPlanned ? 12 : 10}px; border-radius:50%; background:${mainColor}; border:2px solid #ffffff; box-shadow:0 1px 5px rgba(15,23,42,0.55);"></div>
+                        </div>
+                    `;
+
+                const markerIcon = L.divIcon({
+                    className: 'highway-ic-div-icon',
+                    html: markerHtml,
                     iconSize: [0, 0],
                     iconAnchor: [0, 0]
                 });
@@ -8534,13 +8614,24 @@
                 const m = L.marker([ic.lat, ic.lng], {
                     icon: markerIcon,
                     pane: map.getPane('highwayIcLabelPane') ? 'highwayIcLabelPane' : 'markerPane',
-                    zIndexOffset: isPlanned ? 3000 : 2500
+                    zIndexOffset: (showLabelBadge ? 3200 : 2100) + (isPlanned ? 300 : 0)
                 })
                     .bindPopup(popupHtml)
                     .bindTooltip(tooltipHtml, { sticky: true, direction: 'top', className: 'hover-data-tooltip' });
                 m.icData = ic;
                 m.addTo(layers.highwayIc);
             });
+
+            const statusEl = document.getElementById('highway-ic-zoom-status');
+            if (statusEl) {
+                if (labelZoomMin >= 90) {
+                    statusEl.textContent = `현재 줌 ${curZoom.toFixed(1)} · 화면 내 IC ${visibleIcs.length}개 (점만 표시 · 마우스 호버 시 이름 확인)`;
+                } else if (curZoom < labelZoomMin) {
+                    statusEl.textContent = `현재 줌 ${curZoom.toFixed(1)} · 화면 내 IC ${visibleIcs.length}개 (줌 ${labelZoomMin}↑ 확대 시 IC명 자동 표시)`;
+                } else {
+                    statusEl.textContent = `현재 줌 ${curZoom.toFixed(1)} · 화면 내 IC ${visibleIcs.length}개 중 ${shownLabelCount}개 IC명 표시 중`;
+                }
+            }
 
             if (document.getElementById('btn-highlighter')?.classList.contains('active')) {
                 triggerHighlighter();
@@ -18965,6 +19056,10 @@
         }
 
         async function openGisLayerSyncModal(targetLayerKey = 'all') {
+            if (typeof window.isMapAdminSessionActive !== 'function' || !window.isMapAdminSessionActive()) {
+                alert('SHP/API 레이어 업데이트 기능은 관리자 전용입니다.');
+                return;
+            }
             const modal = document.getElementById('gisLayerSyncModal');
             if (!modal) return;
             modal.style.display = 'flex';
@@ -19103,10 +19198,11 @@
             }
 
             try {
+                const _admKey = (sessionStorage.getItem('admin_board_key') || '').trim();
                 const res = await fetch('/api/map/layers/sync_vworld', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
+                    headers: { 'Content-Type': 'application/json', 'X-Admin-Key': _admKey },
+                    body: JSON.stringify({ ...payload, admin_key: _admKey })
                 });
                 const json = await res.json();
                 if (json.status === 'success') {
@@ -19163,8 +19259,11 @@
             }
 
             try {
+                const _admKey = (sessionStorage.getItem('admin_board_key') || '').trim();
+                formData.append('admin_key', _admKey);
                 const res = await fetch('/api/map/layers/upload_shp', {
                     method: 'POST',
+                    headers: { 'X-Admin-Key': _admKey },
                     body: formData
                 });
                 const json = await res.json();
@@ -19661,6 +19760,10 @@
         window._isPickingHighwayIcOnMap = false;
 
         async function openHighwayIcManageModal() {
+            if (typeof window.isMapAdminSessionActive !== 'function' || !window.isMapAdminSessionActive()) {
+                alert('예정IC SHP/API 관리 기능은 관리자 전용입니다.');
+                return;
+            }
             const modal = document.getElementById('highwayIcManageModal');
             if (!modal) return;
             modal.style.display = 'flex';
@@ -19808,8 +19911,11 @@
                 btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> EPSG:5186 좌표 변환 및 예정IC 반영 중...`;
             }
             try {
+                const _admKey = (sessionStorage.getItem('admin_board_key') || '').trim();
+                formData.append('admin_key', _admKey);
                 const res = await fetch('/api/map/layers/upload_shp', {
                     method: 'POST',
+                    headers: { 'X-Admin-Key': _admKey },
                     body: formData
                 });
                 const json = await res.json();
@@ -21009,7 +21115,22 @@
                     addrSwitchBtn.style.display = 'flex';
                 }
             }
+            if (document.body) {
+                document.body.classList.toggle('map-admin-active', Boolean(window.isMapAdminSessionActive && window.isMapAdminSessionActive()));
+            }
         };
+
+        // 초기 로드 즉시 관리자 세션 여부에 따라 SHP/API 버튼 노출 제어 (일반회원 기본 숨김)
+        try {
+            if (document.body) {
+                document.body.classList.toggle('map-admin-active', Boolean(window.isMapAdminSessionActive && window.isMapAdminSessionActive()));
+            }
+            window.addEventListener('DOMContentLoaded', () => {
+                if (document.body) {
+                    document.body.classList.toggle('map-admin-active', Boolean(window.isMapAdminSessionActive && window.isMapAdminSessionActive()));
+                }
+            });
+        } catch (e) { }
 
         window.ensureMapRightsAndNplAccessLoaded = async function (forceRefresh = false) {
             if (window.mapAnalysisAccessState && window.mapAnalysisAccessState.loaded && !forceRefresh) {
