@@ -107,6 +107,8 @@ _MOLIT_AGENCY_KEYWORDS = (
 # 국가 SOC 공기업 (전략/본환경영향평가 6대 핵심 본사업 가산)
 _NATIONAL_CORP_KEYWORDS = (
     "국가철도공단", "한국도로공사", "한국토지주택공사", "LH", "한국철도공사", "KORAIL",
+    "서울주택도시공사", "SH", "경기주택도시공사", "GH", "인천도시공사", "iH",
+    "한국부동산원", "주택도시보증공사", "HUG", "한국산업단지공단",
 )
 
 
@@ -256,6 +258,7 @@ def compute_calibrated_importance(
     is_redev_master = dk.startswith("redev_master_proj:")
     is_redev_zone = dk.startswith("redev_zone:") or ("정비사업(정보몽땅)" in src) or ("정비구역(도시정비)" in src)
     is_local_gosi = ("고시·공고" in src) or ("입찰·용역" in src)
+    is_public_corp = dk.startswith("PUBCORP::") or src.startswith("공공기관 ·")
 
     has_minor_aux = any(k in ttl for k in _MINOR_OR_AUX_KEYWORDS)
     has_low_noise = any(k in ttl for k in _LOW_NOISE_KEYWORDS)
@@ -365,6 +368,29 @@ def compute_calibrated_importance(
             score += 3
         score = max(48, min(88, score))
         # 일반 정비구역은 최대 ★4 (★5는 대표 트래커/국토부 선도지구만 허용)
+        return score, _score_to_stars(score, max_stars=4)
+
+    # =========================================================================
+    # 트랙 5-B: 공공기관 직접 공식 공고 (LH·SH·GH·iH·한국부동산원·HUG)
+    # =========================================================================
+    if is_public_corp:
+        # 3기 신도시 공공분양 본청약 / 대규모 토지보상·감정평가 / 국가·첨단산단 공급 → ★4~★5
+        is_3gi_supply = any(k in ttl for k in ("고양창릉", "하남교산", "남양주왕숙", "부천대장", "인천계양", "광명시흥", "과천지식", "3기 신도시"))
+        is_major_bosang_or_sandan = any(k in ttl for k in ("토지보상", "보상계획", "감정평가", "산업단지", "산업공단", "국가산단", "GTX", "고속도로"))
+        is_public_sale = any(k in ttl for k in ("공공분양", "본청약", "지분적립형", "신혼희망타운", "민간참여 공공주택", "주거재생혁신지구"))
+        is_general_rental = any(k in ttl for k in ("매입임대", "전세임대", "행복주택", "국민임대", "영구임대", "든든전세", "오피스텔", "상가", "무순위", "잔지", "수의계약"))
+
+        if is_3gi_supply and is_public_sale:
+            return 93, 5
+        if is_major_bosang_or_sandan and any(k in ttl for k in ("GTX", "수도권광역급행철도", "국가산업단지", "고속도로", "고양창릉", "하남교산", "남양주왕숙", "용인")):
+            return 92, 5
+        if is_public_sale or is_major_bosang_or_sandan or any(k in ttl for k in ("장기전세", "미리내집", "지식산업센터", "주택공급", "민간임대")):
+            score = 84 if not is_general_rental else 74
+            return score, _score_to_stars(score, max_stars=4)
+        if is_general_rental:
+            score = 68
+            return score, _score_to_stars(score, max_stars=3)
+        score = 72
         return score, _score_to_stars(score, max_stars=4)
 
     # =========================================================================

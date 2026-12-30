@@ -1941,6 +1941,12 @@
                         onclick="selectSource('local')">
                         🏢 지자체 고시 (<span id="srcCntLocal">0</span>)
                     </button>
+                    <button type="button" class="cat-tab" data-src="public_corp" data-group="public_corp"
+                        onclick="selectSource('public_corp')"
+                        style="border-color:rgba(56,189,248,0.55); color:#bae6fd;"
+                        title="LH·SH·GH·iH·한국부동산원(청약홈·보상)·HUG·산단공 공식 분양·임대·토지보상·산업단지 공고">
+                        🏘️ 공공기관 (<span id="srcCntPublicCorp">0</span>)
+                    </button>
                 </div>
                 <div class="primary-source-group">
                     <span class="src-sep-divider"></span>
@@ -1971,6 +1977,19 @@
                 <button type="button" class="cat-tab" data-subsrc="rail_plan" onclick="selectSource('rail_plan')">🚆 5차철도·예정철도 (<span id="srcCntRailPlan">0</span>)</button>
                 <button type="button" class="cat-tab" data-subsrc="road_plan" onclick="selectSource('road_plan')">🛣️ 고속·광역·국도·국지도 (<span id="srcCntRoadPlan">0</span>)</button>
                 <button type="button" class="cat-tab" data-subsrc="master_plan" onclick="selectSource('master_plan')">⭐ 국가상위계획·철도지하화 (<span id="srcCntMasterPlan">0</span>)</button>
+            </div>
+
+            <!-- 공공기관 세부 서브메뉴 (LH·SH·GH·iH·한국부동산원·HUG·기타 공단) -->
+            <div class="sub-source-bar" id="publicCorpSubTabs">
+                <span style="font-size:0.72rem; color:#7dd3fc; font-weight:800;">🏘️ 공공기관 세부:</span>
+                <button type="button" class="cat-tab" data-subsrc="public_corp" onclick="selectSource('public_corp')">공공기관 전체 (<span id="srcCntPublicCorpSub">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="corp_lh" onclick="selectSource('corp_lh')" title="LH 청약플러스 공공분양·임대·토지/산단·본사 토지보상/공모">🏗️ LH (분양·임대·보상·산단) (<span id="srcCntCorpLh">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="corp_sh" onclick="selectSource('corp_sh')" title="SH 서울주택도시공사 분양·미리내집·임대·보상">🏙️ SH 서울 (<span id="srcCntCorpSh">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="corp_gh" onclick="selectSource('corp_gh')" title="GH 경기주택도시공사 분양·임대·산업단지·지식산업센터">🏢 GH 경기 (<span id="srcCntCorpGh">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="corp_ih" onclick="selectSource('corp_ih')" title="iH 인천도시공사 분양·임대·토지">⚓ iH 인천 (<span id="srcCntCorpIh">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="corp_reb" onclick="selectSource('corp_reb')" title="한국부동산원 청약홈(공공분양·본청약)·보상수탁 감정평가">📊 한국부동산원(청약·보상) (<span id="srcCntCorpReb">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="corp_hug" onclick="selectSource('corp_hug')" title="HUG 주택도시보증공사 분양/임대보증·주택공급·전세피해">🛡️ HUG 보증공사 (<span id="srcCntCorpHug">0</span>)</button>
+                <button type="button" class="cat-tab" data-subsrc="corp_etc" onclick="selectSource('corp_etc')" title="한국산업단지공단·지방도시공사·국가철도공단·도로공사">🏭 기타 도시공사·산단공 (<span id="srcCntCorpEtc">0</span>)</button>
             </div>
 
             <!-- STEP 3: 핵심지역 검색 (디폴트: 전체 + 상위 집중지역 빠른선택 칩) -->
@@ -2366,6 +2385,13 @@
                             <option value="기후변화영향평가">EIASS 기후변화영향평가</option>
                             <option value="kdi">KDI PIMAC (예타/민자)</option>
                             <option value="local">서울·인천시 고시/용역</option>
+                            <option value="public_corp">공공기관 전체 (LH·SH·GH·iH·부동산원·HUG)</option>
+                            <option value="corp_lh">LH 한국토지주택공사 (분양·임대·보상·산단)</option>
+                            <option value="corp_sh">SH 서울주택도시공사</option>
+                            <option value="corp_gh">GH 경기주택도시공사</option>
+                            <option value="corp_ih">iH 인천도시공사</option>
+                            <option value="corp_reb">한국부동산원 (청약홈·보상)</option>
+                            <option value="corp_hug">HUG 주택도시보증공사</option>
                         </select>
                     </div>
                     <div>
@@ -3302,6 +3328,15 @@
             setTxt('srcCntMasterPlan', sc['master_plan']);
             setTxt('srcCntKdi', sc['kdi']);
             setTxt('srcCntLocal', sc['local']);
+            setTxt('srcCntPublicCorp', sc['public_corp']);
+            setTxt('srcCntPublicCorpSub', sc['public_corp']);
+            setTxt('srcCntCorpLh', sc['corp_lh']);
+            setTxt('srcCntCorpSh', sc['corp_sh']);
+            setTxt('srcCntCorpGh', sc['corp_gh']);
+            setTxt('srcCntCorpIh', sc['corp_ih']);
+            setTxt('srcCntCorpReb', sc['corp_reb']);
+            setTxt('srcCntCorpHug', sc['corp_hug']);
+            setTxt('srcCntCorpEtc', sc['corp_etc']);
             setTxt('srcCntPress', sc['press']);
             lastPressCount = Number(sc['press'] || 0);
             setTxt('star5ChipCnt', sum.star5 || 0);
@@ -3638,11 +3673,13 @@
 
         const EIASS_SUB_SOURCES = ['eiass_all', '전략환경영향평가', '환경영향평가', '소규모환경영향평가', '사후환경영향조사', '사전환경성검토', '기후변화영향평가'];
         const MOLIT_SUB_SOURCES = ['molit', 'rail_plan', 'road_plan', 'master_plan'];
+        const PUBLIC_CORP_SUB_SOURCES = ['public_corp', 'corp_lh', 'corp_sh', 'corp_gh', 'corp_ih', 'corp_reb', 'corp_hug', 'corp_etc'];
 
         function _syncSourceMenuUI(src) {
             const isEiass = EIASS_SUB_SOURCES.includes(src);
             const isMolit = MOLIT_SUB_SOURCES.includes(src);
-            const primaryKey = isEiass ? 'eiass_all' : (isMolit ? 'molit' : src);
+            const isPubCorp = PUBLIC_CORP_SUB_SOURCES.includes(src);
+            const primaryKey = isEiass ? 'eiass_all' : (isMolit ? 'molit' : (isPubCorp ? 'public_corp' : src));
 
             document.querySelectorAll('#sourceTabs .cat-tab').forEach(b => {
                 b.classList.toggle('active', b.dataset.src === primaryKey);
@@ -3658,14 +3695,19 @@
                 molitBar.style.display = isMolit ? 'flex' : 'none';
                 molitBar.querySelectorAll('.cat-tab').forEach(b => b.classList.toggle('active', b.dataset.subsrc === src));
             }
+            const pubCorpBar = document.getElementById('publicCorpSubTabs');
+            if (pubCorpBar) {
+                pubCorpBar.style.display = isPubCorp ? 'flex' : 'none';
+                pubCorpBar.querySelectorAll('.cat-tab').forEach(b => b.classList.toggle('active', b.dataset.subsrc === src));
+            }
         }
 
         function selectSource(src) {
             activeSource = src || 'official';
             _syncSourceMenuUI(activeSource);
             syncTopdownBreadcrumb();
-            // 국토부, KDI 예타, 보도자료 선택 시 기간 제한으로 누락되지 않도록 기간을 전체로 자동 확장
-            if (['press', 'molit', 'rail_plan', 'road_plan', 'master_plan', 'kdi'].includes(activeSource) && activePeriod !== 'all') {
+            // 국토부, KDI 예타, 공공기관, 보도자료 선택 시 기간 제한으로 누락되지 않도록 기간을 전체로 자동 확장
+            if (['press', 'molit', 'rail_plan', 'road_plan', 'master_plan', 'kdi', ...PUBLIC_CORP_SUB_SOURCES].includes(activeSource) && activePeriod !== 'all') {
                 activePeriod = 'all';
                 document.querySelectorAll('#periodChips .sort-btn').forEach(b => b.classList.toggle('active', b.dataset.period === 'all'));
             }
@@ -5058,6 +5100,14 @@
             master_plan: '국토부(국가상위계획)',
             kdi: 'KDI 예타',
             local: '지자체 고시',
+            public_corp: '공공기관(LH·SH·GH·iH·부동산원·HUG)',
+            corp_lh: 'LH 한국토지주택공사',
+            corp_sh: 'SH 서울주택도시공사',
+            corp_gh: 'GH 경기주택도시공사',
+            corp_ih: 'iH 인천도시공사',
+            corp_reb: '한국부동산원(청약홈·보상)',
+            corp_hug: 'HUG 주택도시보증공사',
+            corp_etc: '기타 도시공사·산단공',
             press: '보도자료'
         };
         let currentTopdownIssueId = null;

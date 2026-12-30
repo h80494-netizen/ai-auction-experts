@@ -321,6 +321,22 @@ SEARCH_SYNONYM_RULES: List[Tuple[List[str], List[str]]] = [
     (["그린벨트", "개발제한구역", "gb해제"], ["그린벨트", "개발제한구역"]),
     (["철도지하화", "지하화통합개발", "지하화선도사업"], ["철도지하화", "지하화"]),
     (["기회발전특구", "교육발전특구", "규제자유특구", "기업혁신파크"], ["기회발전특구", "특구", "기업혁신파크"]),
+    # 3기 신도시 · 공공분양 · 임대주택 · 토지보상 · 산업공단 · 공공기관 동의어
+    (["고양창릉", "창릉신도시", "창릉지구", "창릉공공주택"], ["고양창릉", "창릉"]),
+    (["하남교산", "교산신도시", "교산지구"], ["하남교산", "교산"]),
+    (["남양주왕숙", "왕숙신도시", "왕숙지구"], ["남양주왕숙", "왕숙"]),
+    (["부천대장", "대장신도시", "대장지구"], ["부천대장", "대장"]),
+    (["인천계양", "계양신도시", "계양테크노밸리"], ["인천계양", "계양"]),
+    (["공공분양", "분양주택", "본청약", "사전청약", "지분적립형", "신혼희망타운", "뉴홈"], ["공공분양", "분양주택", "본청약", "지분적립"]),
+    (["임대주택", "공공임대", "국민임대", "행복주택", "영구임대", "장기전세", "미리내집", "매입임대", "전세임대", "든든전세", "통합공공임대"], ["임대주택", "공공임대", "국민임대", "행복주택", "장기전세", "미리내집", "매입임대", "전세임대", "든든전세"]),
+    (["산업공단", "산업단지", "국가산단", "일반산단", "첨단산단"], ["산업단지", "산단", "산업공단"]),
+    (["토지보상", "보상계획", "손실보상", "협의보상", "보상열람"], ["토지보상", "보상계획", "보상", "감정평가"]),
+    (["lh", "한국토지주택공사", "토지주택공사"], ["lh", "한국토지주택공사"]),
+    (["sh", "서울주택도시공사", "에스에이치"], ["sh", "서울주택도시"]),
+    (["gh", "경기주택도시공사"], ["gh", "경기주택도시"]),
+    (["ih", "인천도시공사"], ["ih", "인천도시공사"]),
+    (["hug", "주택도시보증공사", "허그"], ["hug", "주택도시보증공사"]),
+    (["부동산원", "한국부동산원", "청약홈", "reb"], ["한국부동산원", "청약홈", "부동산원"]),
 ]
 
 # 복수 지역 OR 검색 인식용 광역·기초 행정구역 사전 및 약칭 확장
@@ -690,6 +706,46 @@ _LOCAL_SQL = (
     "OR source LIKE '%경기도%' OR source LIKE '%구청%' OR source LIKE '%시청%' "
     "OR source LIKE '%정비사업%' OR source LIKE '%정비구역%'))"
 )
+_CORP_LH_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '%LH%' OR source LIKE '%한국토지주택공사%' "
+    "OR agency LIKE '%한국토지주택공사%' OR agency LIKE '%LH%'))"
+)
+_CORP_SH_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '%SH%' OR source LIKE '%서울주택도시%' OR agency LIKE '%서울주택도시%'))"
+)
+_CORP_GH_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '%GH%' OR source LIKE '%경기주택도시%' OR agency LIKE '%경기주택도시%'))"
+)
+_CORP_IH_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '%인천도시공사%' OR source LIKE '%iH%' OR agency LIKE '%인천도시공사%'))"
+)
+_CORP_REB_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '%한국부동산원%' OR source LIKE '%청약홈%' "
+    "OR agency LIKE '%한국부동산원%' OR agency LIKE '%청약홈%'))"
+)
+_CORP_HUG_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '%HUG%' OR source LIKE '%주택도시보증공사%' "
+    "OR agency LIKE '%주택도시보증공사%' OR agency LIKE '%HUG%'))"
+)
+_CORP_ETC_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "agency LIKE '%산업단지공단%' OR agency LIKE '%도시공사%' OR agency LIKE '%개발공사%' "
+    "OR agency LIKE '%국가철도공단%' OR agency LIKE '%한국도로공사%' OR agency LIKE '%한국수자원공사%') "
+    "AND NOT (agency LIKE '%한국토지주택공사%' OR agency LIKE '%서울주택도시%' "
+    "OR agency LIKE '%경기주택도시%' OR agency LIKE '%인천도시공사%'))"
+)
+_PUBLIC_CORP_SQL = (
+    f"({_NOT_PRESS_SQL} AND ("
+    "source LIKE '공공기관%' OR COALESCE(dedup_key, '') LIKE 'PUBCORP::%' "
+    f"OR {_CORP_LH_SQL} OR {_CORP_SH_SQL} OR {_CORP_GH_SQL} OR {_CORP_IH_SQL} "
+    f"OR {_CORP_REB_SQL} OR {_CORP_HUG_SQL} OR {_CORP_ETC_SQL}))"
+)
 
 
 def _apply_source_filter_clause(clauses: List[str], params: List[Any], source_filter: Optional[str]) -> None:
@@ -714,6 +770,22 @@ def _apply_source_filter_clause(clauses: List[str], params: List[Any], source_fi
         clauses.append(_PRESS_SQL)
     elif sf == "local":
         clauses.append(_LOCAL_SQL)
+    elif sf == "public_corp":
+        clauses.append(_PUBLIC_CORP_SQL)
+    elif sf == "corp_lh":
+        clauses.append(_CORP_LH_SQL)
+    elif sf == "corp_sh":
+        clauses.append(_CORP_SH_SQL)
+    elif sf == "corp_gh":
+        clauses.append(_CORP_GH_SQL)
+    elif sf == "corp_ih":
+        clauses.append(_CORP_IH_SQL)
+    elif sf == "corp_reb":
+        clauses.append(_CORP_REB_SQL)
+    elif sf == "corp_hug":
+        clauses.append(_CORP_HUG_SQL)
+    elif sf == "corp_etc":
+        clauses.append(_CORP_ETC_SQL)
     elif sf == "eiass_all":
         clauses.append(_EIASS_SQL)
     elif sf == "환경영향평가":
@@ -1007,12 +1079,20 @@ def get_issues_summary_counts(
             SUM(CASE WHEN source LIKE '%국가상위계획%' OR COALESCE(dedup_key, '') LIKE 'MASTER_PLAN::%' THEN 1 ELSE 0 END),
             SUM(CASE WHEN {_KDI_SQL} THEN 1 ELSE 0 END),
             SUM(CASE WHEN {_LOCAL_SQL} THEN 1 ELSE 0 END),
-            SUM(CASE WHEN {_PRESS_SQL} THEN 1 ELSE 0 END)
+            SUM(CASE WHEN {_PRESS_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_PUBLIC_CORP_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_CORP_LH_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_CORP_SH_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_CORP_GH_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_CORP_IH_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_CORP_REB_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_CORP_HUG_SQL} THEN 1 ELSE 0 END),
+            SUM(CASE WHEN {_CORP_ETC_SQL} THEN 1 ELSE 0 END)
         FROM detected_issues WHERE {src_where_sql}
         """,
         tuple(src_base_params),
     )
-    sr = cur.fetchone() or (0,) * 16
+    sr = cur.fetchone() or (0,) * 24
 
     # Step 3 핵심지역 빠른 선택 칩용: 현재 [테마 × 출처 × 기간] 내 상위 12개 지역 집계
     reg_clauses = ["is_real = 1", "dedup_key IS NOT NULL", "dedup_key != ''", "region IS NOT NULL", "TRIM(region) != ''", "TRIM(region) NOT IN ('전국', '미상', '-')"]
@@ -1074,6 +1154,14 @@ def get_issues_summary_counts(
             "kdi": int(sr[13] or 0),
             "local": int(sr[14] or 0),
             "press": int(sr[15] or 0),
+            "public_corp": int(sr[16] or 0),
+            "corp_lh": int(sr[17] or 0),
+            "corp_sh": int(sr[18] or 0),
+            "corp_gh": int(sr[19] or 0),
+            "corp_ih": int(sr[20] or 0),
+            "corp_reb": int(sr[21] or 0),
+            "corp_hug": int(sr[22] or 0),
+            "corp_etc": int(sr[23] or 0),
         },
         "top_regions": top_regions,
     }
