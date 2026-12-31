@@ -908,13 +908,14 @@ def evaluate_warehouse_site_suitability(
     if zoning and str(zoning).strip() not in zones:
         zones.append(str(zoning).strip())
 
-    # PNU가 없고 주소가 있으면 V-World에서 PNU/토지이용계획 1회 보완 시도
+    # PNU가 없거나 상세 토지이용계획/토지특성이 비어있으면 V-World에서 1회 보완
     cinfo = dict(char_info or {})
     resolved_pnu = pnu
-    if not resolved_pnu and address:
+    if (not resolved_pnu or len(zones) <= 1 or not cinfo) and address:
         try:
             comp = get_comprehensive_land_info(address, lat, lng)
-            resolved_pnu = comp.get("pnu")
+            if comp.get("pnu"):
+                resolved_pnu = comp.get("pnu")
             if comp.get("char_info") and not cinfo:
                 cinfo = comp["char_info"]
             for z in ((comp.get("use_info") or {}).get("all_zones") or []):

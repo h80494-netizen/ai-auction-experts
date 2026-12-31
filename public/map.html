@@ -7657,17 +7657,25 @@
             }
 
             const hasPlannedChecked = checkedZonings.includes('산업단지예정') || checkedZonings.includes('공공택지예정');
-            const hasGeneralChecked = checkedZonings.some(v => v !== '산업단지예정' && v !== '공공택지예정' && v !== '준보전산지');
+            const hasPlannedMgmtChecked = checkedZonings.includes('계획관리지역');
+            const hasLowZoomCapable = hasPlannedChecked || hasPlannedMgmtChecked;
+            const hasGeneralChecked = checkedZonings.some(v => v !== '산업단지예정' && v !== '공공택지예정' && v !== '준보전산지' && v !== '계획관리지역');
 
             const currentZoom = map.getZoom();
             const minRenderZoom = 12.0;
             const minPlannedZoom = 7.0;
-            const isLowZoomPlannedMode = currentZoom < minRenderZoom && hasPlannedChecked;
+            const isLowZoomPlannedMode = currentZoom < minRenderZoom && hasLowZoomCapable;
 
             if (currentZoom < minRenderZoom && !forceFetchData) {
-                if (!hasPlannedChecked) {
+                if (!hasLowZoomCapable && !hasQuasiMtnChecked) {
                     layers.zoning.clearLayers();
-                    showMapToast('지도를 조금 더 확대하시면 일반 용도지역이 표시됩니다. (산업단지 예정지역은 광역 줌에서도 바로 표시됩니다)');
+                    showMapToast('지도를 조금 더 확대하시면 일반 용도지역이 표시됩니다. (계획관리지역·산업단지 예정지역은 광역 줌에서도 바로 표시됩니다)');
+                    triggerHighlighter();
+                    return;
+                }
+                if (hasPlannedMgmtChecked && !hasPlannedChecked && currentZoom < 8.0) {
+                    layers.zoning.clearLayers();
+                    showMapToast('지도를 줌 8 이상으로 살짝 확대하시면 전국 계획관리지역 분포가 대략적으로 바로 표시됩니다.');
                     triggerHighlighter();
                     return;
                 }
@@ -7680,9 +7688,11 @@
             }
 
             const wantPlannedOnly = (isLowZoomPlannedMode && !forceFetchData) ? 1 : 0;
+            const wantPlannedMgmt = hasPlannedMgmtChecked ? 1 : 0;
             const bounds = map.getBounds();
             const isCached = cachedZoningPolygonsZoom === currentZoom &&
                 (cachedZoningPlannedOnly === 0 || cachedZoningPlannedOnly === wantPlannedOnly) &&
+                window._cachedZoningPlannedMgmt === wantPlannedMgmt &&
                 cachedZoningPolygonsBounds &&
                 cachedZoningPolygonsBounds.contains(bounds) &&
                 cachedZoningPolygonsData;
@@ -7705,13 +7715,14 @@
                 );
 
                 try {
-                    const res = await fetch(`/api/map/zoning?min_lat=${paddedBounds.getSouth()}&max_lat=${paddedBounds.getNorth()}&min_lng=${paddedBounds.getWest()}&max_lng=${paddedBounds.getEast()}&zoom=${currentZoom}&planned_only=${wantPlannedOnly}`);
+                    const res = await fetch(`/api/map/zoning?min_lat=${paddedBounds.getSouth()}&max_lat=${paddedBounds.getNorth()}&min_lng=${paddedBounds.getWest()}&max_lng=${paddedBounds.getEast()}&zoom=${currentZoom}&planned_only=${wantPlannedOnly}&include_planned_mgmt=${wantPlannedMgmt}`);
                     const json = await res.json();
                     if (json.status === 'success') {
                         cachedZoningPolygonsData = json.data;
                         cachedZoningPolygonsBounds = paddedBounds;
                         cachedZoningPolygonsZoom = currentZoom;
                         cachedZoningPlannedOnly = wantPlannedOnly;
+                        window._cachedZoningPlannedMgmt = wantPlannedMgmt;
                         data = cachedZoningPolygonsData;
                     } else {
                         return;
@@ -7724,7 +7735,7 @@
 
             layers.zoning.clearLayers();
 
-            if (currentZoom < minRenderZoom && !hasPlannedChecked && !forceFetchData) {
+            if (currentZoom < minRenderZoom && !hasLowZoomCapable && !hasQuasiMtnChecked && !forceFetchData) {
                 showMapToast('지도를 조금 더 확대하시면 일반 용도지역이 시각적으로 표시됩니다. (형광펜 중첩 기능은 현재 비율에서도 100% 정상 작동합니다)');
                 triggerHighlighter();
                 return;
@@ -7826,12 +7837,12 @@
                     zoningType = '녹지지역';
                 } else if (name.includes('계획관리')) {
                     color = '#15803d';
-                    fillOp = 0.42;
+                    fillOp = currentZoom < minRenderZoom ? 0.46 : 0.42;
                     zoningType = '계획관리지역';
                 }
 
                 if (!checkedZonings.includes(zoningType)) return;
-                if (currentZoom < minRenderZoom && zoningType !== '산업단지예정' && zoningType !== '공공택지예정') return;
+                if (currentZoom < minRenderZoom && zoningType !== '산업단지예정' && zoningType !== '공공택지예정' && zoningType !== '계획관리지역') return;
 
                 const rawZProps = (geojson && geojson.properties) ? geojson.properties : {};
                 features.push({

@@ -3357,7 +3357,8 @@ def get_map_zoning(
     min_lng: Optional[float] = None,
     max_lng: Optional[float] = None,
     zoom: Optional[float] = None,
-    planned_only: Optional[int] = 0
+    planned_only: Optional[int] = 0,
+    include_planned_mgmt: Optional[int] = 0
 ):
     if not os.path.exists(DB_PATH):
         return {"status": "error", "message": "DB not found"}
@@ -3383,34 +3384,163 @@ def get_map_zoning(
         except Exception:
             return {}
 
+    def _decimate_ring(ring, max_pts):
+        n = len(ring)
+        if n <= max_pts:
+            return [[round(p[0], 5), round(p[1], 5)] for p in ring]
+        step = max(1, n // max_pts)
+        out = [[round(ring[i][0], 5), round(ring[i][1], 5)] for i in range(0, n - 1, step)]
+        if out and out[0] != out[-1]:
+            out.append(out[0])
+        return out
+
+    def _simplify_gj(raw_gj, max_pts):
+        if not raw_gj or max_pts <= 0:
+            return raw_gj
+        try:
+            obj = json.loads(raw_gj) if isinstance(raw_gj, str) else raw_gj
+            geom = obj.get("geometry") if isinstance(obj, dict) and obj.get("type") == "Feature" else obj
+            if not isinstance(geom, dict):
+                return raw_gj
+            gtype = geom.get("type")
+            coords = geom.get("coordinates")
+            if gtype == "Polygon" and coords:
+                new_coords = [_decimate_ring(r, max_pts) for r in coords[:1]]
+                return json.dumps({"type": "Polygon", "coordinates": new_coords}, separators=(",", ":"))
+            if gtype == "MultiPolygon" and coords:
+                new_polys = [[_decimate_ring(r, max_pts) for r in poly[:1]] for poly in coords[:4]]
+                return json.dumps({"type": "MultiPolygon", "coordinates": new_polys}, separators=(",", ":"))
+        except Exception:
+            pass
+        return raw_gj
+
     low_zoom_planned = bool(planned_only) or (zoom is not None and zoom < 12.0)
+    want_pm = bool(include_planned_mgmt)
 
     cursor.execute("PRAGMA table_info(zoning_polygons)")
     z_cols = {row[1] for row in cursor.fetchall()}
-    z_det_select = ", details_json" if "details_json" in z_cols else ""
+    z_det_select = ", z.details_json" if "details_json" in z_cols else ""
+    z_det_select_plain = ", details_json" if "details_json" in z_cols else ""
 
-    query = f'''
-        SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson{z_det_select} FROM zoning_polygons
-        WHERE max_lat >= ? AND min_lat <= ? 
-          AND max_lng >= ? AND min_lng <= ?
-    '''
-    params = [min_lat, max_lat, min_lng, max_lng]
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('zoning_rtree', 'zoning_pm_rtree')")
+    rtree_tables = {row[0] for row in cursor.fetchall()}
+    has_z_rtree = "zoning_rtree" in rtree_tables
+    has_pm_rtree = "zoning_pm_rtree" in rtree_tables
 
-    if low_zoom_planned:
-        query += " AND propel_cd IN ('산업단지_예정', '공공주택지구_예정')"
-        query += " ORDER BY CASE WHEN propel_cd = '산업단지_예정' THEN 0 ELSE 1 END LIMIT 600"
-    else:
-        if zoom is not None and zoom < 13:
-            query += " AND name != '계획관리지역'"
-        query += " ORDER BY CASE WHEN propel_cd IN ('산업단지_예정', '공공주택지구_예정') THEN 0 ELSE 1 END LIMIT 1500"
-    
-    cursor.execute(query, params)
     data = []
-    for row in cursor.fetchall():
-        item = dict(row)
-        raw_det = item.pop("details_json", None)
-        item["meta"] = _parse_meta(raw_det)
-        data.append(item)
+    if low_zoom_planned:
+        if has_z_rtree:
+            query = f'''
+                SELECT z.id, z.name, z.propel_cd, z.min_lat, z.max_lat, z.min_lng, z.max_lng, z.geojson{z_det_select}
+                FROM zoning_rtree r
+                JOIN zoning_polygons z ON z.id = r.id
+                WHERE r.max_lat >= ? AND r.min_lat <= ?
+                  AND r.max_lng >= ? AND r.min_lng <= ?
+                  AND z.propel_cd IN ('산업단지_예정', '공공주택지구_예정')
+                ORDER BY CASE WHEN z.propel_cd = '산업단지_예정' THEN 0 ELSE 1 END LIMIT 600
+            '''
+        else:
+            query = f'''
+                SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson{z_det_select_plain} FROM zoning_polygons
+                WHERE max_lat >= ? AND min_lat <= ? 
+                  AND max_lng >= ? AND min_lng <= ?
+                  AND propel_cd IN ('산업단지_예정', '공공주택지구_예정')
+                ORDER BY CASE WHEN propel_cd = '산업단지_예정' THEN 0 ELSE 1 END LIMIT 600
+            '''
+        cursor.execute(query, [min_lat, max_lat, min_lng, max_lng])
+        for row in cursor.fetchall():
+            item = dict(row)
+            raw_det = item.pop("details_json", None)
+            item["meta"] = _parse_meta(raw_det)
+            data.append(item)
+
+        # 계획관리지역 저줌(8.0~11.9) 광역 고속 표시: R*Tree 공간인덱스 + 면적 큰 구역 우선 + 경량 단순화로 축소 화면에서도 즉각 표시
+        if want_pm and (zoom is None or zoom >= 8.0):
+            pm_max_pts = 12 if (zoom is not None and zoom < 10.5) else 18
+            pm_limit = 750 if (zoom is not None and zoom < 10.5) else 1000
+            if has_pm_rtree:
+                pm_q = '''
+                    SELECT z.id, z.name, z.propel_cd, z.min_lat, z.max_lat, z.min_lng, z.max_lng, z.geojson
+                    FROM zoning_pm_rtree r
+                    JOIN zoning_polygons z ON z.id = r.id
+                    WHERE r.max_lat >= ? AND r.min_lat <= ?
+                      AND r.max_lng >= ? AND r.min_lng <= ?
+                    ORDER BY ((r.max_lat - r.min_lat) * (r.max_lng - r.min_lng)) DESC
+                    LIMIT ?
+                '''
+            else:
+                pm_q = '''
+                    SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson
+                    FROM zoning_polygons
+                    WHERE name = '계획관리지역'
+                      AND max_lat >= ? AND min_lat <= ?
+                      AND max_lng >= ? AND min_lng <= ?
+                    ORDER BY ((max_lat - min_lat) * (max_lng - min_lng)) DESC
+                    LIMIT ?
+                '''
+            cursor.execute(pm_q, [min_lat, max_lat, min_lng, max_lng, pm_limit])
+            for row in cursor.fetchall():
+                item = dict(row)
+                item["geojson"] = _simplify_gj(item["geojson"], pm_max_pts)
+                item["meta"] = {}
+                data.append(item)
+    else:
+        # 줌 12+ 일반 용도지역 조회 (R*Tree 공간인덱스로 4초+ 풀스캔 제거, 계획관리지역은 전용 고속 쿼리로 분리)
+        if has_z_rtree:
+            query = f'''
+                SELECT z.id, z.name, z.propel_cd, z.min_lat, z.max_lat, z.min_lng, z.max_lng, z.geojson{z_det_select}
+                FROM zoning_rtree r
+                JOIN zoning_polygons z ON z.id = r.id
+                WHERE r.max_lat >= ? AND r.min_lat <= ?
+                  AND r.max_lng >= ? AND r.min_lng <= ?
+                  AND z.name != '계획관리지역'
+                ORDER BY CASE WHEN z.propel_cd IN ('산업단지_예정', '공공주택지구_예정') THEN 0 ELSE 1 END LIMIT 1200
+            '''
+        else:
+            query = f'''
+                SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson{z_det_select_plain} FROM zoning_polygons
+                WHERE max_lat >= ? AND min_lat <= ? 
+                  AND max_lng >= ? AND min_lng <= ?
+                  AND name != '계획관리지역'
+                ORDER BY CASE WHEN propel_cd IN ('산업단지_예정', '공공주택지구_예정') THEN 0 ELSE 1 END LIMIT 1200
+            '''
+        cursor.execute(query, [min_lat, max_lat, min_lng, max_lng])
+        for row in cursor.fetchall():
+            item = dict(row)
+            raw_det = item.pop("details_json", None)
+            item["meta"] = _parse_meta(raw_det)
+            data.append(item)
+
+        if want_pm or (zoom is not None and zoom >= 13.0):
+            pm_max_pts = 22 if (zoom is not None and zoom < 13.5) else (36 if (zoom is not None and zoom < 15.0) else 0)
+            pm_limit = 1300 if (zoom is not None and zoom < 13.5) else 1800
+            if has_pm_rtree:
+                pm_q = '''
+                    SELECT z.id, z.name, z.propel_cd, z.min_lat, z.max_lat, z.min_lng, z.max_lng, z.geojson
+                    FROM zoning_pm_rtree r
+                    JOIN zoning_polygons z ON z.id = r.id
+                    WHERE r.max_lat >= ? AND r.min_lat <= ?
+                      AND r.max_lng >= ? AND r.min_lng <= ?
+                    ORDER BY ((r.max_lat - r.min_lat) * (r.max_lng - r.min_lng)) DESC
+                    LIMIT ?
+                '''
+            else:
+                pm_q = '''
+                    SELECT id, name, propel_cd, min_lat, max_lat, min_lng, max_lng, geojson
+                    FROM zoning_polygons
+                    WHERE name = '계획관리지역'
+                      AND max_lat >= ? AND min_lat <= ?
+                      AND max_lng >= ? AND min_lng <= ?
+                    ORDER BY ((max_lat - min_lat) * (max_lng - min_lng)) DESC
+                    LIMIT ?
+                '''
+            cursor.execute(pm_q, [min_lat, max_lat, min_lng, max_lng, pm_limit])
+            for row in cursor.fetchall():
+                item = dict(row)
+                if pm_max_pts > 0:
+                    item["geojson"] = _simplify_gj(item["geojson"], pm_max_pts)
+                item["meta"] = {}
+                data.append(item)
 
     # 산업단지 및 산업단지 예정지역(industrial_polygons)도 용도지역(일반공업지역/산업단지) 레이어에 통합 제공
     try:
