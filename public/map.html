@@ -47,14 +47,14 @@
                         member_user_name: sessionStorage.getItem('member_user_name') || '',
                         exp: Date.now() + 15000
                     }));
-                } catch (_) {}
+                } catch (_) { }
             };
             const _origWinOpen = window.open;
             window.open = function (url) {
                 try {
                     const u = String(url || '');
                     if (u === '/' || /^\/?(map|issues|admin|index)\.html/i.test(u)) window._writeAgyTabHandoff();
-                } catch (_) {}
+                } catch (_) { }
                 return _origWinOpen.apply(window, arguments);
             };
             document.addEventListener('click', function (ev) {
@@ -63,7 +63,7 @@
                     if (!a) return;
                     const h = (a.getAttribute('href') || '').trim();
                     if (h === '/' || /^\/?(map|issues|admin|index)\.html/i.test(h)) window._writeAgyTabHandoff();
-                } catch (_) {}
+                } catch (_) { }
             }, true);
         })();
     </script>
@@ -740,17 +740,21 @@
             .top-nav-links {
                 display: none !important;
             }
+
             .top-nav-dropdown-wrap {
                 display: inline-flex !important;
             }
+
             .top-bar {
                 padding: 6px 10px !important;
                 gap: 6px !important;
             }
+
             .top-center {
                 margin: 0 4px !important;
                 gap: 6px !important;
             }
+
             #center-address-box {
                 min-width: 130px !important;
                 max-width: 200px !important;
@@ -758,35 +762,43 @@
                 padding: 5px 8px !important;
                 font-size: 0.78rem !important;
             }
+
             .search-place-box {
                 width: clamp(135px, 14vw, 220px) !important;
                 min-width: 125px !important;
                 margin: 0 !important;
                 padding: 5px 8px !important;
             }
+
             .search-place-box input {
                 font-size: 0.78rem !important;
             }
+
             #header-analyze-btn {
                 padding: 6px 9px !important;
                 font-size: 0.75rem !important;
             }
+
             #header-npl-check-pill {
                 padding: 4px 7px !important;
                 font-size: 0.74rem !important;
             }
+
             #header-npl-rights-btn {
                 padding: 5px 8px !important;
                 font-size: 0.74rem !important;
             }
+
             .sale-type-toggles button {
                 padding: 5px 8px !important;
                 font-size: 0.78rem !important;
             }
+
             .icon-btn {
                 width: 34px !important;
                 height: 34px !important;
             }
+
             .top-actions {
                 gap: 4px !important;
             }
@@ -797,6 +809,7 @@
             .compact-hide-on-narrow {
                 display: none !important;
             }
+
             #btn-highlighter-cond-dropdown {
                 border-left: none !important;
                 border-radius: 15px !important;
@@ -813,10 +826,12 @@
                 right: 8px !important;
                 top: 8px !important;
             }
+
             .top-center {
                 flex-wrap: wrap !important;
                 row-gap: 5px !important;
             }
+
             .top-actions {
                 margin-left: auto !important;
             }
@@ -1666,6 +1681,7 @@
         .admin-only-gis-btn {
             display: none !important;
         }
+
         body.map-admin-active .admin-only-gis-btn {
             display: inline-flex !important;
             align-items: center;
@@ -1780,17 +1796,18 @@
                 <i class="fa-solid fa-house"></i> 메인 대시보드
             </div>
             <div id="mapTopIssuesBtn" class="top-brand" style="cursor:pointer; color: var(--neon-purple);"
-                onclick="if(typeof window.isMapUserAllowedForIssues==='function' && !window.isMapUserAllowedForIssues()){ window.alertMapRightsAndNplRestriction('이슈보기'); return; } window.open('/issues.html', '_blank')" title="전국 이슈 스캐너 보기">
+                onclick="if(typeof window.isMapUserAllowedForIssues==='function' && !window.isMapUserAllowedForIssues()){ window.alertMapRightsAndNplRestriction('이슈보기'); return; } window.open('/issues.html', '_blank')"
+                title="전국 이슈 스캐너 보기">
                 <i class="fa-solid fa-newspaper"></i> 이슈보기
             </div>
-            <div class="top-brand" style="cursor:pointer; color: #f59e0b;" onclick="toggleMapNotice()"
-                title="공지 알림 확인">
+            <div class="top-brand" style="cursor:pointer; color: #f59e0b;" onclick="toggleMapNotice()" title="공지 알림 확인">
                 <i class="fa-solid fa-bullhorn"></i> <span style="font-weight:bold;">공지알림</span>
             </div>
         </div>
         <!-- 작은 모니터용 컴팩트 메뉴 드롭다운 (메인·이슈·공지 통합) -->
         <div class="top-nav-dropdown-wrap" id="top-nav-dropdown-wrap">
-            <button type="button" id="btn-top-nav-menu" class="top-nav-dropdown-btn" onclick="toggleTopNavDropdown(event)" title="메인 대시보드 · 이슈보기 · 공지알림 메뉴">
+            <button type="button" id="btn-top-nav-menu" class="top-nav-dropdown-btn"
+                onclick="toggleTopNavDropdown(event)" title="메인 대시보드 · 이슈보기 · 공지알림 메뉴">
                 <i class="fa-solid fa-bars"></i> 메뉴 <i class="fa-solid fa-caret-down" style="font-size:0.7rem;"></i>
             </button>
             <div id="top-nav-dropdown-menu" class="top-nav-dropdown-menu" onclick="event.stopPropagation()">
@@ -1819,8 +1836,10 @@
             <div id="center-address-box"
                 style="display: flex; align-items: center; justify-content: center; background: #fff; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border-color); font-weight: bold; color: var(--text-dark); cursor: pointer; min-width: 170px; max-width: 245px; overflow: hidden; text-align: center; margin: 0 2px; flex-shrink: 1;"
                 onclick="addCenterMarker()" title="중심 위치 마커 추가">
-                <i class="fa-solid fa-location-crosshairs" style="color: #ef4444; margin-right: 6px; flex-shrink: 0;"></i>
-                <span id="center-address-text" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">위치 불러오는 중...</span>
+                <i class="fa-solid fa-location-crosshairs"
+                    style="color: #ef4444; margin-right: 6px; flex-shrink: 0;"></i>
+                <span id="center-address-text"
+                    style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">위치 불러오는 중...</span>
             </div>
 
             <!-- 현재 주소 분석 버튼 -->
@@ -1874,7 +1893,8 @@
             <span id="highlight-count"
                 style="display: none; font-size: 0.78rem; font-weight: bold; color: #c026d3; background: #fdf4ff; padding: 4px 8px; border-radius: 12px; border: 1px solid #c026d3; cursor: pointer; transition: all 0.2s; white-space: nowrap;"
                 onclick="openOverlapAnalysis()" title="클릭 시 AI 중첩 분석 보고서 열기">0건 중첩</span>
-            <button type="button" id="btn-export-overlap-excel" class="compact-hide-on-narrow" title="전체 중첩물건 리스트 엑셀(.xlsx) 저장"
+            <button type="button" id="btn-export-overlap-excel" class="compact-hide-on-narrow"
+                title="전체 중첩물건 리스트 엑셀(.xlsx) 저장"
                 style="display: none; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid #059669; background: #ecfdf5; color: #047857; font-size: 0.76rem; font-weight: 800; cursor: pointer; white-space: nowrap; transition: all 0.2s;"
                 onclick="exportOverlapToExcel()">
                 <i class="fa-solid fa-file-excel"></i> 엑셀
@@ -1913,12 +1933,16 @@
                         </button>
                     </div>
                     <!-- 작은 모니터에서도 바로 조작 가능한 AND/OR 전환 & AI 중첩분석 버튼 -->
-                    <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px; padding:6px 8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
-                        <div style="display:inline-flex; align-items:center; gap:3px; background:#e2e8f0; padding:2px; border-radius:14px;">
+                    <div
+                        style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px; padding:6px 8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+                        <div
+                            style="display:inline-flex; align-items:center; gap:3px; background:#e2e8f0; padding:2px; border-radius:14px;">
                             <button type="button" id="btn-mode-and-dd" onclick="setHighlighterMode('AND')"
-                                style="border:none; border-radius:12px; padding:3px 10px; font-size:0.73rem; font-weight:800; cursor:pointer; background:#ffffff; color:#0f172a; box-shadow:0 1px 2px rgba(0,0,0,0.12);">AND (모두)</button>
+                                style="border:none; border-radius:12px; padding:3px 10px; font-size:0.73rem; font-weight:800; cursor:pointer; background:#ffffff; color:#0f172a; box-shadow:0 1px 2px rgba(0,0,0,0.12);">AND
+                                (모두)</button>
                             <button type="button" id="btn-mode-or-dd" onclick="setHighlighterMode('OR')"
-                                style="border:none; border-radius:12px; padding:3px 10px; font-size:0.73rem; font-weight:800; cursor:pointer; background:transparent; color:#64748b;">OR (하나이상)</button>
+                                style="border:none; border-radius:12px; padding:3px 10px; font-size:0.73rem; font-weight:800; cursor:pointer; background:transparent; color:#64748b;">OR
+                                (하나이상)</button>
                         </div>
                         <button type="button" onclick="openOverlapAnalysis()"
                             style="display:inline-flex; align-items:center; gap:4px; border:1px solid #ec4899; background:#fdf2f8; color:#be185d; border-radius:8px; padding:4px 9px; font-size:0.72rem; font-weight:800; cursor:pointer; white-space:nowrap;">
@@ -2253,35 +2277,45 @@
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;"
                         title="2차 공공기관 지방이전 22개 기관의 현 수도권 본사와 유력 이전예정지 반경(기본 500m)을 동시에 표시해 상권·거주지 분석에 활용합니다">
                         <i class="fa-solid fa-landmark" style="color: #0f766e;"></i> 2차 공공기관 이전
-                        <span style="font-size:0.64rem;font-weight:800;background:#ccfbf1;color:#0f766e;padding:1px 5px;border-radius:4px;">22기관</span>
+                        <span
+                            style="font-size:0.64rem;font-weight:800;background:#ccfbf1;color:#0f766e;padding:1px 5px;border-radius:4px;">22기관</span>
                     </div>
                     <label class="switch"><input type="checkbox" id="toggle-public-relocation"
                             onchange="togglePublicRelocationLayer()"><span class="slider"></span></label>
                 </div>
                 <div id="public-relocation-sub-panel"
                     style="display: none; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 7px; padding: 7px 8px; margin-top: 2px;">
-                    <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; font-size:0.72rem; color:#115e59; font-weight:700; margin-bottom:5px;">
+                    <div
+                        style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; font-size:0.72rem; color:#115e59; font-weight:700; margin-bottom:5px;">
                         <span>반경:</span>
                         <input type="number" id="buffer-public-relocation" value="500" min="50" max="5000" step="50"
                             style="width:56px; padding:2px 4px; border:1px solid #5eead4; border-radius:4px; font-weight:800; color:#0f172a; background:#fff;"
                             oninput="renderPublicRelocationLayer()" onchange="renderPublicRelocationLayer()">
                         <span>m</span>
-                        <button type="button" onclick="setPublicRelocationRadius(300)" style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">300</button>
-                        <button type="button" onclick="setPublicRelocationRadius(500)" style="padding:1px 5px;font-size:0.64rem;font-weight:800;background:#0f766e;border:1px solid #0f766e;border-radius:4px;color:#fff;cursor:pointer;">500</button>
-                        <button type="button" onclick="setPublicRelocationRadius(1000)" style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">1km</button>
-                        <button type="button" onclick="setPublicRelocationRadius(2000)" style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">2km</button>
+                        <button type="button" onclick="setPublicRelocationRadius(300)"
+                            style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">300</button>
+                        <button type="button" onclick="setPublicRelocationRadius(500)"
+                            style="padding:1px 5px;font-size:0.64rem;font-weight:800;background:#0f766e;border:1px solid #0f766e;border-radius:4px;color:#fff;cursor:pointer;">500</button>
+                        <button type="button" onclick="setPublicRelocationRadius(1000)"
+                            style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">1km</button>
+                        <button type="button" onclick="setPublicRelocationRadius(2000)"
+                            style="padding:1px 5px;font-size:0.64rem;font-weight:700;background:#fff;border:1px solid #5eead4;border-radius:4px;color:#0f766e;cursor:pointer;">2km</button>
                     </div>
-                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:0.69rem; font-weight:700; margin-bottom:5px;">
+                    <div
+                        style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:0.69rem; font-weight:700; margin-bottom:5px;">
                         <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;color:#c2410c;">
-                            <input type="checkbox" id="chk-reloc-current" checked onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#ea580c;">
+                            <input type="checkbox" id="chk-reloc-current" checked
+                                onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#ea580c;">
                             현주소(유출)
                         </label>
                         <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;color:#0f766e;">
-                            <input type="checkbox" id="chk-reloc-target" checked onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#0f766e;">
+                            <input type="checkbox" id="chk-reloc-target" checked
+                                onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#0f766e;">
                             이전지역(유입)
                         </label>
                         <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;color:#1d4ed8;">
-                            <input type="checkbox" id="chk-reloc-secondary" checked onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#2563eb;">
+                            <input type="checkbox" id="chk-reloc-secondary" checked
+                                onchange="renderPublicRelocationLayer()" style="margin:0;accent-color:#2563eb;">
                             복수후보
                         </label>
                     </div>
@@ -2307,7 +2341,8 @@
                         </select>
                     </div>
                     <div id="public-relocation-status" style="font-size:0.65rem; color:#115e59; line-height:1.35;">
-                        <b style="color:#dc2626;">●</b> 현주소(수도권) · <b style="color:#0f766e;">●</b> 1순위 이전지 · <b style="color:#2563eb;">●</b> 복수후보
+                        <b style="color:#dc2626;">●</b> 현주소(수도권) · <b style="color:#0f766e;">●</b> 1순위 이전지 · <b
+                            style="color:#2563eb;">●</b> 복수후보
                     </div>
                 </div>
             </div>
@@ -2356,20 +2391,28 @@
                     <label class="switch"><input type="checkbox" id="toggle-elite-districts"
                             onchange="toggleEliteSchoolDistrictsLayer()"><span class="slider"></span></label>
                 </div>
-                <div id="elite-districts-sub" style="display: none; flex-direction: column; gap: 5px; padding-top: 5px; border-top: 1px dashed #c7d2fe;">
+                <div id="elite-districts-sub"
+                    style="display: none; flex-direction: column; gap: 5px; padding-top: 5px; border-top: 1px dashed #c7d2fe;">
                     <div style="display: flex; gap: 4px;">
-                        <button type="button" class="elite-tier-btn" data-minrate="10" onclick="setEliteDistrictMinRate(10)"
-                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:800; border:1px solid #4f46e5; border-radius:5px; background:#4f46e5; color:#fff; cursor:pointer;">10%↑ 전체</button>
-                        <button type="button" class="elite-tier-btn" data-minrate="20" onclick="setEliteDistrictMinRate(20)"
-                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:700; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#475569; cursor:pointer;">20%↑ 상위</button>
-                        <button type="button" class="elite-tier-btn" data-minrate="30" onclick="setEliteDistrictMinRate(30)"
-                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:700; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#475569; cursor:pointer;">30%↑ 최상</button>
+                        <button type="button" class="elite-tier-btn" data-minrate="10"
+                            onclick="setEliteDistrictMinRate(10)"
+                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:800; border:1px solid #4f46e5; border-radius:5px; background:#4f46e5; color:#fff; cursor:pointer;">10%↑
+                            전체</button>
+                        <button type="button" class="elite-tier-btn" data-minrate="20"
+                            onclick="setEliteDistrictMinRate(20)"
+                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:700; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#475569; cursor:pointer;">20%↑
+                            상위</button>
+                        <button type="button" class="elite-tier-btn" data-minrate="30"
+                            onclick="setEliteDistrictMinRate(30)"
+                            style="flex:1; padding:3px 2px; font-size:0.69rem; font-weight:700; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#475569; cursor:pointer;">30%↑
+                            최상</button>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:0.66rem; color:#475569;">
                         <span><b style="color:#7c3aed;">■</b> 30%↑</span>
                         <span><b style="color:#2563eb;">■</b> 20~30%</span>
                         <span><b style="color:#0ea5e9;">■</b> 10~20%</span>
-                        <span id="elite-districts-count-badge" style="margin-left:auto; font-weight:800; color:#4f46e5;"></span>
+                        <span id="elite-districts-count-badge"
+                            style="margin-left:auto; font-weight:800; color:#4f46e5;"></span>
                     </div>
                 </div>
             </div>
@@ -2387,26 +2430,35 @@
                     <label class="switch"><input type="checkbox" id="toggle-middles"><span
                             class="slider"></span></label>
                 </div>
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; font-size: 0.72rem; color: #334155;">
-                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#047857;">
-                        <input type="checkbox" class="school-level-check" value="초등학교" checked onchange="renderSchoolsOnMap()"> 초등
+                <div
+                    style="display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; font-size: 0.72rem; color: #334155;">
+                    <label
+                        style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#047857;">
+                        <input type="checkbox" class="school-level-check" value="초등학교" checked
+                            onchange="renderSchoolsOnMap()"> 초등
                     </label>
-                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#e11d48;">
-                        <input type="checkbox" class="school-level-check" value="중학교" checked onchange="renderSchoolsOnMap()"> 중등
+                    <label
+                        style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#e11d48;">
+                        <input type="checkbox" class="school-level-check" value="중학교" checked
+                            onchange="renderSchoolsOnMap()"> 중등
                     </label>
-                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#1d4ed8;">
-                        <input type="checkbox" class="school-level-check" value="고등학교" checked onchange="renderSchoolsOnMap()"> 고등
+                    <label
+                        style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-weight:700; color:#1d4ed8;">
+                        <input type="checkbox" class="school-level-check" value="고등학교" checked
+                            onchange="renderSchoolsOnMap()"> 고등
                     </label>
                     <a href="/api/map/schools/export-excel" title="수도권 초·중·고 학교 주소·좌표 엑셀 다운로드"
                         style="text-decoration:none; padding:1px 6px; border-radius:4px; background:#fff; border:1px solid #fda4af; color:#be123c; font-size:0.65rem; font-weight:800;">
                         📥 엑셀
                     </a>
                 </div>
-                <div style="font-size: 0.73rem; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap;">
+                <div
+                    style="font-size: 0.73rem; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap;">
                     <span>상대보호: <input type="number" id="buffer-middles" value="200"
-                        style="width: 48px; padding: 2px; border: 1px solid var(--border-color); border-radius: 4px; text-align:right; font-weight:700;"
-                        onchange="renderSchoolsOnMap()"> m</span>
-                    <label style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-size:0.7rem; color:#dc2626; font-weight:700;">
+                            style="width: 48px; padding: 2px; border: 1px solid var(--border-color); border-radius: 4px; text-align:right; font-weight:700;"
+                            onchange="renderSchoolsOnMap()"> m</span>
+                    <label
+                        style="display:inline-flex; align-items:center; gap:3px; cursor:pointer; font-size:0.7rem; color:#dc2626; font-weight:700;">
                         <input type="checkbox" id="toggle-school-abs50" checked onchange="renderSchoolsOnMap()"> 절대 50m
                     </label>
                 </div>
@@ -2607,7 +2659,8 @@
                             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                                 <i class="fa-solid fa-building-circle-exclamation" style="color: #ea580c;"></i>
                                 <span>노후화 집중 구역 (1km 격자)</span>
-                                <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('aging_grid')"
+                                <button class="admin-only-gis-btn" type="button"
+                                    onclick="openGisLayerSyncModal('aging_grid')"
                                     title="국토정보플랫폼(map.ngii.go.kr) 국토통계 1km 격자 SHP(.zip) 업로드 및 V-World 건축물통합(LT_C_SPBD) 자동업데이트"
                                     style="border:1px solid #fdba74; background:#ffffff; color:#9a3412; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:700;">
                                     <i class="fa-solid fa-rotate" style="color:#ea580c;"></i> 국토정보/API
@@ -2827,7 +2880,8 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-map" style="color: #8b5cf6;"></i> 재개발/재건축구역
-                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('redevelopment')"
+                        <button class="admin-only-gis-btn" type="button"
+                            onclick="openGisLayerSyncModal('redevelopment')"
                             title="재개발/재건축구역 V-World API 업데이트 / SHP 업로드"
                             style="border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-rotate" style="color:#8b5cf6;"></i> SHP/API</button>
@@ -2928,7 +2982,8 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
                     <div class="toggle-label" style="display:flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-road" style="color: #6b7280;"></i> 도시계획도로 (도로폭)
-                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('planned_urban_road')"
+                        <button class="admin-only-gis-btn" type="button"
+                            onclick="openGisLayerSyncModal('planned_urban_road')"
                             title="도시계획도로·도로폭원(LT_C_UPISUQ151) V-World API 업데이트 / SHP 업로드·다운로드"
                             style="border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:0.65rem; padding:1px 6px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-rotate" style="color:#ef4444;"></i> SHP/API</button>
@@ -2986,7 +3041,8 @@
                         title="지자체 도시계획시설 중 미집행 소로·중로·대로 예정구간 100m 반경 (광역 고속도로는 아래 '고속·광역도로 사업'에서 확인)">
                         <i class="fa-solid fa-road-circle-exclamation" style="color: #ef4444;"></i>
                         <span>도시계획 예정도로 (100m)</span>
-                        <button class="admin-only-gis-btn" type="button" onclick="openGisLayerSyncModal('planned_urban_road')"
+                        <button class="admin-only-gis-btn" type="button"
+                            onclick="openGisLayerSyncModal('planned_urban_road')"
                             title="도시계획 미집행 예정도로 SHP 다운로드 / API 동기화"
                             style="border:1px solid #fca5a5; background:#fff; color:#dc2626; font-size:0.64rem; padding:1px 5px; border-radius:4px; cursor:pointer; font-weight:600;"><i
                                 class="fa-solid fa-download"></i> SHP</button>
@@ -3121,7 +3177,8 @@
                             <button type="button" onclick="setHighwayIcRadiusPreset(3000)"
                                 style="flex:1; padding:3px 0; font-size:0.68rem; font-weight:700; border:1px solid #fed7aa; background:#fff; color:#9a3412; border-radius:4px; cursor:pointer;">3km</button>
                         </div>
-                        <div style="margin-top: 4px; padding-top: 5px; border-top: 1px dashed #fed7aa; display: flex; flex-direction: column; gap: 4px;">
+                        <div
+                            style="margin-top: 4px; padding-top: 5px; border-top: 1px dashed #fed7aa; display: flex; flex-direction: column; gap: 4px;">
                             <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
                                 <span style="font-size: 0.72rem; font-weight: 800; color: #7c2d12;">
                                     <i class="fa-solid fa-magnifying-glass-plus" style="color:#ea580c;"></i> IC명 표시 줌:
@@ -3134,7 +3191,8 @@
                                     <option value="99">점만 표시 (호버)</option>
                                 </select>
                             </div>
-                            <div id="highway-ic-zoom-status" style="font-size: 0.67rem; color: #9a3412; line-height: 1.3;">
+                            <div id="highway-ic-zoom-status"
+                                style="font-size: 0.67rem; color: #9a3412; line-height: 1.3;">
                                 지도 이동·줌인 시 현재 화면 내 IC명이 자동 표시됩니다.
                             </div>
                         </div>
@@ -3249,7 +3307,8 @@
             </div>
 
             <!-- 미불용지 탐색 (V-World 연속지적도 기반 개인소유 도·천·구 포인트 좌표) -->
-            <div id="row-unpaid-land-section" style="margin-bottom: 15px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
+            <div id="row-unpaid-land-section"
+                style="margin-bottom: 15px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
                 <div class="toggle-row" style="margin-bottom: 4px; padding-bottom: 0; border-bottom: none;">
                     <div class="toggle-label" style="font-weight: 800; color: #b45309;"
                         title="V-World 연속지적도 + 토지소유정보 실시간 조회로 지목이 도·천·구이며 소유자가 '개인'인 미불용지 후보 필지를 포인트 좌표로 표시합니다">
@@ -3281,7 +3340,8 @@
                             </label>
                         </div>
                         <div style="display:flex;align-items:center;gap:4px;">
-                            <button type="button" id="btn-unpaid-verify-viewport" onclick="verifyUnpaidViewportLandUse()"
+                            <button type="button" id="btn-unpaid-verify-viewport"
+                                onclick="verifyUnpaidViewportLandUse()"
                                 title="현재 화면의 도로 필지를 V-World 토지이음 공식 토지이용계획으로 정밀 검증해 공도/사도를 확정 저장합니다"
                                 style="padding: 2px 6px; font-size: 0.67rem; font-weight: 800; background: #0f766e; color: #fff; border: none; border-radius: 5px; cursor: pointer;">
                                 <i class="fa-solid fa-shield-halved"></i> 토지이음 검증
@@ -3296,20 +3356,27 @@
                     <!-- 공도(법정도로·도시계획시설 도로·관리도로) 판별 필터 -->
                     <div style="display:flex;align-items:center;gap:4px;margin-bottom:5px;flex-wrap:wrap;">
                         <span style="font-size:0.67rem;font-weight:800;color:#78350f;">공도 판별:</span>
-                        <label style="display:inline-flex;align-items:center;gap:2px;font-size:0.67rem;font-weight:800;color:#9a3412;background:#ffedd5;border:1px solid #fdba74;padding:1px 5px;border-radius:4px;cursor:pointer;">
-                            <input type="radio" name="unpaid-public-mode" value="public" checked onchange="refreshUnpaidLandOverlay(true)" style="margin:0;accent-color:#ea580c;">
+                        <label
+                            style="display:inline-flex;align-items:center;gap:2px;font-size:0.67rem;font-weight:800;color:#9a3412;background:#ffedd5;border:1px solid #fdba74;padding:1px 5px;border-radius:4px;cursor:pointer;">
+                            <input type="radio" name="unpaid-public-mode" value="public" checked
+                                onchange="refreshUnpaidLandOverlay(true)" style="margin:0;accent-color:#ea580c;">
                             공도확정+유력
                         </label>
-                        <label style="display:inline-flex;align-items:center;gap:2px;font-size:0.67rem;font-weight:800;color:#991b1b;background:#fee2e2;border:1px solid #fca5a5;padding:1px 5px;border-radius:4px;cursor:pointer;">
-                            <input type="radio" name="unpaid-public-mode" value="confirmed" onchange="refreshUnpaidLandOverlay(true)" style="margin:0;accent-color:#dc2626;">
+                        <label
+                            style="display:inline-flex;align-items:center;gap:2px;font-size:0.67rem;font-weight:800;color:#991b1b;background:#fee2e2;border:1px solid #fca5a5;padding:1px 5px;border-radius:4px;cursor:pointer;">
+                            <input type="radio" name="unpaid-public-mode" value="confirmed"
+                                onchange="refreshUnpaidLandOverlay(true)" style="margin:0;accent-color:#dc2626;">
                             공도확정만
                         </label>
-                        <label style="display:inline-flex;align-items:center;gap:2px;font-size:0.67rem;font-weight:700;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;padding:1px 5px;border-radius:4px;cursor:pointer;">
-                            <input type="radio" name="unpaid-public-mode" value="all" onchange="refreshUnpaidLandOverlay(true)" style="margin:0;accent-color:#475569;">
+                        <label
+                            style="display:inline-flex;align-items:center;gap:2px;font-size:0.67rem;font-weight:700;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;padding:1px 5px;border-radius:4px;cursor:pointer;">
+                            <input type="radio" name="unpaid-public-mode" value="all"
+                                onchange="refreshUnpaidLandOverlay(true)" style="margin:0;accent-color:#475569;">
                             사도포함 전체
                         </label>
                     </div>
-                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:0.64rem;color:#78350f;margin-bottom:4px;">
+                    <div
+                        style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:0.64rem;color:#78350f;margin-bottom:4px;">
                         <span><b style="color:#dc2626;">●</b> 공도확정(법정·도시계획)</span>
                         <span><b style="color:#ea580c;">●</b> 공도유력(관리도로)</span>
                         <span><b style="color:#64748b;">●</b> 사도의심(기본제외)</span>
@@ -4144,6 +4211,11 @@
             '인천1호선': '#7CA8D5', '인천2호선': '#ED8B00',
             '신분당선': '#D4003B', '수인분당': '#FABE00', '경의중앙': '#77C4A3', '경춘선': '#0C8E72',
             '우이신설': '#B0CE18', '경강선': '#003499', '김포골드': '#A17E46', '서해선': '#8FC31F',
+            '서해선 KTX 직결선': '#E11D48',
+            'KTX 경부고속선': '#004EA2', 'KTX 호남고속선': '#0052A4', 'KTX 전라선': '#0284C7',
+            'KTX 강릉선': '#0369A1', 'KTX 중앙선(이음)': '#1D4ED8', 'KTX 경전선·포항선': '#0E7490',
+            'SRT 수서고속철도': '#6B1D57', 'ITX-청춘': '#0D9488', 'ITX-새마을·마음(경부·호남·장항)': '#0F766E',
+            'KTX': '#004EA2', 'SRT': '#6B1D57', 'ITX': '#0F766E',
             '공항철도': '#0090D2', '용인에버': '#56C343', '신림선': '#6789CA',
             '위례신사선(하남연장)': '#DB2777', '위례신사선': '#DB2777',
             '위례과천선(의왕연장)': '#8B4513', '위례과천선': '#8B4513',
@@ -4193,7 +4265,9 @@
             '의왕~천안 3복선': '경부선 3복선화 · 수도권 남부 급행전철 증편',
             '삼동~부발 복복선': '경강선 복복선화 · 수서광주·월판·여주원주 합류 대비',
             'GTX-C': '수원~평택·천안·아산 연장(원인자 부담 2031~2032 동시 개통)',
-            '송파하남선': '서울 3호선 연장 · 오금~감일~교산~하남시청 (2032년 목표)'
+            '송파하남선': '서울 3호선 연장 · 오금~감일~교산~하남시청 (2032년 목표)',
+            '서해선 KTX 직결선': '평택 청북~화성 향남 7.35km 연결 (7,299억 원 · 2031년 개통 목표 · 홍성~용산 약 45분)',
+            '서해선': '대곡~원시 운행중 · 서화성~홍성 2024.11 개통 · 원시~서화성(10km) 2026 상반기 직결 목표'
         };
 
         function getGlobalLineColor(lineName) {
@@ -6306,8 +6380,9 @@
         }
 
         function splitSegmentsByMaxGap(rawCoords, lineName) {
-            const isExpress = ['ITX', 'SRT', 'KTX'].includes((lineName || '').trim().toUpperCase());
-            const maxMeters = 50000; // ITX, SRT, KTX 외 50km 이상 직선 연결 절대 금지
+            const upperLn = (lineName || '').trim().toUpperCase();
+            const isExpress = upperLn.includes('KTX') || upperLn.includes('SRT') || upperLn.includes('ITX') || upperLn.includes('고속선');
+            const maxMeters = 50000; // KTX, SRT, ITX 고속·간선철도 외 50km 이상 직선 연결 절대 금지
             if (!Array.isArray(rawCoords) || rawCoords.length === 0) return [];
             // 2D([[lat,lng],...]) 또는 3D([[[lat,lng],...],...]) 모두 지원
             const isMulti = Array.isArray(rawCoords[0]) && Array.isArray(rawCoords[0][0]);
@@ -9754,7 +9829,7 @@
             const jibun = decodeURIComponent(jibunEnc || '');
             const sigungu = decodeURIComponent(sigunguEnc || '') || '해당 시·군·구청';
             const text =
-`[정보공개청구 문안 — 미불용지(공도) 보상 및 관리 현황 확인]
+                `[정보공개청구 문안 — 미불용지(공도) 보상 및 관리 현황 확인]
 1. 청구기관: ${sigungu} 도로과(또는 보상과)
 2. 대상토지: ${addr} (${jibun}, PNU: ${pnu})
 3. 청구내용:
@@ -20320,7 +20395,8 @@
                             <div>
                                 <label style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">물건
                                     유형</label>
-                                <select id="nplPropType" onchange="applyNplPropertyTypeModeUI(); generateNplStrategyReport();"
+                                <select id="nplPropType"
+                                    onchange="applyNplPropertyTypeModeUI(); generateNplStrategyReport();"
                                     style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; font-weight:700; font-size:0.8rem;">
                                     <option value="근린상가" selected>근린상가 / 집합상가</option>
                                     <option value="상가주택">상가주택 / 근린주택</option>
@@ -20334,21 +20410,24 @@
                                 </select>
                             </div>
                             <div id="nplAreaPyeongWrap">
-                                <label id="nplAreaPyeongLabel" style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">전용면적
+                                <label id="nplAreaPyeongLabel"
+                                    style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">전용면적
                                     (평)</label>
                                 <input type="number" id="nplAreaPyeong" value="35" min="0" step="0.5"
                                     oninput="onNplAreaOrAppraisalChange()"
                                     style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; font-weight:700; font-size:0.8rem; box-sizing:border-box;">
                             </div>
                             <div>
-                                <label id="nplLandPyeongLabel" style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">대지권/토지
+                                <label id="nplLandPyeongLabel"
+                                    style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">대지권/토지
                                     (평)</label>
                                 <input type="number" id="nplLandPyeong" value="15" min="0" step="0.5"
                                     oninput="generateNplStrategyReport()"
                                     style="width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:7px; font-weight:700; font-size:0.8rem; box-sizing:border-box;">
                             </div>
                             <div>
-                                <label id="nplFloorAndYearLabel" style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">해당 층수 /
+                                <label id="nplFloorAndYearLabel"
+                                    style="font-weight:700; color:#475569; display:block; margin-bottom:3px;">해당 층수 /
                                     사용승인</label>
                                 <input type="text" id="nplFloorAndYear" value="1층 / 2018년식"
                                     oninput="generateNplStrategyReport()"
