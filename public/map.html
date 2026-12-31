@@ -2971,6 +2971,25 @@
                             style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; color: var(--text-dark);"><input
                                 type="checkbox" class="zoning-class-check" value="계획관리지역"> 계획관리지역</label>
                         <label
+                            style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; color: #047857; font-weight: 700;"><input
+                                type="checkbox" class="zoning-class-check" value="준보전산지" id="chk-zoning-quasi-mtn"> 🌲 준보전산지 (산지관리법 · 창고부지)</label>
+                        <div id="quasi-mountain-sub-box"
+                            style="display: none; margin: -2px 0 4px 18px; padding: 6px 8px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; font-size: 0.72rem; color: #065f46;">
+                            <div style="font-weight: 800; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
+                                <span>🏭 창고부지 중첩 필터</span>
+                                <span id="qm-live-count" style="background: #059669; color: #fff; padding: 1px 6px; border-radius: 10px; font-size: 0.66rem;">Zoom 14+</span>
+                            </div>
+                            <label style="display: flex; align-items: center; gap: 5px; cursor: pointer; margin-bottom: 3px;">
+                                <input type="checkbox" id="qm-only-planned" onchange="fetchZoningPolygons(true)"> 계획관리지역 중첩만 (준보전∩계획관리)
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 5px; cursor: pointer; margin-bottom: 3px;">
+                                <input type="checkbox" id="qm-only-road4m" onchange="fetchZoningPolygons(true)"> 도로폭 4m 이상 접도 충족만
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                                <input type="checkbox" id="qm-exclude-restr" checked onchange="fetchZoningPolygons(true)"> 상수원·수변·GB·공익산지 제외
+                            </label>
+                        </div>
+                        <label
                             style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; color: var(--text-dark);"><input
                                 type="checkbox" class="zoning-class-check" value="기타"> 기타 용도지역</label>
                     </div>
@@ -7627,6 +7646,10 @@
             }
 
             const checkedZonings = Array.from(document.querySelectorAll('.zoning-class-check:checked')).map(cb => cb.value);
+            const hasQuasiMtnChecked = checkedZonings.includes('준보전산지');
+            const qmSubBox = document.getElementById('quasi-mountain-sub-box');
+            if (qmSubBox) qmSubBox.style.display = hasQuasiMtnChecked ? 'block' : 'none';
+
             if (checkedZonings.length === 0) {
                 layers.zoning.clearLayers();
                 triggerHighlighter();
@@ -7634,7 +7657,7 @@
             }
 
             const hasPlannedChecked = checkedZonings.includes('산업단지예정') || checkedZonings.includes('공공택지예정');
-            const hasGeneralChecked = checkedZonings.some(v => v !== '산업단지예정' && v !== '공공택지예정');
+            const hasGeneralChecked = checkedZonings.some(v => v !== '산업단지예정' && v !== '공공택지예정' && v !== '준보전산지');
 
             const currentZoom = map.getZoom();
             const minRenderZoom = 12.0;
@@ -7712,10 +7735,11 @@
                 showMapToast('산업단지·공공택지 예정지역을 광역 화면에서 바로 표시합니다. (상업·주거 등 일반 용도지역은 줌 12 이상에서 표시)');
             }
 
-            if (!data || data.length === 0) {
+            if ((!data || data.length === 0) && !hasQuasiMtnChecked) {
                 triggerHighlighter();
                 return;
             }
+            data = data || [];
 
             // High performance FeatureCollection batch rendering with VIVID COLORS
             const vSouthZ = bounds.getSouth(), vNorthZ = bounds.getNorth();
@@ -7972,6 +7996,85 @@
                     }
                 });
                 layers.zoning.addLayer(batchLayer);
+            }
+
+            // 산지관리법 준보전산지(UFM200) 실시간 필지 폴리곤 중첩 렌더링 (V-World dt_d154 + 4m↑ 도로접도)
+            if (hasQuasiMtnChecked) {
+                const qmBadge = document.getElementById('qm-live-count');
+                if (currentZoom < 13.5) {
+                    if (qmBadge) qmBadge.textContent = 'Zoom 14+ 확대';
+                    showMapToast('🌲 준보전산지 필지 탐색은 지도를 Zoom 14 이상 확대하시면 실시간으로 표시됩니다.');
+                } else {
+                    try {
+                        if (qmBadge) qmBadge.textContent = '조회중...';
+                        const onlyPl = document.getElementById('qm-only-planned')?.checked ? 'true' : 'false';
+                        const onlyR4 = document.getElementById('qm-only-road4m')?.checked ? 'true' : 'false';
+                        const exclR = document.getElementById('qm-exclude-restr')?.checked ? 'true' : 'false';
+                        const qmUrl = `/api/map/quasi_mountain?min_lat=${bounds.getSouth()}&max_lat=${bounds.getNorth()}&min_lng=${bounds.getWest()}&max_lng=${bounds.getEast()}&only_planned=${onlyPl}&only_road4m=${onlyR4}&exclude_restricted=${exclR}`;
+                        const qmRes = await fetch(qmUrl);
+                        const qmJson = await qmRes.json();
+                        if (qmJson.status === 'zoom_required') {
+                            if (qmBadge) qmBadge.textContent = 'Zoom 14+ 확대';
+                            showMapToast(qmJson.message || '지도를 조금 더 확대해 주세요.');
+                        } else if (qmJson.status === 'success') {
+                            const qItems = qmJson.data || [];
+                            const st = qmJson.stats || {};
+                            if (qmBadge) qmBadge.textContent = `${qItems.length}필지 (최적 ${st.golden_match || 0})`;
+                            if (qItems.length > 0) {
+                                const qFeats = qItems.map(it => ({
+                                    type: 'Feature',
+                                    geometry: it.geojson,
+                                    properties: it
+                                }));
+                                const qRenderer = getSharedRoadCanvasRenderer();
+                                const qLayer = L.geoJSON({ type: 'FeatureCollection', features: qFeats }, {
+                                    renderer: qRenderer,
+                                    style: function (feat) {
+                                        const t = feat.properties.tier;
+                                        if (t === 'golden') return { color: '#047857', fillColor: '#10b981', weight: 2.6, opacity: 0.96, fillOpacity: 0.48 };
+                                        if (t === 'planned_quasi') return { color: '#4d7c0f', fillColor: '#84cc16', weight: 2.2, opacity: 0.92, fillOpacity: 0.40 };
+                                        if (t === 'restricted') return { color: '#d97706', fillColor: '#f59e0b', weight: 2.0, opacity: 0.9, fillOpacity: 0.34, dashArray: '5, 4' };
+                                        return { color: '#15803d', fillColor: '#22c55e', weight: 1.8, opacity: 0.85, fillOpacity: 0.32 };
+                                    },
+                                    onEachFeature: function (feat, lyr) {
+                                        const p = feat.properties;
+                                        const rdTxt = p.nearest_road_4m
+                                            ? `${p.nearest_road_4m.road_name} (폭 ${p.nearest_road_4m.width_m}m · 약 ${p.nearest_road_4m.distance_m}m)`
+                                            : (p.road4m_ok ? '도로구역/접도구역 포함' : '인접 4m↑ 도로 미감지(현장확인)');
+                                        const blkHtml = (p.critical_blocks && p.critical_blocks.length)
+                                            ? `<div style="color:#dc2626;font-weight:700;margin-top:3px;">⛔ 저촉규제: ${p.critical_blocks.join(', ')}</div>`
+                                            : `<div style="color:#059669;font-weight:700;margin-top:3px;">✅ 상수원·수변·GB·공익산지 미저촉</div>`;
+                                        const cautHtml = (p.caution_items && p.caution_items.length)
+                                            ? `<div style="color:#b45309;font-size:0.72rem;margin-top:2px;">⚠️ 참고: ${p.caution_items.join(', ')}</div>`
+                                            : '';
+                                        const hoverHtml = `<b>🌲 ${p.tier_label}</b><br>지번: <b>${p.jibun}</b> | 계획관리: <b>${p.has_planned_mgmt ? '충족' : '미해당'}</b> | 4m↑접도: <b>${p.road4m_ok ? '충족' : '확인필요'}</b>`;
+                                        const safeEum = (p.eum_url || 'https://www.eum.go.kr/web/am/amMain.jsp').replace(/"/g, '&quot;');
+                                        const safeJibun = String(p.jibun || '').replace(/'/g, "\\'");
+                                        const popupHtml = `
+                                            <div style="min-width:255px;font-family:'Pretendard','Noto Sans KR',sans-serif;font-size:0.78rem;line-height:1.45;">
+                                                <div style="font-weight:900;color:#065f46;font-size:0.86rem;margin-bottom:4px;">🌲 ${p.tier_label}</div>
+                                                <div style="color:#0f172a;"><b>지번·지목:</b> ${p.jibun} <span style="color:#64748b;font-size:0.7rem;">(PNU: ${p.pnu})</span></div>
+                                                <div><b>계획관리지역:</b> ${p.has_planned_mgmt ? '<span style="color:#059669;font-weight:800;">✅ 중첩 충족</span>' : '<span style="color:#64748b;">미해당</span>'}</div>
+                                                <div><b>도로폭 4m↑ 접도:</b> ${p.road4m_ok ? '<span style="color:#059669;font-weight:800;">✅ 충족</span>' : '<span style="color:#d97706;font-weight:700;">확인필요</span>'}<br><span style="font-size:0.71rem;color:#475569;">└ ${rdTxt}</span></div>
+                                                ${blkHtml}${cautHtml}
+                                                <div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;">
+                                                    <button type="button" onclick="openDemandPanel(${p.lat}, ${p.lng}, '', '${safeJibun}', '토지')" style="flex:1;padding:6px 8px;border:none;border-radius:6px;background:#059669;color:#fff;font-weight:800;font-size:0.74rem;cursor:pointer;">🔍 입지분석</button>
+                                                    <a href="${safeEum}" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;padding:6px 8px;border-radius:6px;background:#2563eb;color:#fff;font-weight:800;font-size:0.74rem;">📄 토지이음</a>
+                                                    <a href="https://www.forest.go.kr/kfsweb/kfs/subIdx/Index.do?mn=NKFS_02_02_01_01" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;padding:6px 8px;border-radius:6px;background:#0f766e;color:#fff;font-weight:800;font-size:0.74rem;">🌲 FGIS</a>
+                                                </div>
+                                            </div>
+                                        `;
+                                        bindLazyRoadInfo(lyr, hoverHtml, popupHtml);
+                                    }
+                                });
+                                layers.zoning.addLayer(qLayer);
+                            }
+                        }
+                    } catch (qmErr) {
+                        console.warn('Quasi-mountain fetch failed:', qmErr);
+                        if (qmBadge) qmBadge.textContent = '조회오류';
+                    }
+                }
             }
             triggerHighlighter();
         }
@@ -13283,6 +13386,80 @@
             `;
         }
 
+        function buildWarehouseSiteCardHtml(resData) {
+            const wh = resData && resData.warehouse_site_judgment;
+            if (!wh || !Array.isArray(wh.checks) || wh.checks.length === 0) return '';
+            // 토지·창고·공장·산지·계획관리·규제저촉 물건이거나, 토지이음 조회가 성공한 경우 표시
+            const isLandOrRelevant = Boolean(
+                resData.is_land ||
+                wh.has_quasi_mtn ||
+                wh.has_planned_mgmt ||
+                !wh.water_avoid_ok ||
+                !wh.gb_avoid_ok ||
+                !wh.public_mtn_avoid_ok ||
+                wh.zones_count > 0
+            );
+            if (!isLandOrRelevant) return '';
+
+            const accent = wh.overall_color || '#059669';
+            const bgGrad = wh.overall_grade === 'BLOCKED'
+                ? 'linear-gradient(135deg, #fef2f2, #ffffff)'
+                : (wh.overall_grade === 'OPTIMAL'
+                    ? 'linear-gradient(135deg, #ecfdf5, #ffffff)'
+                    : 'linear-gradient(135deg, #fffbeb, #ffffff)');
+            const borderCol = wh.overall_grade === 'BLOCKED'
+                ? '#fca5a5'
+                : (wh.overall_grade === 'OPTIMAL' ? '#6ee7b7' : '#fcd34d');
+
+            const statusBadge = (st) => {
+                if (st === 'pass') return '<span style="background:#dcfce7;color:#166534;padding:1px 7px;border-radius:999px;font-size:0.69rem;font-weight:800;">✅ 적합·회피</span>';
+                if (st === 'fail') return '<span style="background:#fee2e2;color:#b91c1c;padding:1px 7px;border-radius:999px;font-size:0.69rem;font-weight:800;">⛔ 저촉·불가</span>';
+                if (st === 'check') return '<span style="background:#fef3c7;color:#92400e;padding:1px 7px;border-radius:999px;font-size:0.69rem;font-weight:800;">⚠️ 주의·확인</span>';
+                return '<span style="background:#f1f5f9;color:#475569;padding:1px 7px;border-radius:999px;font-size:0.69rem;font-weight:700;">ℹ️ 일반</span>';
+            };
+
+            const rowsHtml = wh.checks.map(c => `
+                <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:7px 9px; display:flex; flex-direction:column; gap:3px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span style="font-size:0.75rem; font-weight:800; color:#1e293b;">${c.title}</span>
+                        ${statusBadge(c.status)}
+                    </div>
+                    <div style="font-size:0.73rem; color:#475569; line-height:1.4;">${c.detail}</div>
+                </div>
+            `).join('');
+
+            const safeEum = (wh.eum_url || 'https://www.eum.go.kr/web/am/amMain.jsp').replace(/"/g, '&quot;');
+            const safeFgis = (wh.fgis_url || 'https://www.forest.go.kr/kfsweb/kfs/subIdx/Index.do?mn=NKFS_02_02_01_01').replace(/"/g, '&quot;');
+
+            return `
+                <div class="demand-card" style="border-left: 4px solid ${accent}; background: ${bgGrad}; margin-bottom: 14px; padding: 15px; border: 1.5px solid ${borderCol}; border-radius: 12px; box-shadow: 0 2px 8px rgba(15,23,42,0.06);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+                        <div style="font-size:0.86rem; font-weight:900; color:#0f172a;">
+                            <i class="fa-solid fa-warehouse" style="color:${accent}; margin-right:5px;"></i>창고·개발부지 규제 회피 판정 (산지관리법·토지이음)
+                        </div>
+                        ${wh.pnu ? `<span style="font-size:0.68rem; color:#64748b; background:#f8fafc; border:1px solid #cbd5e1; padding:1px 6px; border-radius:5px;">PNU: ${wh.pnu}</span>` : ''}
+                    </div>
+                    <div style="background:${accent}; color:#fff; padding:7px 10px; border-radius:8px; font-size:0.78rem; font-weight:800; margin-bottom:10px; line-height:1.4;">
+                        ${wh.overall_badge}
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
+                        ${rowsHtml}
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <a href="${safeEum}" target="_blank" rel="noopener" style="flex:1; min-width:140px; text-align:center; text-decoration:none; padding:7px 10px; border-radius:8px; background:#2563eb; color:#fff; font-weight:800; font-size:0.76rem; box-shadow:0 2px 5px rgba(37,99,235,0.22);">
+                            <i class="fa-solid fa-up-right-from-square"></i> 토지이음(eum.go.kr) 확인원 열기
+                        </a>
+                        <a href="${safeFgis}" target="_blank" rel="noopener" style="flex:1; min-width:130px; text-align:center; text-decoration:none; padding:7px 10px; border-radius:8px; background:#0f766e; color:#fff; font-weight:800; font-size:0.76rem;">
+                            <i class="fa-solid fa-tree"></i> 산림공간정보(FGIS) 확인
+                        </a>
+                    </div>
+                    <div style="font-size:0.69rem; color:#64748b; margin-top:7px; line-height:1.35;">
+                        ※ 국토교통부 V-World·토지이음 실시간 토지이용계획 기준이며, 입찰·매입 전 상단 [토지이음 확인원]과 산림공간정보서비스에서 최종 고시 및 산지전용 행위제한을 교차 확인하십시오.
+                    </div>
+                </div>
+            `;
+        }
+
         function buildExpropriationZoneCardHtml(resData) {
             const ex = resData && resData.expropriation_zone_judgment;
             if (!ex || !ex.is_included) return '';
@@ -14019,6 +14196,7 @@
 
                     ${buildOfficialPriceTaxCardHtml(resData)}
                     ${bldgCardHtml}
+                    ${buildWarehouseSiteCardHtml(resData)}
                     ${buildExpropriationZoneCardHtml(resData)}
                     ${buildUnexecutedAnalysisCardHtml(resData)}
                     ${buildRedevRightsJudgmentCardHtml(resData)}
@@ -14646,6 +14824,7 @@
                     ${demandQuickNaverBarHtml}
                     ${buildOfficialPriceTaxCardHtml(resData)}
                     ${bldgCardHtml}
+                    ${buildWarehouseSiteCardHtml(resData)}
                     ${buildExpropriationZoneCardHtml(resData)}
                     ${buildUnexecutedAnalysisCardHtml(resData)}
                     ${buildRedevRightsJudgmentCardHtml(resData)}

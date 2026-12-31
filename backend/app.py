@@ -3492,6 +3492,40 @@ def get_map_zoning(
     return {"status": "success", "data": data}
 
 
+@app.get("/api/map/quasi_mountain")
+def get_map_quasi_mountain(
+    min_lat: float,
+    max_lat: float,
+    min_lng: float,
+    max_lng: float,
+    only_planned: bool = False,
+    only_road4m: bool = False,
+    exclude_restricted: bool = False,
+):
+    """
+    산지관리법 준보전산지(UFM200) 실시간 필지 폴리곤 + 계획관리지역(UQB100) 중첩 + 도로폭 4m↑ 접도 + 규제(상수원·수변·GB·공익산지) 회피 판정 API
+    """
+    try:
+        try:
+            from backend.vworld_land_service import fetch_quasi_mountain_parcels_in_bbox
+        except ImportError:
+            from vworld_land_service import fetch_quasi_mountain_parcels_in_bbox
+
+        return fetch_quasi_mountain_parcels_in_bbox(
+            min_lat=min_lat,
+            max_lat=max_lat,
+            min_lng=min_lng,
+            max_lng=max_lng,
+            db_path=DB_PATH,
+            only_planned=only_planned,
+            only_road4m=only_road4m,
+            exclude_restricted=exclude_restricted,
+        )
+    except Exception as e:
+        logging.warning(f"quasi_mountain api error: {e}")
+        return {"status": "error", "message": str(e), "data": [], "stats": {}}
+
+
 @app.get("/api/map/planning_roads")
 def get_map_planning_roads(
     min_lat: Optional[float] = None,
@@ -8004,12 +8038,45 @@ def get_map_demographics(
     except Exception as ex_err:
         logging.warning(f"Expropriation zone detection warning: {ex_err}")
 
+    # 창고부지 적합성 & 규제 회피 판정 (산지관리법 준보전산지·계획관리지역·도로폭 4m↑·상수원/수변/공익산지/개발제한구역)
+    warehouse_site_judgment = None
+    try:
+        try:
+            from backend.vworld_land_service import evaluate_warehouse_site_suitability
+        except ImportError:
+            from vworld_land_service import evaluate_warehouse_site_suitability
+
+        _w_pnu = (
+            (eum_context.get("use_info") or {}).get("pnu")
+            or ((land_prof or {}).get("land_summary") or {}).get("pnu")
+            or ""
+        )
+        _w_char = (
+            (land_prof or {}).get("vworld_char_info")
+            or (eum_context.get("char_info") if isinstance(eum_context.get("char_info"), dict) else None)
+            or {}
+        )
+        warehouse_site_judgment = evaluate_warehouse_site_suitability(
+            address=address or "",
+            lat=lat,
+            lng=lng,
+            pnu=_w_pnu or None,
+            all_zones=_eum_all_zones,
+            zoning=_resolved_zoning,
+            jimok=_resolved_jimok,
+            char_info=_w_char,
+            db_path=db_path,
+        )
+    except Exception as wh_err:
+        logging.warning(f"Warehouse site suitability judgment warning: {wh_err}")
+
     return {
         "status": "success",
         "is_land": is_land,
         "land_profile": land_prof,
         "building_profile": bldg_prof,
         "official_price_tax_info": official_price_tax_info,
+        "warehouse_site_judgment": warehouse_site_judgment,
         "subway_proximity": {
             "grade": station_grade,
             "closest_station": closest_subway,

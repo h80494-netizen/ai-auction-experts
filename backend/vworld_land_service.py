@@ -493,3 +493,578 @@ def get_comprehensive_land_info(address: str, lat: Optional[float] = None, lng: 
 
     _LAND_CACHE[cache_key] = result
     return result
+
+
+# =============================================================================
+# 산지관리법 준보전산지(UFM200) · 계획관리지역(UQB100) · 4m↑ 접도 · 규제회피 판정 엔진
+# =============================================================================
+import math
+import sqlite3
+import time as _time
+from concurrent.futures import ThreadPoolExecutor
+
+_QUASI_MTN_CACHE: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+_QUASI_MTN_CACHE_TTL = 600.0  # 10분 캐시
+
+
+def _haversine_m(la1: float, lo1: float, la2: float, lo2: float) -> float:
+    R = 6371000.0
+    r1, o1, r2, o2 = map(math.radians, [la1, lo1, la2, lo2])
+    a = math.sin((r2 - r1) / 2) ** 2 + math.cos(r1) * math.cos(r2) * math.sin((o2 - o1) / 2) ** 2
+    return 2.0 * R * math.asin(math.sqrt(min(1.0, a)))
+
+
+def _extract_poly_bbox_and_center(geom: Dict[str, Any]) -> Tuple[float, float, float, float, float, float]:
+    """GeoJSON Polygon/MultiPolygon에서 (min_lat, max_lat, min_lng, max_lng, c_lat, c_lng) 반환"""
+    lats: List[float] = []
+    lngs: List[float] = []
+
+    def _walk(coords):
+        if not coords:
+            return
+        if isinstance(coords[0], (int, float)) and len(coords) >= 2:
+            lngs.append(float(coords[0]))
+            lats.append(float(coords[1]))
+        else:
+            for item in coords:
+                _walk(item)
+
+    _walk((geom or {}).get("coordinates"))
+    if not lats:
+        return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    min_la, max_la = min(lats), max(lats)
+    min_lo, max_lo = min(lngs), max(lngs)
+    return min_la, max_la, min_lo, max_lo, (min_la + max_la) / 2.0, (min_lo + max_lo) / 2.0
+
+
+def _classify_zone_flags(code_list_str: str, name_list_str: str, all_zones: Optional[List[str]] = None) -> Dict[str, Any]:
+    codes = {c.strip().upper() for c in str(code_list_str or "").split(",") if c.strip()}
+    names_raw = str(name_list_str or "")
+    zones_list = list(all_zones or [])
+    if names_raw and not zones_list:
+        zones_list = [x.strip() for x in names_raw.split(",") if x.strip()]
+    blob = f"{names_raw} {' '.join(zones_list)}"
+
+    has_quasi_mtn = ("UFM200" in codes) or ("준보전산지" in blob)
+    has_public_mtn = ("UFM120" in codes) or ("공익용산지" in blob)
+    has_forestry_mtn = ("UFM110" in codes) or ("임업용산지" in blob)
+    has_forest_prot = ("산림보호구역" in blob) or ("백두대간" in blob)
+    has_planned_mgmt = ("UQB100" in codes) or ("계획관리지역" in blob)
+    has_water_source = ("UMI100" in codes) or ("상수원보호구역" in blob) or ("상수원보호" in blob)
+    has_waterside = ("수변구역" in blob)
+    has_greenbelt = ("UD801" in codes) or ("개발제한구역" in blob)
+    has_emission_limit = ("UMN200" in codes) or ("배출시설설치제한" in blob)
+    has_special_measure = ("UMM100" in codes) or ("특별대책지역" in blob)
+    has_nature_cons = ("UBA300" in codes) or ("자연보전권역" in blob)
+    has_factory_limit = ("공장설립제한지역" in blob)
+    has_factory_approve = ("UM2100" in codes) or ("공장설립승인지역" in blob)
+
+    critical_blocks: List[str] = []
+    if has_water_source:
+        critical_blocks.append("상수원보호구역")
+    if has_waterside:
+        critical_blocks.append("수변구역")
+    if has_greenbelt:
+        critical_blocks.append("개발제한구역(그린벨트)")
+    if has_public_mtn:
+        critical_blocks.append("공익용산지(보전산지)")
+    if has_forest_prot:
+        critical_blocks.append("산림보호구역")
+
+    caution_items: List[str] = []
+    if has_forestry_mtn:
+        caution_items.append("임업용산지(보전산지 저촉)")
+    if has_factory_limit:
+        caution_items.append("공장설립제한지역")
+    if has_emission_limit:
+        caution_items.append("배출시설설치제한지역")
+    if has_special_measure:
+        caution_items.append("팔당·대청 특별대책지역")
+    if has_nature_cons:
+        caution_items.append("자연보전권역")
+    if has_factory_approve:
+        caution_items.append("공장설립승인지역")
+
+    return {
+        "has_quasi_mtn": has_quasi_mtn,
+        "has_public_mtn": has_public_mtn,
+        "has_forestry_mtn": has_forestry_mtn,
+        "has_forest_prot": has_forest_prot,
+        "has_planned_mgmt": has_planned_mgmt,
+        "has_water_source": has_water_source,
+        "has_waterside": has_waterside,
+        "has_greenbelt": has_greenbelt,
+        "has_emission_limit": has_emission_limit,
+        "has_special_measure": has_special_measure,
+        "has_nature_cons": has_nature_cons,
+        "has_factory_limit": has_factory_limit,
+        "has_factory_approve": has_factory_approve,
+        "critical_blocks": critical_blocks,
+        "caution_items": caution_items,
+        "is_restricted": bool(critical_blocks),
+    }
+
+
+def find_nearest_road_4m_in_db(lat: float, lng: float, db_path: str, search_deg: float = 0.0025) -> Optional[Dict[str, Any]]:
+    """로컬/AWS road_widths 및 planning_roads 테이블에서 폭 4m 이상 최단 도로 조회"""
+    if not db_path or not os.path.exists(db_path) or not lat or not lng:
+        return None
+    best: Optional[Dict[str, Any]] = None
+    try:
+        conn = sqlite3.connect(db_path, timeout=15)
+        cur = conn.cursor()
+        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+
+        if "road_widths" in tables:
+            rows = cur.execute(
+                """
+                SELECT road_name, road_bt, width_class, min_lat, max_lat, min_lng, max_lng
+                FROM road_widths
+                WHERE road_bt >= 4.0
+                  AND max_lat >= ? AND min_lat <= ?
+                  AND max_lng >= ? AND min_lng <= ?
+                LIMIT 120
+                """,
+                (lat - search_deg, lat + search_deg, lng - search_deg, lng + search_deg),
+            ).fetchall()
+            for r_nm, r_bt, w_cls, mn_la, mx_la, mn_lo, mx_lo in rows:
+                c_la = max(mn_la, min(lat, mx_la))
+                c_lo = max(mn_lo, min(lng, mx_lo))
+                dist_m = _haversine_m(lat, lng, c_la, c_lo)
+                if best is None or dist_m < best["distance_m"]:
+                    best = {
+                        "road_name": r_nm or "현황도로",
+                        "width_m": round(float(r_bt or 4.0), 1),
+                        "width_class": w_cls or f"{float(r_bt or 4.0):.0f}m+",
+                        "distance_m": round(dist_m, 1),
+                        "source": "road_widths",
+                    }
+
+        if (best is None or best["distance_m"] > 80.0) and "planning_roads" in tables:
+            rows2 = cur.execute(
+                """
+                SELECT name, road_class, min_lat, max_lat, min_lng, max_lng
+                FROM planning_roads
+                WHERE max_lat >= ? AND min_lat <= ?
+                  AND max_lng >= ? AND min_lng <= ?
+                LIMIT 80
+                """,
+                (lat - search_deg, lat + search_deg, lng - search_deg, lng + search_deg),
+            ).fetchall()
+            for r_nm, r_cls, mn_la, mx_la, mn_lo, mx_lo in rows2:
+                c_la = max(mn_la, min(lat, mx_la))
+                c_lo = max(mn_lo, min(lng, mx_lo))
+                dist_m = _haversine_m(lat, lng, c_la, c_lo)
+                w_est = 25.0 if "대로" in str(r_cls or "") else (12.0 if "중로" in str(r_cls or "") else 8.0)
+                if best is None or dist_m < best["distance_m"]:
+                    best = {
+                        "road_name": r_nm or (r_cls or "도시계획도로"),
+                        "width_m": w_est,
+                        "width_class": str(r_cls or "소로(4m+)"),
+                        "distance_m": round(dist_m, 1),
+                        "source": "planning_roads",
+                    }
+        conn.close()
+    except Exception as e:
+        logger.debug(f"find_nearest_road_4m_in_db note: {e}")
+    return best
+
+
+def fetch_quasi_mountain_parcels_in_bbox(
+    min_lat: float,
+    max_lat: float,
+    min_lng: float,
+    max_lng: float,
+    db_path: str = "",
+    only_planned: bool = False,
+    only_road4m: bool = False,
+    exclude_restricted: bool = False,
+) -> Dict[str, Any]:
+    """
+    V-World 토지이용계획도 WFS(dt_d154)에서 현재 화면 영역의 준보전산지(UFM200) 필지 폴리곤을 실시간 조회하고,
+    계획관리지역(UQB100) 중첩 · 도로폭 4m↑ 접도 · 핵심 규제(상수원·수변·개발제한·공익산지) 회피 여부를 판정합니다.
+    """
+    lat_span = abs(max_lat - min_lat)
+    lng_span = abs(max_lng - min_lng)
+    # 너무 넓은 광역 줌(약 6km 초과)에서는 과다 호출 방지
+    if lat_span > 0.065 or lng_span > 0.085:
+        return {
+            "status": "zoom_required",
+            "message": "준보전산지 필지 탐색은 지도를 조금 더 확대(Zoom 14 이상)하시면 실시간으로 표시됩니다.",
+            "data": [],
+            "stats": {"total_quasi": 0, "planned_match": 0, "road4m_match": 0, "golden_match": 0},
+        }
+
+    ckey = f"{round(min_lat, 3)}_{round(max_lat, 3)}_{round(min_lng, 3)}_{round(max_lng, 3)}"
+    now_t = _time.time()
+    cached = _QUASI_MTN_CACHE.get(ckey)
+    raw_items: Optional[List[Dict[str, Any]]] = None
+    if cached and (now_t - cached[0]) < _QUASI_MTN_CACHE_TTL:
+        raw_items = cached[1]
+
+    if raw_items is None:
+        # 2x2 타일 병렬 분할 조회 (bbox당 최대 300~400필지씩 최대 1,200필지 커버)
+        mid_lat = (min_lat + max_lat) / 2.0
+        mid_lng = (min_lng + max_lng) / 2.0
+        if lat_span > 0.018 or lng_span > 0.022:
+            sub_boxes = [
+                (min_lat, mid_lat, min_lng, mid_lng),
+                (min_lat, mid_lat, mid_lng, max_lng),
+                (mid_lat, max_lat, min_lng, mid_lng),
+                (mid_lat, max_lat, mid_lng, max_lng),
+            ]
+        else:
+            sub_boxes = [(min_lat, max_lat, min_lng, max_lng)]
+
+        def _fetch_sub(box: Tuple[float, float, float, float]) -> List[Dict[str, Any]]:
+            b_mn_la, b_mx_la, b_mn_lo, b_mx_lo = box
+            try:
+                resp = requests.get(
+                    "https://api.vworld.kr/ned/wfs/getLandUseWFS",
+                    params={
+                        "service": "WFS",
+                        "version": "1.1.0",
+                        "request": "GetFeature",
+                        "typename": "dt_d154",
+                        "output": "application/json",
+                        "srsname": "EPSG:4326",
+                        "bbox": f"{b_mn_la},{b_mn_lo},{b_mx_la},{b_mx_lo},EPSG:4326",
+                        "maxFeatures": "350",
+                        "key": VWORLD_API_KEY,
+                        "domain": VWORLD_DOMAIN,
+                    },
+                    headers=HEADERS,
+                    timeout=9,
+                )
+                if resp.status_code == 200:
+                    return resp.json().get("features") or []
+            except Exception as e:
+                logger.warning(f"V-World dt_d154 sub-fetch warning: {e}")
+            return []
+
+        all_feats: List[Dict[str, Any]] = []
+        with ThreadPoolExecutor(max_workers=len(sub_boxes)) as ex:
+            for flist in ex.map(_fetch_sub, sub_boxes):
+                all_feats.extend(flist)
+
+        # DB 4m 이상 도로 선분 bbox 캐시 1회 로드 (필지별 DB 반복 오픈 방지)
+        road4m_boxes: List[Tuple[str, float, float, float, float, float]] = []
+        if db_path and os.path.exists(db_path):
+            try:
+                rconn = sqlite3.connect(db_path, timeout=15)
+                rcur = rconn.cursor()
+                tbls = {r[0] for r in rcur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                pad = 0.0025
+                if "road_widths" in tbls:
+                    for r_nm, r_bt, mn_la, mx_la, mn_lo, mx_lo in rcur.execute(
+                        """
+                        SELECT road_name, road_bt, min_lat, max_lat, min_lng, max_lng
+                        FROM road_widths
+                        WHERE road_bt >= 4.0
+                          AND max_lat >= ? AND min_lat <= ?
+                          AND max_lng >= ? AND min_lng <= ?
+                        LIMIT 1500
+                        """,
+                        (min_lat - pad, max_lat + pad, min_lng - pad, max_lng + pad),
+                    ).fetchall():
+                        road4m_boxes.append((r_nm or "현황도로", float(r_bt or 4.0), float(mn_la), float(mx_la), float(mn_lo), float(mx_lo)))
+                if "planning_roads" in tbls:
+                    for r_nm, r_cls, mn_la, mx_la, mn_lo, mx_lo in rcur.execute(
+                        """
+                        SELECT name, road_class, min_lat, max_lat, min_lng, max_lng
+                        FROM planning_roads
+                        WHERE max_lat >= ? AND min_lat <= ?
+                          AND max_lng >= ? AND min_lng <= ?
+                        LIMIT 600
+                        """,
+                        (min_lat - pad, max_lat + pad, min_lng - pad, max_lng + pad),
+                    ).fetchall():
+                        w_est = 25.0 if "대로" in str(r_cls or "") else (12.0 if "중로" in str(r_cls or "") else 8.0)
+                        road4m_boxes.append((r_nm or (r_cls or "도시계획도로"), w_est, float(mn_la), float(mx_la), float(mn_lo), float(mx_lo)))
+                rconn.close()
+            except Exception as re_err:
+                logger.debug(f"road4m bulk prefetch note: {re_err}")
+
+        seen_pnu = set()
+        raw_items = []
+        for feat in all_feats:
+            props = feat.get("properties") or {}
+            pnu = str(props.get("pnu") or "").strip()
+            if not pnu or pnu in seen_pnu:
+                continue
+            code_list = str(props.get("prpos_area_dstrc_code_list") or "")
+            name_list = str(props.get("prpos_area_dstrc_nm_list") or "")
+            flags = _classify_zone_flags(code_list, name_list)
+            if not flags["has_quasi_mtn"]:
+                continue
+            seen_pnu.add(pnu)
+
+            geom = feat.get("geometry")
+            if not geom:
+                continue
+            mn_la, mx_la, mn_lo, mx_lo, c_la, c_lo = _extract_poly_bbox_and_center(geom)
+            if c_la <= 30 or c_lo <= 120:
+                continue
+
+            # 도로폭 4m↑ 접도 근접 판정 (필지 경계에서 약 55m 이내 4m+ 도로 또는 도로구역/접도구역 포함)
+            nearest_road = None
+            has_road_zone_tag = ("도로구역" in name_list) or ("접도구역" in name_list) or ("소로" in name_list) or ("중로" in name_list) or ("대로" in name_list)
+            for r_nm, r_bt, r_mn_la, r_mx_la, r_mn_lo, r_mx_lo in road4m_boxes:
+                # 필지 bbox와 도로 bbox 간 최단 근사 거리
+                d_la = 0.0 if (r_mx_la >= mn_la and r_mn_la <= mx_la) else min(abs(r_mn_la - mx_la), abs(mn_la - r_mx_la))
+                d_lo = 0.0 if (r_mx_lo >= mn_lo and r_mn_lo <= mx_lo) else min(abs(r_mn_lo - mx_lo), abs(mn_lo - r_mx_lo))
+                if d_la > 0.0012 or d_lo > 0.0015:
+                    continue
+                dist_m = math.hypot(d_la * 111000.0, d_lo * 88700.0)
+                if nearest_road is None or dist_m < nearest_road["distance_m"]:
+                    nearest_road = {"road_name": r_nm, "width_m": round(r_bt, 1), "distance_m": round(dist_m, 1)}
+
+            road4m_ok = bool((nearest_road and nearest_road["distance_m"] <= 60.0) or has_road_zone_tag)
+            jibun_lbl = str(props.get("lnm_lndcgr_smbol") or "").strip()
+            eum_url = f"https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?pnu={pnu}&mode=search&isNoScr=script"
+
+            if flags["is_restricted"]:
+                tier = "restricted"
+                tier_label = "규제 저촉 주의"
+            elif flags["has_planned_mgmt"] and road4m_ok:
+                tier = "golden"
+                tier_label = "★ 창고부지 최적(준보전∩계획관리∩4m↑)"
+            elif flags["has_planned_mgmt"]:
+                tier = "planned_quasi"
+                tier_label = "준보전산지 ∩ 계획관리지역"
+            else:
+                tier = "quasi_only"
+                tier_label = "준보전산지"
+
+            raw_items.append({
+                "pnu": pnu,
+                "jibun": jibun_lbl or pnu[-8:],
+                "lat": round(c_la, 6),
+                "lng": round(c_lo, 6),
+                "min_lat": round(mn_la, 6),
+                "max_lat": round(mx_la, 6),
+                "min_lng": round(mn_lo, 6),
+                "max_lng": round(mx_lo, 6),
+                "tier": tier,
+                "tier_label": tier_label,
+                "has_planned_mgmt": flags["has_planned_mgmt"],
+                "road4m_ok": road4m_ok,
+                "nearest_road_4m": nearest_road,
+                "is_restricted": flags["is_restricted"],
+                "critical_blocks": flags["critical_blocks"],
+                "caution_items": flags["caution_items"],
+                "zones_summary": name_list[:220],
+                "eum_url": eum_url,
+                "geojson": geom,
+            })
+
+        # 캐시 크기 관리
+        if len(_QUASI_MTN_CACHE) > 80:
+            oldest_k = min(_QUASI_MTN_CACHE.keys(), key=lambda k: _QUASI_MTN_CACHE[k][0])
+            _QUASI_MTN_CACHE.pop(oldest_k, None)
+        _QUASI_MTN_CACHE[ckey] = (now_t, raw_items)
+
+    # 조건 필터 적용
+    filtered = []
+    for it in raw_items:
+        if only_planned and not it["has_planned_mgmt"]:
+            continue
+        if only_road4m and not it["road4m_ok"]:
+            continue
+        if exclude_restricted and it["is_restricted"]:
+            continue
+        filtered.append(it)
+
+    stats = {
+        "total_quasi": len(raw_items),
+        "filtered_count": len(filtered),
+        "planned_match": sum(1 for x in raw_items if x["has_planned_mgmt"]),
+        "road4m_match": sum(1 for x in raw_items if x["road4m_ok"]),
+        "golden_match": sum(1 for x in raw_items if x["tier"] == "golden"),
+    }
+    return {"status": "success", "data": filtered, "stats": stats}
+
+
+def evaluate_warehouse_site_suitability(
+    address: str,
+    lat: Optional[float],
+    lng: Optional[float],
+    pnu: Optional[str] = None,
+    all_zones: Optional[List[str]] = None,
+    zoning: Optional[str] = None,
+    jimok: Optional[str] = None,
+    char_info: Optional[Dict[str, Any]] = None,
+    db_path: str = "",
+) -> Dict[str, Any]:
+    """
+    입지분석 패널용 [창고부지 적합성 & 규제 회피 판정 (산지관리법·토지이음 실측)] 구조화 진단 생성:
+    - 준보전산지 vs 보전산지(공익용·임업용)
+    - 계획관리지역 충족 여부
+    - 도로폭 4m 이상 접도 충족 여부 (토지특성 road_side + DB road_widths 4m↑ 교차 판정)
+    - 상수원보호구역 · 수변구역 · 공익용산지 · 개발제한구역(GB) 회피 판정
+    - 토지이음(eum.go.kr) PNU 직링크 및 산림공간정보서비스(fgis.forest.go.kr) 교차검증 링크
+    """
+    zones = [str(z).strip() for z in (all_zones or []) if str(z).strip()]
+    if zoning and str(zoning).strip() not in zones:
+        zones.append(str(zoning).strip())
+
+    # PNU가 없고 주소가 있으면 V-World에서 PNU/토지이용계획 1회 보완 시도
+    cinfo = dict(char_info or {})
+    resolved_pnu = pnu
+    if not resolved_pnu and address:
+        try:
+            comp = get_comprehensive_land_info(address, lat, lng)
+            resolved_pnu = comp.get("pnu")
+            if comp.get("char_info") and not cinfo:
+                cinfo = comp["char_info"]
+            for z in ((comp.get("use_info") or {}).get("all_zones") or []):
+                if z and z not in zones:
+                    zones.append(z)
+            if comp.get("zoning") and comp["zoning"] not in zones:
+                zones.append(comp["zoning"])
+            if comp.get("jimok") and not jimok:
+                jimok = comp["jimok"]
+        except Exception:
+            pass
+
+    flags = _classify_zone_flags("", "", all_zones=zones)
+    road_side = str(cinfo.get("road_side") or "").strip()
+    height_str = str(cinfo.get("height") or "").strip()
+    shape_str = str(cinfo.get("shape") or "").strip()
+
+    nearest_road = find_nearest_road_4m_in_db(lat, lng, db_path) if (lat and lng and db_path) else None
+
+    # 도로폭 4m 이상 충족 여부 판정 (토지특성 road_side + 실측 DB road_widths 종합)
+    road_4m_by_char = any(k in road_side for k in ("광대", "중로", "소로", "세로(가)", "세로한면(가)", "세로각지(가)"))
+    road_blind_by_char = ("맹지" in road_side) or ("세로(불)" in road_side) or ("세로한면(불)" in road_side)
+    road_4m_by_db = bool(nearest_road and nearest_road["distance_m"] <= 55.0 and nearest_road["width_m"] >= 4.0)
+
+    if road_blind_by_char and not road_4m_by_db:
+        road_status = "fail"
+        road_label = f"미충족 ({road_side or '맹지'} · 건축허가 4m 접도 불가)"
+    elif road_4m_by_char or road_4m_by_db:
+        road_status = "pass"
+        parts = []
+        if road_side:
+            parts.append(f"공부상 {road_side}")
+        if nearest_road:
+            parts.append(f"실측 {nearest_road['road_name']} 폭 {nearest_road['width_m']}m ({nearest_road['distance_m']}m)")
+        road_label = "충족 (" + " · ".join(parts) + ")"
+    else:
+        road_status = "check"
+        road_label = (
+            f"현장확인 필요 (인접 4m↑ 도로 {nearest_road['road_name']} 약 {nearest_road['distance_m']}m)"
+            if nearest_road else "토지이음·지적도 도로폭(4m↑) 직접 확인 필요"
+        )
+
+    # 산지관리법 구분 판정
+    if flags["has_public_mtn"] or flags["has_forest_prot"]:
+        mtn_status = "fail"
+        mtn_label = "불가·제한 (공익용산지/산림보호구역 저촉)"
+    elif flags["has_quasi_mtn"] and not flags["has_forestry_mtn"]:
+        mtn_status = "pass"
+        mtn_label = "적합 (준보전산지 — 산지전용·창고개발 유리)"
+    elif flags["has_quasi_mtn"] and flags["has_forestry_mtn"]:
+        mtn_status = "check"
+        mtn_label = "혼재 주의 (준보전산지 + 임업용산지 저촉 · 지번 경계 확인)"
+    elif flags["has_forestry_mtn"]:
+        mtn_status = "fail"
+        mtn_label = "제한 (임업용 보전산지 · 창고 산지전용 까다로움)"
+    else:
+        mtn_status = "neutral"
+        mtn_label = f"비산지 / 일반토지 (지목: {jimok or '-'})"
+
+    # 핵심 규제 3종 회피 판정
+    water_avoid_ok = not (flags["has_water_source"] or flags["has_waterside"])
+    gb_avoid_ok = not flags["has_greenbelt"]
+    public_mtn_avoid_ok = not (flags["has_public_mtn"] or flags["has_forest_prot"])
+
+    # 종합 등급 산출
+    if not (water_avoid_ok and gb_avoid_ok and public_mtn_avoid_ok):
+        overall_grade = "BLOCKED"
+        overall_badge = "⛔ 핵심 규제 저촉 (창고 신축·산지전용 제한)"
+        overall_color = "#dc2626"
+    elif flags["has_quasi_mtn"] and flags["has_planned_mgmt"] and road_status == "pass" and not flags["has_forestry_mtn"]:
+        overall_grade = "OPTIMAL"
+        overall_badge = "✅ 창고부지 최적 (준보전산지 ∩ 계획관리 ∩ 4m↑ 접도 · 규제 회피)"
+        overall_color = "#059669"
+    elif (flags["has_planned_mgmt"] or flags["has_quasi_mtn"]) and road_status != "fail":
+        overall_grade = "CONDITIONAL"
+        overall_badge = "🟡 창고부지 조건부 검토 (핵심규제 회피 · 세부 조건 확인)"
+        overall_color = "#d97706"
+    else:
+        overall_grade = "CHECK"
+        overall_badge = "ℹ️ 일반 토지 · 토지이음 최종 확인 권장"
+        overall_color = "#2563eb"
+
+    eum_url = (
+        f"https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?pnu={resolved_pnu}&mode=search&isNoScr=script"
+        if resolved_pnu
+        else "https://www.eum.go.kr/web/am/amMain.jsp"
+    )
+    fgis_url = "https://www.forest.go.kr/kfsweb/kfs/subIdx/Index.do?mn=NKFS_02_02_01_01"
+
+    checks = [
+        {
+            "key": "mountain",
+            "title": "산지관리법 (준보전산지 / 공익용산지 회피)",
+            "status": mtn_status,
+            "detail": mtn_label,
+        },
+        {
+            "key": "planned_mgmt",
+            "title": "국토계획법 (계획관리지역 충족)",
+            "status": "pass" if flags["has_planned_mgmt"] else "neutral",
+            "detail": "충족 (계획관리지역 · 건폐율 40% / 창고시설 허용)" if flags["has_planned_mgmt"] else f"미해당 (현재 용도: {zoning or '토지이음 확인'})",
+        },
+        {
+            "key": "road_4m",
+            "title": "건축법 접도요건 (도로폭 4m 이상)",
+            "status": road_status,
+            "detail": road_label,
+        },
+        {
+            "key": "water",
+            "title": "상수원보호구역 · 수변구역 회피",
+            "status": "pass" if water_avoid_ok else "fail",
+            "detail": "회피 확인 (상수원보호·수변구역 미저촉)" if water_avoid_ok else f"저촉 주의 ({', '.join([x for x in ['상수원보호구역' if flags['has_water_source'] else '', '수변구역' if flags['has_waterside'] else ''] if x])})",
+        },
+        {
+            "key": "greenbelt",
+            "title": "개발제한구역 (그린벨트) 회피",
+            "status": "pass" if gb_avoid_ok else "fail",
+            "detail": "회피 확인 (개발제한구역 미저촉)" if gb_avoid_ok else "저촉 (개발제한구역 — 일반 창고 신축 원칙 불가)",
+        },
+        {
+            "key": "topography",
+            "title": "지세·경사도 및 추가 환경규제 (토목비 리스크)",
+            "status": "fail" if "급경사" in height_str else ("check" if flags["caution_items"] else "pass"),
+            "detail": (
+                f"지세: {height_str or '확인필요'} / 형상: {shape_str or '-'}"
+                + (f" · 참고규제: {', '.join(flags['caution_items'][:4])}" if flags["caution_items"] else " · 특이 환경규제 미감지")
+            ),
+        },
+    ]
+
+    return {
+        "pnu": resolved_pnu or "",
+        "overall_grade": overall_grade,
+        "overall_badge": overall_badge,
+        "overall_color": overall_color,
+        "has_quasi_mtn": flags["has_quasi_mtn"],
+        "has_planned_mgmt": flags["has_planned_mgmt"],
+        "road4m_ok": road_status == "pass",
+        "water_avoid_ok": water_avoid_ok,
+        "gb_avoid_ok": gb_avoid_ok,
+        "public_mtn_avoid_ok": public_mtn_avoid_ok,
+        "critical_blocks": flags["critical_blocks"],
+        "caution_items": flags["caution_items"],
+        "nearest_road_4m": nearest_road,
+        "road_side": road_side,
+        "height": height_str,
+        "shape": shape_str,
+        "checks": checks,
+        "eum_url": eum_url,
+        "fgis_url": fgis_url,
+        "zones_count": len(zones),
+    }
