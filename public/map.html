@@ -6002,6 +6002,28 @@
                                 interactive: true
                             });
                         }
+                    } else if (layer._isBoldDirectCasing) {
+                        layer.setStyle({
+                            color: '#ffffff',
+                            weight: (!isHighlighting || isMatch) ? 13 : 6,
+                            opacity: (!isHighlighting || isMatch) ? 0.92 : 0.16,
+                            dashArray: null,
+                            lineCap: 'round',
+                            lineJoin: 'round',
+                            interactive: false
+                        });
+                        if (!isHighlighting || isMatch) frontActivePolys.push(layer);
+                    } else if (layer._isBoldDirectConnector) {
+                        layer.setStyle({
+                            color: isMatch ? strongColor : baseColor,
+                            weight: isMatch ? 10 : (!isHighlighting ? 8.5 : 3.5),
+                            opacity: isMatch ? 1.0 : (!isHighlighting ? 0.98 : 0.18),
+                            dashArray: null,
+                            lineCap: 'round',
+                            lineJoin: 'round',
+                            interactive: true
+                        });
+                        if (!isHighlighting || isMatch) frontPolys.push(layer);
                     } else if (!isHighlighting) {
                         layer.setStyle({
                             color: baseColor,
@@ -6514,9 +6536,10 @@
                             let color = getGlobalLineColor(line.line);
                             let isPlannedLine = !!(line.status && line.status.includes('예정'));
                             let isExistingExpansionLine = isPlannedLine && /복복선|3복선|복선화|고속화|전철화|철도지하화/.test(line.line || '');
-                            let dashArray = (isPlannedLine && !isExistingExpansionLine) ? '10, 10' : null;
+                            let isBoldDirectConnector = (line.line === '서해선 KTX 직결선');
+                            let dashArray = (isPlannedLine && !isExistingExpansionLine && !isBoldDirectConnector) ? '10, 10' : null;
                             let statusBadge = isPlannedLine
-                                ? `<span style="background:rgba(249,115,22,0.22);color:#fdba74;padding:1px 6px;border-radius:4px;font-size:0.72rem;margin-left:5px;">${isExistingExpansionLine ? '기존선 확충 · ' : ''}${line.status}</span>`
+                                ? `<span style="background:rgba(249,115,22,0.22);color:#fdba74;padding:1px 6px;border-radius:4px;font-size:0.72rem;margin-left:5px;">${isBoldDirectConnector ? 'KTX 직결 연결선(굵은 강조) · ' : (isExistingExpansionLine ? '기존선 확충 · ' : '')}${line.status}</span>`
                                 : `<span style="background:rgba(16,185,129,0.2);color:#6ee7b7;padding:1px 6px;border-radius:4px;font-size:0.72rem;margin-left:5px;">운행중</span>`;
                             let branchText = branches.length > 0
                                 ? `<br><span style="color:#93c5fd;font-size:0.74rem;">⑂ 분기점: ${branches.map(b => b.name).slice(0, 4).join(', ')}</span>`
@@ -6525,7 +6548,7 @@
                                 ? `<br><span style="color:#fde68a;font-size:0.74rem;">★ ${FIFTH_RAIL_PLAN_HINTS[line.line]}</span>`
                                 : '';
                             let popupTitle = isPlannedLine
-                                ? `<b>${line.line}</b><br><span style="color:#ea580c;font-size:0.85em;">${isExistingExpansionLine ? '기존선 확충(굵은 실선) · ' : ''}${line.status}</span>${planHint}${branchText}`
+                                ? `<b>${line.line}</b><br><span style="color:#ea580c;font-size:0.85em;">${isBoldDirectConnector ? '서해선↔경부고속선 신설 연결선(7.35km · 굵은 강조) · ' : (isExistingExpansionLine ? '기존선 확충(굵은 실선) · ' : '')}${line.status}</span>${planHint}${branchText}`
                                 : `<b>${line.line}</b>${branchText}`;
 
                             const addSubwayPoly = (coords, asOverlap, extraLabel = '') => {
@@ -6533,17 +6556,33 @@
                                 const overlapNote = asOverlap
                                     ? `<br><span style="color:#5eead4;font-size:0.73rem;">🔗 ${extraLabel || '기존 운영 노선 겹침·공용/확충 구간 (굵은 실선 강조)'}</span>`
                                     : '';
+                                if (isBoldDirectConnector && !asOverlap) {
+                                    const casingP = L.polyline(coords, {
+                                        color: '#ffffff',
+                                        weight: 12,
+                                        opacity: 0.9,
+                                        lineCap: 'round',
+                                        lineJoin: 'round',
+                                        interactive: false
+                                    }).addTo(layers.subwayLine);
+                                    casingP._subwayLineName = line.line;
+                                    casingP._isPlannedLine = isPlannedLine;
+                                    casingP._isSubwayOverlap = false;
+                                    casingP._isBoldDirectCasing = true;
+                                    casingP._baseColor = '#ffffff';
+                                }
                                 const p = L.polyline(coords, {
                                     color: color,
-                                    weight: asOverlap ? 12 : 4,
-                                    opacity: asOverlap ? 0.44 : (isPlannedLine ? 0.88 : 0.92),
+                                    weight: asOverlap ? 12 : (isBoldDirectConnector ? 8.5 : 4),
+                                    opacity: asOverlap ? 0.44 : (isBoldDirectConnector ? 0.98 : (isPlannedLine ? 0.88 : 0.92)),
                                     dashArray: asOverlap ? null : dashArray,
-                                    lineCap: asOverlap ? 'round' : 'butt',
-                                    lineJoin: asOverlap ? 'round' : 'miter'
+                                    lineCap: (asOverlap || isBoldDirectConnector) ? 'round' : 'butt',
+                                    lineJoin: (asOverlap || isBoldDirectConnector) ? 'round' : 'miter'
                                 }).bindPopup(popupTitle + overlapNote).addTo(layers.subwayLine);
                                 p._subwayLineName = line.line;
                                 p._isPlannedLine = isPlannedLine;
                                 p._isSubwayOverlap = asOverlap;
+                                p._isBoldDirectConnector = isBoldDirectConnector && !asOverlap;
                                 p._baseColor = color;
                                 p._hoverHtml = `<span style="color:${color};">${asOverlap ? '▬' : '━'}</span> <b>${line.line}</b>${statusBadge}${overlapNote}${planHint}${branchText}`;
 
@@ -6567,6 +6606,9 @@
                             };
 
                             if (!isPlannedLine) {
+                                let polyCoords = safeSegments.length === 1 ? safeSegments[0] : safeSegments;
+                                addSubwayPoly(polyCoords, false);
+                            } else if (isBoldDirectConnector) {
                                 let polyCoords = safeSegments.length === 1 ? safeSegments[0] : safeSegments;
                                 addSubwayPoly(polyCoords, false);
                             } else if (isExistingExpansionLine) {
