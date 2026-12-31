@@ -3804,6 +3804,7 @@
                         layers.planningRoad,  // 도시계획도로 (도로명/등급)
                         typeof plannedRoadsLayer !== 'undefined' ? plannedRoadsLayer : null, // 예정도로 100m 버퍼
                         layers.zoning,        // 용도지역 (용도지역명)
+                        layers.quasiMountain, // 산지관리법 준보전산지 (창고부지)
                         layers.resHeatmap,    // 격자형 주거인구 (거주인구 수치)
                         layers.workHeatmap,   // 격자형 직장인구 (종사자수 수치)
                         layers.oldBuildings,  // 노후화 집중 구역 (노후화 비율/동수)
@@ -4167,6 +4168,7 @@
             dev3: L.layerGroup(),
             dev4: L.layerGroup(),
             zoning: L.layerGroup(),
+            quasiMountain: L.layerGroup(),
             planningRoad: L.layerGroup(),
             roadWidths: L.layerGroup().addTo(map),
             roadProjects: L.layerGroup(),
@@ -4881,8 +4883,12 @@
 
         async function ensureHighlighterDataLoaded() {
             const zoningEl = document.getElementById('toggle-zoning');
-            if (zoningEl && zoningEl.checked && (!cachedZoningPolygonsData || cachedZoningPolygonsZoom !== map.getZoom())) {
-                await fetchZoningPolygons(true);
+            if (zoningEl && zoningEl.checked && !window._isFetchingZoning) {
+                const checkedZ = Array.from(document.querySelectorAll('.zoning-class-check:checked')).map(cb => cb.value);
+                const needsRegZ = checkedZ.some(v => v !== '준보전산지');
+                if (needsRegZ && (!cachedZoningPolygonsData || cachedZoningPolygonsZoom !== map.getZoom())) {
+                    await fetchZoningPolygons(true);
+                }
             }
             const roadEl = document.getElementById('toggle-planning-road');
             if (roadEl && roadEl.checked && (!cachedPlanningRoadsData || cachedPlanningRoadsZoom !== map.getZoom())) {
@@ -7638,9 +7644,12 @@
         }
 
         async function fetchZoningPolygons(forceFetchData = false) {
+            const isForce = (forceFetchData === true);
             const toggleEl = document.getElementById('toggle-zoning');
             if (!toggleEl || !toggleEl.checked) {
                 layers.zoning.clearLayers();
+                if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                window._lastQuasiMtnKey = '';
                 triggerHighlighter();
                 return;
             }
@@ -7650,8 +7659,15 @@
             const qmSubBox = document.getElementById('quasi-mountain-sub-box');
             if (qmSubBox) qmSubBox.style.display = hasQuasiMtnChecked ? 'block' : 'none';
 
+            if (!hasQuasiMtnChecked && layers.quasiMountain) {
+                layers.quasiMountain.clearLayers();
+                window._lastQuasiMtnKey = '';
+            }
+
             if (checkedZonings.length === 0) {
                 layers.zoning.clearLayers();
+                if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                window._lastQuasiMtnKey = '';
                 triggerHighlighter();
                 return;
             }
@@ -7667,7 +7683,7 @@
             const minPlannedZoom = 7.0;
             const isLowZoomPlannedMode = currentZoom < minRenderZoom && hasLowZoomCapable;
 
-            if (currentZoom < minRenderZoom && !forceFetchData) {
+            if (currentZoom < minRenderZoom && !isForce) {
                 if (!hasLowZoomCapable) {
                     layers.zoning.clearLayers();
                     showMapToast('지도를 조금 더 확대하시면 일반 용도지역이 표시됩니다. (계획관리지역·준보전산지·산업단지 예정지역은 광역 줌에서도 바로 표시됩니다)');
@@ -7676,22 +7692,28 @@
                 }
                 if ((hasPlannedMgmtChecked || hasQuasiMtnChecked) && !hasPlannedChecked && currentZoom < 8.0) {
                     layers.zoning.clearLayers();
+                    if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                    window._lastQuasiMtnKey = '';
                     showMapToast('지도를 줌 8 이상으로 살짝 확대하시면 전국 계획관리지역·준보전산지 분포가 대략적으로 바로 표시됩니다.');
                     triggerHighlighter();
                     return;
                 }
                 if (currentZoom < minPlannedZoom) {
                     layers.zoning.clearLayers();
+                    if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                    window._lastQuasiMtnKey = '';
                     showMapToast('지도를 줌 7 이상으로 확대하시면 산업단지·공공택지 예정지역이 표시됩니다.');
                     triggerHighlighter();
                     return;
                 }
             }
 
-            const wantPlannedOnly = (isLowZoomPlannedMode && !forceFetchData) ? 1 : 0;
+            window._isFetchingZoning = true;
+            try {
+            const wantPlannedOnly = (isLowZoomPlannedMode && !isForce) ? 1 : 0;
             const wantPlannedMgmt = hasPlannedMgmtChecked ? 1 : 0;
             const bounds = map.getBounds();
-            const isCached = cachedZoningPolygonsZoom === currentZoom &&
+            const isCached = !isForce && cachedZoningPolygonsZoom === currentZoom &&
                 (cachedZoningPlannedOnly === 0 || cachedZoningPlannedOnly === wantPlannedOnly) &&
                 window._cachedZoningPlannedMgmt === wantPlannedMgmt &&
                 cachedZoningPolygonsBounds &&
@@ -7736,9 +7758,11 @@
                 }
             }
 
-            layers.zoning.clearLayers();
+            if (needRegularZoningApi || layers.zoning.getLayers().length > 0) {
+                layers.zoning.clearLayers();
+            }
 
-            if (currentZoom < minRenderZoom && !hasLowZoomCapable && !hasQuasiMtnChecked && !forceFetchData) {
+            if (currentZoom < minRenderZoom && !hasLowZoomCapable && !hasQuasiMtnChecked && !isForce) {
                 showMapToast('지도를 조금 더 확대하시면 일반 용도지역이 시각적으로 표시됩니다. (형광펜 중첩 기능은 현재 비율에서도 100% 정상 작동합니다)');
                 triggerHighlighter();
                 return;
@@ -8012,103 +8036,117 @@
                 layers.zoning.addLayer(batchLayer);
             }
 
-            // 산지관리법 준보전산지(UFM200) 3단계 줌(줌 8+ 광역 / 11.5+ 중광역 / 13.5+ 정밀) 실시간 중첩 렌더링
+            // 산지관리법 준보전산지(UFM200) 3단계 줌(줌 8+ 광역 / 11.5+ 중광역 / 13.5+ 정밀) 전용 레이어 원자적 교체 (깜박임 0)
             if (hasQuasiMtnChecked) {
+                if (layers.quasiMountain && !map.hasLayer(layers.quasiMountain)) {
+                    map.addLayer(layers.quasiMountain);
+                }
                 const qmBadge = document.getElementById('qm-live-count');
                 if (currentZoom < 8.0) {
+                    if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                    window._lastQuasiMtnKey = '';
                     if (qmBadge) qmBadge.textContent = 'Zoom 8+ 확대';
                     showMapToast('🌲 준보전산지 탐색은 지도를 Zoom 8 이상으로 확대하시면 광역 분포부터 즉시 표시됩니다.');
                 } else {
-                    const qmReqSeq = (window._qmFetchSeq = (window._qmFetchSeq || 0) + 1);
-                    try {
-                        if (qmBadge) qmBadge.textContent = currentZoom < 11.5 ? '광역 탐색중...' : (currentZoom < 13.5 ? '중광역 조회중...' : '필지 조회중...');
-                        const onlyPl = document.getElementById('qm-only-planned')?.checked ? 'true' : 'false';
-                        const onlyR4 = document.getElementById('qm-only-road4m')?.checked ? 'true' : 'false';
-                        const exclR = document.getElementById('qm-exclude-restr')?.checked ? 'true' : 'false';
-                        const qmUrl = `/api/map/quasi_mountain?min_lat=${bounds.getSouth()}&max_lat=${bounds.getNorth()}&min_lng=${bounds.getWest()}&max_lng=${bounds.getEast()}&zoom=${currentZoom.toFixed(1)}&only_planned=${onlyPl}&only_road4m=${onlyR4}&exclude_restricted=${exclR}`;
-                        const qmRes = await fetch(qmUrl);
-                        const qmJson = await qmRes.json();
-                        if (qmReqSeq !== window._qmFetchSeq) return;
-                        if (qmJson.status === 'zoom_required') {
-                            if (qmBadge) qmBadge.textContent = 'Zoom 8+ 확대';
-                            showMapToast(qmJson.message || '지도를 조금 더 확대해 주세요.');
-                        } else if (qmJson.status === 'success') {
-                            const qItems = qmJson.data || [];
-                            const qClusters = qmJson.clusters || [];
-                            const qMode = qmJson.mode || (currentZoom < 11.5 ? 'overview' : (currentZoom < 13.5 ? 'mid' : 'detail'));
-                            const st = qmJson.stats || {};
-                            if (qmBadge) {
-                                if (qMode === 'overview') {
-                                    qmBadge.textContent = `광역 ${qClusters.length}권역 · ${qItems.length}필지`;
-                                } else if (qMode === 'mid') {
-                                    qmBadge.textContent = `중광역 ${qItems.length}필지 (최적 ${st.golden_match || 0})`;
-                                } else {
-                                    qmBadge.textContent = `${qItems.length}필지 (최적 ${st.golden_match || 0})`;
-                                }
-                            }
-                            const qRenderer = getSharedRoadCanvasRenderer();
+                    const onlyPl = document.getElementById('qm-only-planned')?.checked ? 'true' : 'false';
+                    const onlyR4 = document.getElementById('qm-only-road4m')?.checked ? 'true' : 'false';
+                    const exclR = document.getElementById('qm-exclude-restr')?.checked ? 'true' : 'false';
+                    const qmKey = `${currentZoom.toFixed(1)}|${bounds.getSouth().toFixed(3)}|${bounds.getNorth().toFixed(3)}|${bounds.getWest().toFixed(3)}|${bounds.getEast().toFixed(3)}|${onlyPl}|${onlyR4}|${exclR}`;
 
-                            // 1) 광역(줌 8~11.4) 및 중광역 하단(줌 11.5~12.6): 축소 화면에서도 한눈에 보이도록 밀집 권역 하이라이트 + 클릭 시 정밀 확대
-                            if ((qMode === 'overview' || (qMode === 'mid' && currentZoom < 12.7)) && qClusters.length > 0) {
-                                const isOv = (qMode === 'overview');
-                                qClusters.forEach(c => {
-                                    const colMap = {
-                                        golden:        { stroke: '#047857', fill: '#10b981', pillBg: '#047857' },
-                                        planned_quasi: { stroke: '#4d7c0f', fill: '#84cc16', pillBg: '#4d7c0f' },
-                                        restricted:    { stroke: '#d97706', fill: '#f59e0b', pillBg: '#b45309' },
-                                        quasi_only:    { stroke: '#15803d', fill: '#22c55e', pillBg: '#15803d' },
-                                    };
-                                    const pal = colMap[c.tier] || colMap.quasi_only;
-                                    const cTip = `<b>🌲 준보전산지 밀집권역 (${isOv ? '광역 표본' : '중광역'})</b><br>표본 필지: <b>${c.total_count}개</b> · 계획관리 중첩: <b>${c.planned_count}개</b><br>4m↑ 접도: <b>${c.road4m_count}개</b> · ★최적 후보: <b>${c.golden_count}개</b><br><span style="color:#047857;">👉 클릭하면 줌 14 정밀 필지 화면으로 확대됩니다</span>`;
-                                    const circle = L.circle([c.lat, c.lng], {
-                                        renderer: qRenderer,
-                                        radius: c.radius_m || (isOv ? 2200 : 800),
-                                        color: pal.stroke,
-                                        weight: isOv ? 2.2 : 1.6,
-                                        opacity: isOv ? 0.85 : 0.65,
-                                        fillColor: pal.fill,
-                                        fillOpacity: isOv ? 0.28 : 0.16,
-                                        dashArray: isOv ? null : '5, 5',
-                                    });
-                                    circle.bindTooltip(cTip, { sticky: true, direction: 'top' });
-                                    circle.on('click', () => map.setView([c.lat, c.lng], 14));
-                                    layers.zoning.addLayer(circle);
+                    if (isForce || window._lastQuasiMtnKey !== qmKey || (layers.quasiMountain && layers.quasiMountain.getLayers().length === 0)) {
+                        const qmReqSeq = (window._qmFetchSeq = (window._qmFetchSeq || 0) + 1);
+                        try {
+                            if (qmBadge) qmBadge.textContent = currentZoom < 11.5 ? '광역 탐색중...' : (currentZoom < 13.5 ? '중광역 조회중...' : '필지 조회중...');
+                            const qmUrl = `/api/map/quasi_mountain?min_lat=${bounds.getSouth()}&max_lat=${bounds.getNorth()}&min_lng=${bounds.getWest()}&max_lng=${bounds.getEast()}&zoom=${currentZoom.toFixed(1)}&only_planned=${onlyPl}&only_road4m=${onlyR4}&exclude_restricted=${exclR}`;
+                            const qmRes = await fetch(qmUrl);
+                            const qmJson = await qmRes.json();
+                            if (qmReqSeq !== window._qmFetchSeq) return;
+                            const stillChecked = document.getElementById('toggle-zoning')?.checked && document.getElementById('chk-zoning-quasi-mtn')?.checked;
+                            if (!stillChecked) return;
 
-                                    if (isOv || c.golden_count > 0 || c.total_count >= 10) {
-                                        const pillText = c.golden_count > 0
-                                            ? `🌲 ${c.total_count} · ★${c.golden_count}`
-                                            : (c.planned_count > 0 ? `🌲 ${c.total_count} · 계획${c.planned_count}` : `🌲 ${c.total_count}`);
-                                        const pillIcon = L.divIcon({
-                                            className: 'qm-cluster-pill',
-                                            html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:12px;background:${pal.pillBg};color:#fff;font-size:11px;font-weight:800;white-space:nowrap;border:1.5px solid rgba(255,255,255,0.92);box-shadow:0 2px 6px rgba(0,0,0,0.28);cursor:pointer;">${pillText}</div>`,
-                                            iconSize: [0, 0],
-                                            iconAnchor: [38, 11],
-                                        });
-                                        const pillMk = L.marker([c.lat, c.lng], { icon: pillIcon, zIndexOffset: 220 });
-                                        pillMk.bindTooltip(cTip, { direction: 'top', offset: [0, -10] });
-                                        pillMk.on('click', () => map.setView([c.lat, c.lng], 14));
-                                        layers.zoning.addLayer(pillMk);
+                            if (qmJson.status === 'zoom_required') {
+                                if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                                window._lastQuasiMtnKey = '';
+                                if (qmBadge) qmBadge.textContent = 'Zoom 8+ 확대';
+                                showMapToast(qmJson.message || '지도를 조금 더 확대해 주세요.');
+                            } else if (qmJson.status === 'success') {
+                                const qItems = qmJson.data || [];
+                                const qClusters = qmJson.clusters || [];
+                                const qMode = qmJson.mode || (currentZoom < 11.5 ? 'overview' : (currentZoom < 13.5 ? 'mid' : 'detail'));
+                                const st = qmJson.stats || {};
+                                if (qmBadge) {
+                                    if (qMode === 'overview') {
+                                        qmBadge.textContent = `광역 ${qClusters.length}권역 · ${qItems.length}필지`;
+                                    } else if (qMode === 'mid') {
+                                        qmBadge.textContent = `중광역 ${qItems.length}필지 (최적 ${st.golden_match || 0})`;
+                                    } else {
+                                        qmBadge.textContent = `${qItems.length}필지 (최적 ${st.golden_match || 0})`;
                                     }
-                                });
-                            }
+                                }
+                                const qRenderer = getSharedRoadCanvasRenderer();
+                                const pendingQmLayers = [];
 
-                            // 2) 실측 준보전산지(UFM200) 필지 폴리곤 (모든 줌 단계 표시, 중광역에서는 테두리 강조)
-                            if (qItems.length > 0) {
-                                const qFeats = qItems.map(it => ({
-                                    type: 'Feature',
-                                    geometry: it.geojson,
-                                    properties: it
-                                }));
-                                const isMidOrOv = (qMode !== 'detail');
-                                const qLayer = L.geoJSON({ type: 'FeatureCollection', features: qFeats }, {
-                                    renderer: qRenderer,
-                                    style: function (feat) {
-                                        const t = feat.properties.tier;
-                                        if (t === 'golden') return { color: '#047857', fillColor: '#10b981', weight: isMidOrOv ? 3.0 : 2.6, opacity: 0.96, fillOpacity: isMidOrOv ? 0.56 : 0.48 };
-                                        if (t === 'planned_quasi') return { color: '#4d7c0f', fillColor: '#84cc16', weight: isMidOrOv ? 2.6 : 2.2, opacity: 0.94, fillOpacity: isMidOrOv ? 0.48 : 0.40 };
-                                        if (t === 'restricted') return { color: '#d97706', fillColor: '#f59e0b', weight: 2.0, opacity: 0.9, fillOpacity: 0.36, dashArray: '5, 4' };
-                                        return { color: '#15803d', fillColor: '#22c55e', weight: isMidOrOv ? 2.2 : 1.8, opacity: 0.88, fillOpacity: isMidOrOv ? 0.42 : 0.32 };
-                                    },
+                                // 1) 광역(줌 8~11.4) 및 중광역 하단(줌 11.5~12.6): 축소 화면에서도 한눈에 보이도록 밀집 권역 하이라이트 + 클릭 시 정밀 확대
+                                if ((qMode === 'overview' || (qMode === 'mid' && currentZoom < 12.7)) && qClusters.length > 0) {
+                                    const isOv = (qMode === 'overview');
+                                    qClusters.forEach(c => {
+                                        const colMap = {
+                                            golden:        { stroke: '#047857', fill: '#10b981', pillBg: '#047857' },
+                                            planned_quasi: { stroke: '#4d7c0f', fill: '#84cc16', pillBg: '#4d7c0f' },
+                                            restricted:    { stroke: '#d97706', fill: '#f59e0b', pillBg: '#b45309' },
+                                            quasi_only:    { stroke: '#15803d', fill: '#22c55e', pillBg: '#15803d' },
+                                        };
+                                        const pal = colMap[c.tier] || colMap.quasi_only;
+                                        const cTip = `<b>🌲 준보전산지 밀집권역 (${isOv ? '광역 표본' : '중광역'})</b><br>표본 필지: <b>${c.total_count}개</b> · 계획관리 중첩: <b>${c.planned_count}개</b><br>4m↑ 접도: <b>${c.road4m_count}개</b> · ★최적 후보: <b>${c.golden_count}개</b><br><span style="color:#047857;">👉 클릭하면 줌 14 정밀 필지 화면으로 확대됩니다</span>`;
+                                        const circle = L.circle([c.lat, c.lng], {
+                                            renderer: qRenderer,
+                                            radius: c.radius_m || (isOv ? 2200 : 800),
+                                            color: pal.stroke,
+                                            weight: isOv ? 2.2 : 1.6,
+                                            opacity: isOv ? 0.85 : 0.65,
+                                            fillColor: pal.fill,
+                                            fillOpacity: isOv ? 0.28 : 0.16,
+                                            dashArray: isOv ? null : '5, 5',
+                                        });
+                                        circle.bindTooltip(cTip, { sticky: true, direction: 'top' });
+                                        circle.on('click', () => map.setView([c.lat, c.lng], 14));
+                                        pendingQmLayers.push(circle);
+
+                                        if (isOv || c.golden_count > 0 || c.total_count >= 10) {
+                                            const pillText = c.golden_count > 0
+                                                ? `🌲 ${c.total_count} · ★${c.golden_count}`
+                                                : (c.planned_count > 0 ? `🌲 ${c.total_count} · 계획${c.planned_count}` : `🌲 ${c.total_count}`);
+                                            const pillIcon = L.divIcon({
+                                                className: 'qm-cluster-pill',
+                                                html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:12px;background:${pal.pillBg};color:#fff;font-size:11px;font-weight:800;white-space:nowrap;border:1.5px solid rgba(255,255,255,0.92);box-shadow:0 2px 6px rgba(0,0,0,0.28);cursor:pointer;">${pillText}</div>`,
+                                                iconSize: [0, 0],
+                                                iconAnchor: [38, 11],
+                                            });
+                                            const pillMk = L.marker([c.lat, c.lng], { icon: pillIcon, zIndexOffset: 220 });
+                                            pillMk.bindTooltip(cTip, { direction: 'top', offset: [0, -10] });
+                                            pillMk.on('click', () => map.setView([c.lat, c.lng], 14));
+                                            pendingQmLayers.push(pillMk);
+                                        }
+                                    });
+                                }
+
+                                // 2) 실측 준보전산지(UFM200) 필지 폴리곤 (모든 줌 단계 표시, 중광역에서는 테두리 강조)
+                                if (qItems.length > 0) {
+                                    const qFeats = qItems.map(it => ({
+                                        type: 'Feature',
+                                        geometry: it.geojson,
+                                        properties: it
+                                    }));
+                                    const isMidOrOv = (qMode !== 'detail');
+                                    const qLayer = L.geoJSON({ type: 'FeatureCollection', features: qFeats }, {
+                                        renderer: qRenderer,
+                                        style: function (feat) {
+                                            const t = feat.properties.tier;
+                                            if (t === 'golden') return { color: '#047857', fillColor: '#10b981', weight: isMidOrOv ? 3.0 : 2.6, opacity: 0.96, fillOpacity: isMidOrOv ? 0.56 : 0.48 };
+                                            if (t === 'planned_quasi') return { color: '#4d7c0f', fillColor: '#84cc16', weight: isMidOrOv ? 2.6 : 2.2, opacity: 0.94, fillOpacity: isMidOrOv ? 0.48 : 0.40 };
+                                            if (t === 'restricted') return { color: '#d97706', fillColor: '#f59e0b', weight: 2.0, opacity: 0.9, fillOpacity: 0.36, dashArray: '5, 4' };
+                                            return { color: '#15803d', fillColor: '#22c55e', weight: isMidOrOv ? 2.2 : 1.8, opacity: 0.88, fillOpacity: isMidOrOv ? 0.42 : 0.32 };
+                                        },
                                     onEachFeature: function (feat, lyr) {
                                         const p = feat.properties;
                                         const rdTxt = p.nearest_road_4m
@@ -8140,14 +8178,25 @@
                                         bindLazyRoadInfo(lyr, hoverHtml, popupHtml);
                                     }
                                 });
-                                layers.zoning.addLayer(qLayer);
+                                    pendingQmLayers.push(qLayer);
+                                }
+
+                                // 응답 완료 후 원자적(atomic) 교체 -> 공백 깜박임 완전 제거
+                                if (layers.quasiMountain) {
+                                    layers.quasiMountain.clearLayers();
+                                    pendingQmLayers.forEach(l => layers.quasiMountain.addLayer(l));
+                                    window._lastQuasiMtnKey = qmKey;
+                                }
                             }
+                        } catch (qmErr) {
+                            console.warn('Quasi-mountain fetch failed:', qmErr);
+                            if (qmBadge) qmBadge.textContent = '조회오류';
                         }
-                    } catch (qmErr) {
-                        console.warn('Quasi-mountain fetch failed:', qmErr);
-                        if (qmBadge) qmBadge.textContent = '조회오류';
                     }
                 }
+            }
+            } finally {
+                window._isFetchingZoning = false;
             }
             triggerHighlighter();
         }
@@ -10670,7 +10719,7 @@
             'toggle-commercial': [layers.commercial],
             'toggle-dev4': [layers.dev4],
             'toggle-dev3': [layers.dev3],
-            'toggle-zoning': [layers.zoning],
+            'toggle-zoning': [layers.zoning, layers.quasiMountain],
             'toggle-planning-road': [layers.planningRoad],
             'toggle-highway-ic': [layers.highwayIc],
 
@@ -10741,14 +10790,16 @@
             const subContainer = document.getElementById('zoning-sub-container');
             if (e.target.checked) {
                 if (subContainer) subContainer.style.display = 'block';
-                fetchZoningPolygons();
+                fetchZoningPolygons(false);
             } else {
                 if (subContainer) subContainer.style.display = 'none';
                 layers.zoning.clearLayers();
+                if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                window._lastQuasiMtnKey = '';
             }
         });
         document.querySelectorAll('.zoning-class-check').forEach(cb => {
-            cb.addEventListener('change', fetchZoningPolygons);
+            cb.addEventListener('change', () => fetchZoningPolygons(false));
         });
 
         document.getElementById('toggle-planning-road').addEventListener('change', (e) => {
