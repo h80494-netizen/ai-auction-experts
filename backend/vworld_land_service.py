@@ -670,6 +670,35 @@ def find_nearest_road_4m_in_db(lat: float, lng: float, db_path: str, search_deg:
     return best
 
 
+def _simplify_geojson_geom(geom: Optional[Dict[str, Any]], max_pts: int) -> Optional[Dict[str, Any]]:
+    """저줌·중광역 전송 속도 향상을 위한 GeoJSON 경량 꼭짓점 단순화"""
+    if not geom or not isinstance(geom, dict) or max_pts <= 0:
+        return geom
+    gtype = geom.get("type")
+    coords = geom.get("coordinates")
+    if not coords:
+        return geom
+
+    def _decimate(ring):
+        n = len(ring)
+        if n <= max_pts:
+            return [[round(p[0], 5), round(p[1], 5)] for p in ring]
+        step = max(1, n // max_pts)
+        out = [[round(ring[i][0], 5), round(ring[i][1], 5)] for i in range(0, n - 1, step)]
+        if out and out[0] != out[-1]:
+            out.append(out[0])
+        return out
+
+    try:
+        if gtype == "Polygon":
+            return {"type": "Polygon", "coordinates": [_decimate(r) for r in coords[:1]]}
+        if gtype == "MultiPolygon":
+            return {"type": "MultiPolygon", "coordinates": [[_decimate(r) for r in poly[:1]] for poly in coords[:3]]}
+    except Exception:
+        pass
+    return geom
+
+
 def fetch_quasi_mountain_parcels_in_bbox(
     min_lat: float,
     max_lat: float,
@@ -679,23 +708,54 @@ def fetch_quasi_mountain_parcels_in_bbox(
     only_planned: bool = False,
     only_road4m: bool = False,
     exclude_restricted: bool = False,
+    zoom: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     V-World 토지이용계획도 WFS(dt_d154)에서 현재 화면 영역의 준보전산지(UFM200) 필지 폴리곤을 실시간 조회하고,
     계획관리지역(UQB100) 중첩 · 도로폭 4m↑ 접도 · 핵심 규제(상수원·수변·개발제한·공익산지) 회피 여부를 판정합니다.
+
+    [3단계 줌별 고속 조회 전략 — 계획관리지역과 동일하게 Zoom 8.0부터 즉시 표시]
+    - Zoom 13.5+ (detail): 2×2 타일 병렬 전수 조회 (개별 필지 경계 정밀 표시)
+    - Zoom 11.5~13.4 (mid): 3×3 균등 격자 + 계획관리지역 대형 중심점 보강 병렬 마이크로-윈도우 (약 0.6~1.2초)
+    - Zoom 8.0~11.4 (overview): 3×4 균등 격자 + 계획관리지역 대형 중심점 보강 병렬 마이크로-윈도우 + 권역 클러스터 요약 반환
     """
     lat_span = abs(max_lat - min_lat)
     lng_span = abs(max_lng - min_lng)
-    # 너무 넓은 광역 줌(약 6km 초과)에서는 과다 호출 방지
-    if lat_span > 0.065 or lng_span > 0.085:
+
+    if zoom is not None:
+        eff_zoom = float(zoom)
+    else:
+        if lat_span <= 0.065 and lng_span <= 0.09:
+            eff_zoom = 14.0
+        elif lat_span <= 0.22 and lng_span <= 0.30:
+            eff_zoom = 12.0
+        elif lat_span <= 1.6 and lng_span <= 2.2:
+            eff_zoom = 9.5
+        else:
+            eff_zoom = 7.5
+
+    if eff_zoom < 8.0 or lat_span > 2.6 or lng_span > 3.4:
         return {
             "status": "zoom_required",
-            "message": "준보전산지 필지 탐색은 지도를 조금 더 확대(Zoom 14 이상)하시면 실시간으로 표시됩니다.",
+            "mode": "zoom_required",
+            "message": "준보전산지 탐색은 지도를 Zoom 8 이상으로 확대하시면 광역 분포부터 즉시 표시됩니다.",
             "data": [],
-            "stats": {"total_quasi": 0, "planned_match": 0, "road4m_match": 0, "golden_match": 0},
+            "clusters": [],
+            "stats": {"total_quasi": 0, "filtered_count": 0, "planned_match": 0, "road4m_match": 0, "golden_match": 0},
         }
 
-    ckey = f"{round(min_lat, 3)}_{round(max_lat, 3)}_{round(min_lng, 3)}_{round(max_lng, 3)}"
+    if eff_zoom >= 13.5 and lat_span <= 0.085 and lng_span <= 0.115:
+        mode = "detail"
+        simplify_pts = 0
+    elif eff_zoom >= 11.5 and lat_span <= 0.28 and lng_span <= 0.36:
+        mode = "mid"
+        simplify_pts = 14
+    else:
+        mode = "overview"
+        simplify_pts = 10
+
+    round_prec = 3 if mode == "detail" else (2 if mode == "mid" else 1)
+    ckey = f"{mode}_{round(min_lat, round_prec)}_{round(max_lat, round_prec)}_{round(min_lng, round_prec)}_{round(max_lng, round_prec)}"
     now_t = _time.time()
     cached = _QUASI_MTN_CACHE.get(ckey)
     raw_items: Optional[List[Dict[str, Any]]] = None
@@ -703,18 +763,81 @@ def fetch_quasi_mountain_parcels_in_bbox(
         raw_items = cached[1]
 
     if raw_items is None:
-        # 2x2 타일 병렬 분할 조회 (bbox당 최대 300~400필지씩 최대 1,200필지 커버)
-        mid_lat = (min_lat + max_lat) / 2.0
-        mid_lng = (min_lng + max_lng) / 2.0
-        if lat_span > 0.018 or lng_span > 0.022:
-            sub_boxes = [
-                (min_lat, mid_lat, min_lng, mid_lng),
-                (min_lat, mid_lat, mid_lng, max_lng),
-                (mid_lat, max_lat, min_lng, mid_lng),
-                (mid_lat, max_lat, mid_lng, max_lng),
-            ]
+        sub_boxes: List[Tuple[float, float, float, float]] = []
+        max_feats_per_box = "350"
+        req_timeout = 9
+
+        if mode == "detail":
+            mid_lat = (min_lat + max_lat) / 2.0
+            mid_lng = (min_lng + max_lng) / 2.0
+            if lat_span > 0.018 or lng_span > 0.022:
+                sub_boxes = [
+                    (min_lat, mid_lat, min_lng, mid_lng),
+                    (min_lat, mid_lat, mid_lng, max_lng),
+                    (mid_lat, max_lat, min_lng, mid_lng),
+                    (mid_lat, max_lat, mid_lng, max_lng),
+                ]
+            else:
+                sub_boxes = [(min_lat, max_lat, min_lng, max_lng)]
         else:
-            sub_boxes = [(min_lat, max_lat, min_lng, max_lng)]
+            # 중광역/광역: 작은 마이크로-윈도우 병렬 샘플링으로 V-World 응답을 0.5~1.2초로 단축하면서 화면 전역 균등 커버
+            rows_n, cols_n = (3, 3) if mode == "mid" else (3, 4)
+            win_half_lat = min(lat_span / (rows_n * 2.0), 0.013 if mode == "mid" else 0.010)
+            win_half_lng = min(lng_span / (cols_n * 2.0), 0.016 if mode == "mid" else 0.013)
+            max_feats_per_box = "220" if mode == "mid" else "180"
+            req_timeout = 7
+
+            for r_i in range(rows_n):
+                for c_i in range(cols_n):
+                    clat = min_lat + (r_i + 0.5) * lat_span / rows_n
+                    clng = min_lng + (c_i + 0.5) * lng_span / cols_n
+                    sub_boxes.append((
+                        max(min_lat, clat - win_half_lat),
+                        min(max_lat, clat + win_half_lat),
+                        max(min_lng, clng - win_half_lng),
+                        min(max_lng, clng + win_half_lng),
+                    ))
+
+            # 화면 내 DB 계획관리지역 대형 중심점을 최대 4곳 추가 보강 (준보전∩계획관리 핵심 후보지 우선 포착)
+            if db_path and os.path.exists(db_path):
+                try:
+                    pm_conn = sqlite3.connect(db_path, timeout=10)
+                    pm_cur = pm_conn.cursor()
+                    has_pm_rtree = pm_cur.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='zoning_pm_rtree'"
+                    ).fetchone()
+                    if has_pm_rtree:
+                        pm_rows = pm_cur.execute(
+                            """
+                            SELECT (min_lat + max_lat) / 2.0 AS clat, (min_lng + max_lng) / 2.0 AS clng
+                            FROM zoning_pm_rtree
+                            WHERE max_lat >= ? AND min_lat <= ?
+                              AND max_lng >= ? AND min_lng <= ?
+                            ORDER BY ((max_lat - min_lat) * (max_lng - min_lng)) DESC
+                            LIMIT 30
+                            """,
+                            (min_lat, max_lat, min_lng, max_lng),
+                        ).fetchall()
+                        added_anchors = 0
+                        min_sep = max(0.025, min(lat_span, lng_span) * 0.16)
+                        for clat, clng in pm_rows:
+                            if added_anchors >= 4:
+                                break
+                            too_close = any(
+                                abs((b[0] + b[1]) / 2.0 - clat) < min_sep and abs((b[2] + b[3]) / 2.0 - clng) < min_sep
+                                for b in sub_boxes
+                            )
+                            if not too_close:
+                                sub_boxes.append((
+                                    max(min_lat, clat - win_half_lat),
+                                    min(max_lat, clat + win_half_lat),
+                                    max(min_lng, clng - win_half_lng),
+                                    min(max_lng, clng + win_half_lng),
+                                ))
+                                added_anchors += 1
+                    pm_conn.close()
+                except Exception as pm_err:
+                    logger.debug(f"pm anchor lookup skipped: {pm_err}")
 
         def _fetch_sub(box: Tuple[float, float, float, float]) -> List[Dict[str, Any]]:
             b_mn_la, b_mx_la, b_mn_lo, b_mx_lo = box
@@ -729,25 +852,25 @@ def fetch_quasi_mountain_parcels_in_bbox(
                         "output": "application/json",
                         "srsname": "EPSG:4326",
                         "bbox": f"{b_mn_la},{b_mn_lo},{b_mx_la},{b_mx_lo},EPSG:4326",
-                        "maxFeatures": "350",
+                        "maxFeatures": max_feats_per_box,
                         "key": VWORLD_API_KEY,
                         "domain": VWORLD_DOMAIN,
                     },
                     headers=HEADERS,
-                    timeout=9,
+                    timeout=req_timeout,
                 )
-                if resp.status_code == 200:
+                if resp.status_code == 200 and resp.text.lstrip().startswith("{"):
                     return resp.json().get("features") or []
             except Exception as e:
                 logger.warning(f"V-World dt_d154 sub-fetch warning: {e}")
             return []
 
         all_feats: List[Dict[str, Any]] = []
-        with ThreadPoolExecutor(max_workers=len(sub_boxes)) as ex:
+        with ThreadPoolExecutor(max_workers=min(16, max(1, len(sub_boxes)))) as ex:
             for flist in ex.map(_fetch_sub, sub_boxes):
                 all_feats.extend(flist)
 
-        # DB 4m 이상 도로 선분 bbox 캐시 1회 로드 (필지별 DB 반복 오픈 방지)
+        # DB 4m 이상 도로 선분 bbox 캐시 로드 (광역에서는 각 마이크로-윈도우별 소량 조회로 편향·지연 방지)
         road4m_boxes: List[Tuple[str, float, float, float, float, float]] = []
         if db_path and os.path.exists(db_path):
             try:
@@ -755,20 +878,27 @@ def fetch_quasi_mountain_parcels_in_bbox(
                 rcur = rconn.cursor()
                 tbls = {r[0] for r in rcur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
                 pad = 0.0025
+                query_boxes = [(min_lat, max_lat, min_lng, max_lng)] if mode == "detail" else sub_boxes
+                per_box_lim = 1500 if mode == "detail" else 140
+                seen_rd = set()
                 if "road_widths" in tbls:
-                    for r_nm, r_bt, mn_la, mx_la, mn_lo, mx_lo in rcur.execute(
-                        """
-                        SELECT road_name, road_bt, min_lat, max_lat, min_lng, max_lng
-                        FROM road_widths
-                        WHERE road_bt >= 4.0
-                          AND max_lat >= ? AND min_lat <= ?
-                          AND max_lng >= ? AND min_lng <= ?
-                        LIMIT 1500
-                        """,
-                        (min_lat - pad, max_lat + pad, min_lng - pad, max_lng + pad),
-                    ).fetchall():
-                        road4m_boxes.append((r_nm or "현황도로", float(r_bt or 4.0), float(mn_la), float(mx_la), float(mn_lo), float(mx_lo)))
-                if "planning_roads" in tbls:
+                    for qb in query_boxes:
+                        for r_nm, r_bt, mn_la, mx_la, mn_lo, mx_lo in rcur.execute(
+                            """
+                            SELECT road_name, road_bt, min_lat, max_lat, min_lng, max_lng
+                            FROM road_widths
+                            WHERE road_bt >= 4.0
+                              AND max_lat >= ? AND min_lat <= ?
+                              AND max_lng >= ? AND min_lng <= ?
+                            LIMIT ?
+                            """,
+                            (qb[0] - pad, qb[1] + pad, qb[2] - pad, qb[3] + pad, per_box_lim),
+                        ).fetchall():
+                            rk = (round(float(mn_la), 5), round(float(mn_lo), 5), round(float(mx_la), 5))
+                            if rk not in seen_rd:
+                                seen_rd.add(rk)
+                                road4m_boxes.append((r_nm or "현황도로", float(r_bt or 4.0), float(mn_la), float(mx_la), float(mn_lo), float(mx_lo)))
+                if "planning_roads" in tbls and mode == "detail":
                     for r_nm, r_cls, mn_la, mx_la, mn_lo, mx_lo in rcur.execute(
                         """
                         SELECT name, road_class, min_lat, max_lat, min_lng, max_lng
@@ -806,11 +936,10 @@ def fetch_quasi_mountain_parcels_in_bbox(
             if c_la <= 30 or c_lo <= 120:
                 continue
 
-            # 도로폭 4m↑ 접도 근접 판정 (필지 경계에서 약 55m 이내 4m+ 도로 또는 도로구역/접도구역 포함)
+            # 도로폭 4m↑ 접도 근접 판정 (필지 경계에서 약 60m 이내 4m+ 도로 또는 도로구역/접도구역 포함)
             nearest_road = None
             has_road_zone_tag = ("도로구역" in name_list) or ("접도구역" in name_list) or ("소로" in name_list) or ("중로" in name_list) or ("대로" in name_list)
             for r_nm, r_bt, r_mn_la, r_mx_la, r_mn_lo, r_mx_lo in road4m_boxes:
-                # 필지 bbox와 도로 bbox 간 최단 근사 거리
                 d_la = 0.0 if (r_mx_la >= mn_la and r_mn_la <= mx_la) else min(abs(r_mn_la - mx_la), abs(mn_la - r_mx_la))
                 d_lo = 0.0 if (r_mx_lo >= mn_lo and r_mn_lo <= mx_lo) else min(abs(r_mn_lo - mx_lo), abs(mn_lo - r_mx_lo))
                 if d_la > 0.0012 or d_lo > 0.0015:
@@ -836,6 +965,7 @@ def fetch_quasi_mountain_parcels_in_bbox(
                 tier = "quasi_only"
                 tier_label = "준보전산지"
 
+            out_geom = _simplify_geojson_geom(geom, simplify_pts) if simplify_pts > 0 else geom
             raw_items.append({
                 "pnu": pnu,
                 "jibun": jibun_lbl or pnu[-8:],
@@ -855,11 +985,10 @@ def fetch_quasi_mountain_parcels_in_bbox(
                 "caution_items": flags["caution_items"],
                 "zones_summary": name_list[:220],
                 "eum_url": eum_url,
-                "geojson": geom,
+                "geojson": out_geom,
             })
 
-        # 캐시 크기 관리
-        if len(_QUASI_MTN_CACHE) > 80:
+        if len(_QUASI_MTN_CACHE) > 100:
             oldest_k = min(_QUASI_MTN_CACHE.keys(), key=lambda k: _QUASI_MTN_CACHE[k][0])
             _QUASI_MTN_CACHE.pop(oldest_k, None)
         _QUASI_MTN_CACHE[ckey] = (now_t, raw_items)
@@ -875,14 +1004,63 @@ def fetch_quasi_mountain_parcels_in_bbox(
             continue
         filtered.append(it)
 
+    # 광역(overview) · 중광역(mid)에서 축소 상태에서도 한눈에 보이도록 권역 클러스터 집계
+    clusters: List[Dict[str, Any]] = []
+    if mode in ("overview", "mid") and filtered:
+        grid_div_lat = 5.5 if mode == "overview" else 4.5
+        grid_div_lng = 6.5 if mode == "overview" else 5.5
+        cell_lat = max(0.012, lat_span / grid_div_lat)
+        cell_lng = max(0.015, lng_span / grid_div_lng)
+        buckets: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
+        for it in filtered:
+            bi = int((it["lat"] - min_lat) / cell_lat)
+            bj = int((it["lng"] - min_lng) / cell_lng)
+            buckets.setdefault((bi, bj), []).append(it)
+
+        base_rad_m = max(450.0, min(5500.0, (lat_span * 111000.0) / (15.0 if mode == "overview" else 20.0)))
+        for (_, _), grp in buckets.items():
+            cnt = len(grp)
+            avg_lat = sum(x["lat"] for x in grp) / cnt
+            avg_lng = sum(x["lng"] for x in grp) / cnt
+            pl_cnt = sum(1 for x in grp if x["has_planned_mgmt"])
+            r4_cnt = sum(1 for x in grp if x["road4m_ok"])
+            gd_cnt = sum(1 for x in grp if x["tier"] == "golden")
+            rs_cnt = sum(1 for x in grp if x["is_restricted"])
+
+            if gd_cnt > 0:
+                c_tier = "golden"
+            elif pl_cnt > 0:
+                c_tier = "planned_quasi"
+            elif rs_cnt == cnt:
+                c_tier = "restricted"
+            else:
+                c_tier = "quasi_only"
+
+            scale = min(1.55, 0.85 + math.log2(cnt + 1) * 0.14)
+            clusters.append({
+                "lat": round(avg_lat, 5),
+                "lng": round(avg_lng, 5),
+                "radius_m": round(base_rad_m * scale, 0),
+                "total_count": cnt,
+                "planned_count": pl_cnt,
+                "road4m_count": r4_cnt,
+                "golden_count": gd_cnt,
+                "restricted_count": rs_cnt,
+                "tier": c_tier,
+                "sample_jibun": grp[0].get("jibun") or "",
+            })
+        clusters.sort(key=lambda c: (-c["golden_count"], -c["planned_count"], -c["total_count"]))
+
     stats = {
+        "mode": mode,
         "total_quasi": len(raw_items),
         "filtered_count": len(filtered),
+        "cluster_count": len(clusters),
         "planned_match": sum(1 for x in raw_items if x["has_planned_mgmt"]),
         "road4m_match": sum(1 for x in raw_items if x["road4m_ok"]),
         "golden_match": sum(1 for x in raw_items if x["tier"] == "golden"),
     }
-    return {"status": "success", "data": filtered, "stats": stats}
+    return {"status": "success", "mode": mode, "data": filtered, "clusters": clusters, "stats": stats}
 
 
 def evaluate_warehouse_site_suitability(

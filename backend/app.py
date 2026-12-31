@@ -3628,12 +3628,13 @@ def get_map_quasi_mountain(
     max_lat: float,
     min_lng: float,
     max_lng: float,
+    zoom: Optional[float] = None,
     only_planned: bool = False,
     only_road4m: bool = False,
     exclude_restricted: bool = False,
 ):
     """
-    산지관리법 준보전산지(UFM200) 실시간 필지 폴리곤 + 계획관리지역(UQB100) 중첩 + 도로폭 4m↑ 접도 + 규제(상수원·수변·GB·공익산지) 회피 판정 API
+    산지관리법 준보전산지(UFM200) 3단계 줌(줌 8+ 광역 / 11.5+ 중광역 / 13.5+ 정밀) 실시간 조회 + 계획관리지역(UQB100) 중첩 + 도로폭 4m↑ 접도 + 규제 회피 판정 API
     """
     try:
         try:
@@ -3650,10 +3651,11 @@ def get_map_quasi_mountain(
             only_planned=only_planned,
             only_road4m=only_road4m,
             exclude_restricted=exclude_restricted,
+            zoom=zoom,
         )
     except Exception as e:
         logging.warning(f"quasi_mountain api error: {e}")
-        return {"status": "error", "message": str(e), "data": [], "stats": {}}
+        return {"status": "error", "message": str(e), "data": [], "clusters": [], "stats": {}}
 
 
 @app.get("/api/map/planning_roads")
