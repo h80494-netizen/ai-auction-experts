@@ -8212,6 +8212,85 @@ def get_map_demographics(
     except Exception as wh_err:
         logging.warning(f"Warehouse site suitability judgment warning: {wh_err}")
 
+    # 인근 초·중·고 학교 및 우수학군(특목고·자사고 진학률 10%↑) 조회 (주택 상권·학세권 분석용)
+    nearby_schools = {"elementary": [], "middle": [], "high": [], "elite_middles": [], "summary": ""}
+    try:
+        if db_path and os.path.exists(db_path):
+            sconn = sqlite3.connect(db_path, timeout=10)
+            scur = sconn.cursor()
+            stbls = {r[0] for r in scur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            rad_lat, rad_lng = 0.016, 0.020  # 약 1.8km 반경
+
+            def _haversine_m(la1, lo1, la2, lo2):
+                d_la = (la2 - la1) * 111000.0
+                d_lo = (lo2 - lo1) * 88700.0
+                return math.hypot(d_la, d_lo)
+
+            if "schools" in stbls:
+                s_rows = scur.execute(
+                    """
+                    SELECT school_level, name, lat, lng
+                    FROM schools
+                    WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+                    """,
+                    (lat - rad_lat, lat + rad_lat, lng - rad_lng, lng + rad_lng),
+                ).fetchall()
+                by_lvl = {"elementary": [], "middle": [], "high": []}
+                for lv, nm, sla, slo in s_rows:
+                    if sla is None or slo is None:
+                        continue
+                    dm = _haversine_m(lat, lng, float(sla), float(slo))
+                    if dm > 1800:
+                        continue
+                    lv_s = str(lv or "")
+                    k = "elementary" if "초" in lv_s else ("middle" if "중" in lv_s else ("high" if "고" in lv_s else ""))
+                    if k:
+                        by_lvl[k].append({"name": nm, "level": lv_s, "distance_m": int(round(dm)), "walk_min": max(1, int(round(dm / 67.0)))})
+                for k in by_lvl:
+                    by_lvl[k].sort(key=lambda x: x["distance_m"])
+                    nearby_schools[k] = by_lvl[k][:3]
+
+            if "middle_schools" in stbls:
+                m_rows = scur.execute(
+                    """
+                    SELECT name, lat, lng, special_hs_rate
+                    FROM middle_schools
+                    WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+                    """,
+                    (lat - 0.022, lat + 0.022, lng - 0.027, lng + 0.027),
+                ).fetchall()
+                elites = []
+                for nm, mla, mlo, rate in m_rows:
+                    if mla is None or mlo is None:
+                        continue
+                    dm = _haversine_m(lat, lng, float(mla), float(mlo))
+                    if dm > 2200:
+                        continue
+                    r_val = float(rate or 0.0)
+                    if r_val >= 10.0:
+                        elites.append({"name": nm, "rate": round(r_val, 1), "distance_m": int(round(dm))})
+                elites.sort(key=lambda x: (-x["rate"], x["distance_m"]))
+                nearby_schools["elite_middles"] = elites[:3]
+
+            sconn.close()
+
+            sum_parts = []
+            if nearby_schools["elementary"]:
+                e0 = nearby_schools["elementary"][0]
+                sum_parts.append(f"{e0['name']}({e0['distance_m']}m·도보{e0['walk_min']}분)")
+            if nearby_schools["middle"]:
+                m0 = nearby_schools["middle"][0]
+                sum_parts.append(f"{m0['name']}({m0['distance_m']}m)")
+            if nearby_schools["high"]:
+                h0 = nearby_schools["high"][0]
+                sum_parts.append(f"{h0['name']}({h0['distance_m']}m)")
+            if nearby_schools["elite_middles"]:
+                em0 = nearby_schools["elite_middles"][0]
+                sum_parts.append(f"우수학군 {em0['name']}(특목·자사 {em0['rate']}%)")
+            nearby_schools["summary"] = " · ".join(sum_parts)
+    except Exception as sch_err:
+        logging.debug(f"nearby_schools lookup skipped: {sch_err}")
+
     return {
         "status": "success",
         "is_land": is_land,
@@ -8219,6 +8298,7 @@ def get_map_demographics(
         "building_profile": bldg_prof,
         "official_price_tax_info": official_price_tax_info,
         "warehouse_site_judgment": warehouse_site_judgment,
+        "nearby_schools": nearby_schools,
         "subway_proximity": {
             "grade": station_grade,
             "closest_station": closest_subway,

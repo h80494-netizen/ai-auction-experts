@@ -3511,10 +3511,10 @@
         <div class="demand-drawer-header">
             <div class="demand-drawer-title">
                 <i class="fa-solid fa-chart-pie" style="color: var(--primary-blue);"></i>
-                <span>배후수요 & 인구 분석</span>
+                <span>상권분석 · 입지분석</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
-                <button class="demand-print-btn" onclick="printDemandReport()" title="분석 보고서 인쇄 및 PDF 저장">
+                <button class="demand-print-btn" onclick="printDemandReport()" title="현재 선택 탭 보고서 인쇄 및 PDF 저장">
                     <i class="fa-solid fa-print"></i>
                     <span>인쇄 / PDF</span>
                 </button>
@@ -3522,6 +3522,22 @@
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
+        </div>
+        <!-- 상권분석 / 입지분석 / 전체보기 즉시 전환 탭 바 (재조회 없이 0ms 전환) -->
+        <div id="demand-mode-tabs" style="display:flex; gap:6px; padding:8px 14px; background:#f8fafc; border-bottom:1px solid #e2e8f0; flex-shrink:0;">
+            <button type="button" class="demand-mode-tab-btn" data-dtab="commercial" onclick="switchDemandPanelTab('commercial')"
+                style="flex:1; padding:7px 8px; border-radius:8px; border:1.5px solid #7c3aed; background:#7c3aed; color:#fff; font-weight:800; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px; transition:all 0.15s;">
+                <i class="fa-solid fa-store"></i> 상권분석
+            </button>
+            <button type="button" class="demand-mode-tab-btn" data-dtab="location" onclick="switchDemandPanelTab('location')"
+                style="flex:1; padding:7px 8px; border-radius:8px; border:1.5px solid #cbd5e1; background:#fff; color:#334155; font-weight:800; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px; transition:all 0.15s;">
+                <i class="fa-solid fa-map-location-dot"></i> 입지분석
+            </button>
+            <button type="button" class="demand-mode-tab-btn" data-dtab="all" onclick="switchDemandPanelTab('all')"
+                style="padding:7px 10px; border-radius:8px; border:1.5px solid #cbd5e1; background:#fff; color:#475569; font-weight:700; font-size:0.75rem; cursor:pointer; white-space:nowrap; transition:all 0.15s;"
+                title="상권분석과 입지분석을 한 화면에 모두 표시">
+                전체
+            </button>
         </div>
         <div class="demand-drawer-content" id="demand-panel-content">
             <!-- Content will be populated dynamically -->
@@ -9848,14 +9864,17 @@
                         ${isUnexec ? `<tr style="background:#fef2f2;"><td style="color:#dc2626; padding:4px 3px; font-weight:800;">🚩 보상예정</td><td style="text-align:right; font-size:0.78rem; color:#b91c1c; font-weight:700; padding:4px 3px; word-break:keep-all;">${d.unexecuted_info || '10년+ 장기미집행 도시계획시설 저촉'}</td></tr>` : ''}
                         ${cleanNotes ? `<tr><td style="color:${isNplItem ? '#c2410c' : '#ef4444'}; padding:3px 0; font-weight:bold;">${isNplItem ? 'NPL정보' : '특수권리'}</td><td style="text-align:right; font-size:0.78rem; color:${isNplItem ? '#c2410c' : '#ef4444'}; word-break:keep-all;">${cleanNotes}</td></tr>` : ''}
                     </table>
-                    <!-- 4 Key Analysis Action Buttons (2x2 Grid Layout) -->
+                    <!-- 5 Key Analysis Action Buttons (상권분석 · 입지분석 분리) -->
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px;">
                         <button onclick="window.openBasicInfo('${d.case_no}')" style="background:#0ea5e9; color:white; border:none; padding:8px 6px; border-radius:6px; cursor:pointer; font-size:0.8rem; font-weight:bold; display:flex; align-items:center; justify-content:center; gap:4px; touch-action:manipulation;" title="기본 경매 사이트 이동">
                             <i class="fa-solid fa-circle-info"></i> 기본경매사이트
                         </button>
                         ${rightsActionBtnHtml}
-                        <button onclick="openDemandPanel(${d.lat}, ${d.lng}, '${d.case_no}', '${escapedAddress}', '${d.property_type || ''}', ${d.area_size || 0}, null, null, null, ${Number(d.official_land_price || 0)}); map.closePopup();" style="background:#8b5cf6; color:white; border:none; padding:8px 6px; border-radius:6px; cursor:pointer; font-size:0.8rem; font-weight:bold; display:flex; align-items:center; justify-content:center; gap:4px; touch-action:manipulation;" title="입지 및 상권분석">
-                            <i class="fa-solid ${demandBtnIcon}"></i> 입지분석
+                        <button onclick="openDemandPanel(${d.lat}, ${d.lng}, '${d.case_no}', '${escapedAddress}', '${d.property_type || ''}', ${d.area_size || 0}, null, null, null, ${Number(d.official_land_price || 0)}, 'commercial'); map.closePopup();" style="background:#7c3aed; color:white; border:none; padding:8px 6px; border-radius:6px; cursor:pointer; font-size:0.8rem; font-weight:bold; display:flex; align-items:center; justify-content:center; gap:4px; touch-action:manipulation;" title="공통(시가표준액·대장·실거래가) + 인구·소득·유동인구·소상공인·적합업종/학군·임대수요">
+                            <i class="fa-solid fa-store"></i> 상권분석
+                        </button>
+                        <button onclick="openDemandPanel(${d.lat}, ${d.lng}, '${d.case_no}', '${escapedAddress}', '${d.property_type || ''}', ${d.area_size || 0}, null, null, null, ${Number(d.official_land_price || 0)}, 'location'); map.closePopup();" style="background:#0d9488; color:white; border:none; padding:8px 6px; border-radius:6px; cursor:pointer; font-size:0.8rem; font-weight:bold; display:flex; align-items:center; justify-content:center; gap:4px; touch-action:manipulation;" title="공통(시가표준액·대장·실거래가) + 개발계획·출구전략·산지관리법/입지적합도">
+                            <i class="fa-solid fa-map-location-dot"></i> 입지분석
                         </button>
                         <button type="button" class="btn-naver-price-analysis"
                                 onclick="window.executeNaverModalDirect(this);"
@@ -9867,7 +9886,7 @@
                                 data-address="${escapedAddress || ''}"
                                 data-appraisal="${d.appraisal_price || d.appraised_price || 0}"
                                 data-minprice="${d.minimum_price || d.min_price || d.min_bid_price || 0}"
-                                style="width:100%; background:#f59e0b; color:white; border:none; padding:8px 6px; border-radius:6px; cursor:pointer; font-size:0.8rem; font-weight:bold; display:flex; align-items:center; justify-content:center; gap:4px; touch-action:manipulation; position:relative; z-index:999;"
+                                style="grid-column: span 2; width:100%; background:#f59e0b; color:white; border:none; padding:8px 6px; border-radius:6px; cursor:pointer; font-size:0.8rem; font-weight:bold; display:flex; align-items:center; justify-content:center; gap:4px; touch-action:manipulation; position:relative; z-index:999;"
                                 title="네이버 시세 및 최저가율 정밀 분석">
                             <i class="fa-solid fa-chart-line"></i> 네이버시세분석
                         </button>
@@ -13417,8 +13436,176 @@
                 }
             }
 
-            openDemandPanel(args.lat, args.lng, args.caseNo, args.address, args.propType, args.areaSize, args.floor, args.parkingCount, targetR, args.officialLandPrice);
+            openDemandPanel(args.lat, args.lng, args.caseNo, args.address, args.propType, args.areaSize, args.floor, args.parkingCount, targetR, args.officialLandPrice, window.currentDemandTab || null);
         };
+
+        // ==================== 상권분석 / 입지분석 / 전체보기 즉시 전환 컨트롤러 ====================
+        window.currentDemandTab = 'commercial';
+
+        window.switchDemandPanelTab = function (mode) {
+            const validMode = ['commercial', 'location', 'all'].includes(mode) ? mode : 'commercial';
+            window.currentDemandTab = validMode;
+            applyDemandPanelTabVisibility();
+            const contentEl = document.getElementById('demand-panel-content');
+            if (contentEl) contentEl.scrollTop = 0;
+        };
+
+        function applyDemandPanelTabVisibility() {
+            const mode = window.currentDemandTab || 'commercial';
+            const btns = document.querySelectorAll('#demand-mode-tabs .demand-mode-tab-btn');
+            btns.forEach(btn => {
+                const tab = btn.dataset.dtab;
+                const active = (tab === mode);
+                if (active) {
+                    const bg = tab === 'location' ? '#0d9488' : (tab === 'all' ? '#2563eb' : '#7c3aed');
+                    btn.style.background = bg;
+                    btn.style.borderColor = bg;
+                    btn.style.color = '#ffffff';
+                } else {
+                    btn.style.background = '#ffffff';
+                    btn.style.borderColor = '#cbd5e1';
+                    btn.style.color = '#334155';
+                }
+            });
+
+            const drawerTitleEl = document.querySelector('.demand-drawer-title span');
+            if (drawerTitleEl) {
+                if (mode === 'commercial') drawerTitleEl.innerText = '🏪 상권분석 (공통 + 인구·소득·상권)';
+                else if (mode === 'location') drawerTitleEl.innerText = '🗺️ 입지분석 (공통 + 개발·출구·산지)';
+                else drawerTitleEl.innerText = '📋 상권·입지 종합분석';
+            }
+
+            const contentEl = document.getElementById('demand-panel-content');
+            if (!contentEl) return;
+            contentEl.querySelectorAll('[data-demand-section]').forEach(el => {
+                const sec = el.getAttribute('data-demand-section');
+                if (sec === 'common' || mode === 'all' || sec === mode) {
+                    el.style.display = '';
+                    el.classList.remove('demand-tab-hidden');
+                } else {
+                    el.style.display = 'none';
+                    el.classList.add('demand-tab-hidden');
+                }
+            });
+        }
+
+        // 주택 상권분석 전용: 인근 초·중·고 학교 및 우수학군(특목고·자사고 진학률) 카드
+        function buildNearbySchoolsCardHtml(resData) {
+            const sch = resData && resData.nearby_schools;
+            if (!sch) return '';
+            const elems = sch.elementary || [];
+            const mids = sch.middle || [];
+            const highs = sch.high || [];
+            const elites = sch.elite_middles || [];
+            if (!elems.length && !mids.length && !highs.length && !elites.length) return '';
+
+            const fmtList = (arr, badgeColor, badgeBg, label) => {
+                if (!arr.length) return `<div style="font-size:0.75rem; color:#94a3b8;">${label}: 반경 1.8km 내 정보 없음</div>`;
+                const items = arr.map(s => `<span style="display:inline-block; background:${badgeBg}; color:${badgeColor}; padding:2px 7px; border-radius:6px; font-size:0.73rem; font-weight:700; margin:2px 4px 2px 0;">${s.name} (${s.distance_m}m · 도보${s.walk_min}분)</span>`).join('');
+                return `<div style="margin-bottom:5px;"><span style="font-size:0.73rem; font-weight:800; color:#334155; margin-right:5px;">${label}</span>${items}</div>`;
+            };
+
+            const eliteHtml = elites.length
+                ? `<div style="margin-top:8px; padding:7px 9px; background:#f5f3ff; border:1px solid #ddd6fe; border-radius:8px;">
+                       <div style="font-size:0.74rem; font-weight:800; color:#6d28d9; margin-bottom:4px;">🏆 인근 우수학군 중학교 (특목고·자사고 진학률 10%↑)</div>
+                       ${elites.map(e => `<span style="display:inline-block; background:#7c3aed; color:#fff; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:800; margin:2px 4px 2px 0;">${e.name} ${e.rate}% (${e.distance_m}m)</span>`).join('')}
+                   </div>`
+                : '';
+
+            return `
+                <div class="demand-card" style="border-left: 4px solid #6366f1; background: #ffffff; padding: 15px 16px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 14px;">
+                    <div class="demand-card-title" style="color: #4338ca; font-size: 0.9rem; font-weight: 800; margin-bottom: 8px; display:flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-school"></i> 학세권 · 인근 초·중·고 학교 현황
+                    </div>
+                    ${fmtList(elems, '#047857', '#ecfdf5', '초등')}
+                    ${fmtList(mids, '#1d4ed8', '#eff6ff', '중등')}
+                    ${fmtList(highs, '#b45309', '#fffbeb', '고등')}
+                    ${eliteHtml}
+                </div>
+            `;
+        }
+
+        // 상가·근생·숙박 상권분석 전용: 적합업종 추천 & 상권 등급 카드
+        function buildCommercialRecommendedBizCardHtml(resData, propType) {
+            const pt = String(propType || '');
+            const isLandOrFactory = isLand(pt) || pt.includes('공장') || pt.includes('창고') || pt.includes('지산');
+            const assess = resData && resData.assessment;
+            if (!assess || (!assess.recom_biz && !assess.class)) return '';
+
+            const titleTxt = isLandOrFactory ? '업종·배후수요 매칭 요약' : '🏪 상가 적합업종 추천 & 상권 등급';
+            return `
+                <div class="demand-card" style="border-left: 4px solid #7c3aed; background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%); padding: 15px 16px; border: 1px solid #ddd6fe; border-radius: 12px; margin-bottom: 14px;">
+                    <div class="demand-card-title" style="color: #5b21b6; font-size: 0.9rem; font-weight: 800; margin-bottom: 8px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                        <span><i class="fa-solid fa-wand-magic-sparkles"></i> ${titleTxt}</span>
+                        ${assess.class ? `<span style="background:#7c3aed; color:#fff; padding:2px 9px; border-radius:999px; font-size:0.72rem; font-weight:800;">${assess.class}</span>` : ''}
+                    </div>
+                    ${assess.recom_biz ? `<div style="background:#ffffff; border:1px solid #e9d5ff; border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:0.8rem; color:#4c1d95; font-weight:800;">✅ 추천 적합업종: ${assess.recom_biz}</div>` : ''}
+                    ${assess.recom_desc ? `<div style="font-size:0.77rem; color:#334155; line-height:1.5; margin-bottom:4px;">${assess.recom_desc}</div>` : ''}
+                    ${assess.detail ? `<div style="font-size:0.74rem; color:#64748b; line-height:1.45;">• ${assess.detail}</div>` : ''}
+                </div>
+            `;
+        }
+
+        // 입지분석 전용: 개발호재·규제·물건유형 통합 출구전략 요약 카드
+        function buildExitStrategyCardHtml(resData, propType) {
+            const pt = String(propType || '');
+            const isLnd = isLand(pt);
+            const isFac = pt.includes('공장') || pt.includes('창고') || pt.includes('지산');
+            const isRes = !isLnd && !isFac && isResidential(pt);
+            const exp = resData && resData.expropriation_zone_judgment;
+            const unexec = resData && resData.unexecuted_analysis;
+            const redev = resData && resData.redevelopment_rights_judgment;
+            const wh = resData && resData.warehouse_site_judgment;
+            const devPlans = (resData && resData.development_plans_5km) || [];
+
+            const bullets = [];
+            let primaryTag = '임대·매도 병행 출구';
+            if (exp && exp.is_in_expropriation_zone) {
+                primaryTag = '🏛️ 강제수용 보상금 극대화 출구';
+                bullets.push(`<b>[1순위 · 수용보상 출구]</b> ${exp.zone_name || '공공개발지구'} 편입 대상 — 소유자 추천 감정평가사 선임(제68조)·비교표준지·현황지목 반영으로 정당보상금 극대화 및 대토·채권 양도세 감면 검토`);
+            }
+            if (unexec && unexec.is_unexecuted) {
+                primaryTag = '🚩 장기미집행 보상·해제 출구';
+                bullets.push(`<b>[장기미집행 출구]</b> 도시계획시설 편입에 따른 협의보상·매수청구(국토계획법 제47조) 또는 실효 해제 시 대지·건축 가치 재평가 출구 전략`);
+            }
+            if (redev && (redev.is_in_redev_zone || redev.verdict_badge)) {
+                primaryTag = '🏗️ 정비사업 입주권 / 매도 출구';
+                bullets.push(`<b>[재개발·재건축 출구]</b> 권리산정기준일 적격 여부 확인 후 조합원 입주권 취득(장기 보유) 또는 사업시행인가·관리처분 전후 프리미엄(P) 매도 출구`);
+            }
+            if ((isLnd || isFac) && wh) {
+                if (wh.overall_grade === 'OPTIMAL' || wh.has_quasi_mtn || wh.has_planned_mgmt) {
+                    primaryTag = '🏭 창고·공장 개발 / 임대·매각 출구';
+                    bullets.push(`<b>[창고·공장 개발 출구]</b> ${wh.overall_badge || '준보전산지·계획관리 조건 확인'} — 산지전용·건축허가 후 물류창고·근생·공장 신축 임대(연 6~8% 수익률) 또는 개발 완료 후 실수요자 매각`);
+                } else {
+                    bullets.push(`<b>[토지·산지 리스크 관리]</b> 토지이음·FGIS로 보전산지·상수원·GB·4m 접도 규제 확인 후, 건축 제한 시 인근 토지주 매각·임대 또는 장기 보유 전략 선택`);
+                }
+            }
+            if (devPlans.length > 0) {
+                const topDevNames = devPlans.slice(0, 3).map(p => p.name || p.title || '').filter(Boolean).join(', ');
+                bullets.push(`<b>[개발호재 시점 매도 출구]</b> 인근 개발계획 ${devPlans.length}건(${topDevNames})의 <b>착공·지형도면 고시·개통 1~2년 전</b> 시세 점프 구간을 1차 매도 타이밍으로 설정`);
+            }
+            if (bullets.length === 0) {
+                if (isRes) {
+                    bullets.push(`<b>[주거형 2트랙 출구]</b> ① 낙찰 후 경미한 수선(밸류업)을 거쳐 시세 대비 5~10% 할인 급매 단기 매도 ② 역세권·학군 전월세 수요 기반 보유 임대 후 상승기 매도`);
+                } else if (isLnd || isFac) {
+                    bullets.push(`<b>[토지·공장 출구]</b> ① 진입도로·인허가 확보 후 창고·공장 실수요자 매각 ② 물류·야적장·제조 임차인 선확보 후 수익형 보유`);
+                } else {
+                    bullets.push(`<b>[상가 수익형 출구]</b> ① 적합업종 우량 임차인 선유치(렌트프리 활용)로 수익률 6%+ 세팅 후 수익형 투자자 매각 ② 장기 월세 현금흐름 보유`);
+                }
+            }
+
+            return `
+                <div class="demand-card" style="border-left: 4px solid #0d9488; background: linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%); padding: 15px 16px; border: 1px solid #99f6e4; border-radius: 12px; margin-bottom: 14px;">
+                    <div class="demand-card-title" style="color: #0f766e; font-size: 0.9rem; font-weight: 800; margin-bottom: 8px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                        <span><i class="fa-solid fa-door-open"></i> 🎯 입지 기반 종합 출구전략</span>
+                        <span style="background:#0d9488; color:#fff; padding:2px 8px; border-radius:999px; font-size:0.71rem; font-weight:800;">${primaryTag}</span>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:6px; font-size:0.77rem; color:#1e293b; line-height:1.5;">
+                        ${bullets.map(b => `<div style="background:#ffffff; border:1px solid #ccfbf1; border-radius:7px; padding:7px 9px;">• ${b}</div>`).join('')}
+                    </div>
+                </div>
+            `;
+        }
 
         function buildOfficialPriceTaxCardHtml(resData) {
             const tax = resData && resData.official_price_tax_info;
@@ -14291,6 +14478,7 @@
             };
 
             content.innerHTML = `
+                <div data-demand-section="common">
                     <div class="demand-card" style="border-left: 4px solid #2563eb; background: rgba(255, 255, 255, 0.9); padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 14px;">
                         <div style="font-size: 0.75rem; font-weight: bold; color: #2563eb; margin-bottom: 2px;">
                             ${propType} ${caseNo ? '| ' + caseNo : ''}
@@ -14299,7 +14487,7 @@
                             ${address || '위치 정보'}
                         </div>
                         <div style="font-size: 0.7rem; color: #64748b; display: flex; align-items: center; gap: 4px; margin-bottom: 10px;">
-                            <i class="fa-solid fa-building-circle-check"></i> ${propType || '물건'} 입지 및 시세·배후수요 종합분석
+                            <i class="fa-solid fa-building-circle-check"></i> 공통 요약 (시가표준액 · 건축물/토지대장 · 실거래가)
                         </div>
                         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:stretch;">
                             <button type="button" onclick="openNaverPriceFromDemandPanel()" style="flex:1; min-width:165px; padding:8px 10px; border:none; border-radius:8px; background:linear-gradient(135deg, #059669, #047857); color:#fff; font-weight:800; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:5px; box-shadow:0 2px 6px rgba(5,150,105,0.25);">
@@ -14320,16 +14508,13 @@
 
                     ${buildOfficialPriceTaxCardHtml(resData)}
                     ${bldgCardHtml}
-                    ${buildWarehouseSiteCardHtml(resData)}
-                    ${buildExpropriationZoneCardHtml(resData)}
-                    ${buildUnexecutedAnalysisCardHtml(resData)}
-                    ${buildRedevRightsJudgmentCardHtml(resData)}
                     ${priceCardHtml}
-                    ${typeof createCommercialStoresCardHtml === 'function' ? createCommercialStoresCardHtml(storesData) : ''}
+                </div>
 
-                    <div class="demand-card" style="padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 14px; background: #fff;">
+                <div data-demand-section="commercial">
+                    <div class="demand-card" style="padding: 16px; border: 1px solid #e2e8f0; border-left: 4px solid #10b981; border-radius: 12px; margin-bottom: 14px; background: #fff;">
                         <div class="demand-card-title" style="margin-bottom: 6px; font-weight: 800; color: #1e293b;">
-                            <i class="fa-solid fa-train-subway" style="color: #10b981; margin-right: 6px;"></i> 대중교통 입지 분석
+                            <i class="fa-solid fa-train-subway" style="color: #10b981; margin-right: 6px;"></i> 역세권 · 대중교통 접근성
                         </div>
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                             <span style="font-size: 0.8rem; font-weight: bold; color: #1e293b;">지하철 접근성</span>
@@ -14339,19 +14524,28 @@
                             ${subwayListHtml}
                         </div>
                     </div>
-
-                    ${devPlansCardHtml}
-
-                    ${buildDemographicsAndIncomeCardHtml(demo, '')}
-
+                    ${buildNearbySchoolsCardHtml(resData)}
                     ${guideHtml}
                     ${valueUpCardHtml}
+                    ${buildDemographicsAndIncomeCardHtml(demo, '')}
+                    ${typeof createCommercialStoresCardHtml === 'function' ? createCommercialStoresCardHtml(storesData) : ''}
+                </div>
+
+                <div data-demand-section="location">
+                    ${devPlansCardHtml}
+                    ${buildExitStrategyCardHtml(resData, propType)}
+                    ${buildExpropriationZoneCardHtml(resData)}
+                    ${buildUnexecutedAnalysisCardHtml(resData)}
+                    ${buildRedevRightsJudgmentCardHtml(resData)}
+                    ${buildWarehouseSiteCardHtml(resData)}
                     ${specsCardHtml}
+                </div>
                 `;
+            applyDemandPanelTabVisibility();
         }
 
 
-        async function openDemandPanel(lat, lng, caseNo, address, propType, areaSize, floor = null, parkingCount = null, demoRadius = null, officialLandPrice = null) {
+        async function openDemandPanel(lat, lng, caseNo, address, propType, areaSize, floor = null, parkingCount = null, demoRadius = null, officialLandPrice = null, initialTab = null) {
             const panel = document.getElementById('demand-panel');
             if (!panel) return;
 
@@ -14368,18 +14562,18 @@
             // Show the drawer panel
             panel.classList.add('open');
 
+            // 토지·공장·창고 여부 및 기본 탭 설정
+            const isLnd = isLand(propType);
+            const ptStr = String(propType || '');
+            const isFac = ptStr.includes('공장') || ptStr.includes('창고') || ptStr.includes('지산');
+            const isRes = !isLnd && !isFac && isResidential(propType);
+            window.currentDemandTab = ['commercial', 'location', 'all'].includes(initialTab)
+                ? initialTab
+                : ((isLnd || isFac) ? 'location' : 'commercial');
+            applyDemandPanelTabVisibility();
+
             // Display skeleton state while fetching
             showDemandSkeleton();
-
-            // 토지 및 주택 여부 판별
-            const isLnd = isLand(propType);
-            const isRes = !isLnd && isResidential(propType);
-
-            // 상단 타이틀 동적 반영
-            const drawerTitleEl = document.querySelector('.demand-drawer-title span');
-            if (drawerTitleEl) {
-                drawerTitleEl.innerText = isLnd ? '토지 개발 & 입지/보상 가치 분석' : (isRes ? '배후수요 & 주거 입지 분석' : '배후수요 & 상권 분석');
-            }
 
             if (isRes) {
                 // 주택인 경우: 인구/지하철 분석과 실거래가 가격지표를 패칭하여 융합 렌더링
@@ -14945,21 +15139,32 @@
                 `;
 
             content.innerHTML = `
+                <div data-demand-section="common">
                     ${demandQuickNaverBarHtml}
                     ${buildOfficialPriceTaxCardHtml(resData)}
                     ${bldgCardHtml}
-                    ${buildWarehouseSiteCardHtml(resData)}
-                    ${buildExpropriationZoneCardHtml(resData)}
-                    ${buildUnexecutedAnalysisCardHtml(resData)}
-                    ${buildRedevRightsJudgmentCardHtml(resData)}
-                    ${buildDevPlansCardHtml(resData)}
                     ${priceCardHtml}
+                </div>
+
+                <div data-demand-section="commercial">
+                    ${buildCommercialRecommendedBizCardHtml(resData, propType)}
                     ${demographicsHtml}
                     ${demo7kCardHtml}
                     ${swCardHtml}
                     ${typeof createCommercialStoresCardHtml === 'function' ? createCommercialStoresCardHtml(storesData) : ''}
+                </div>
+
+                <div data-demand-section="location">
+                    ${buildWarehouseSiteCardHtml(resData)}
+                    ${buildDevPlansCardHtml(resData)}
+                    ${buildExitStrategyCardHtml(resData, propType)}
+                    ${buildExpropriationZoneCardHtml(resData)}
+                    ${buildUnexecutedAnalysisCardHtml(resData)}
+                    ${buildRedevRightsJudgmentCardHtml(resData)}
                     ${specsCardHtml}
+                </div>
                 `;
+            applyDemandPanelTabVisibility();
         }
 
         function printDemandReport() {
@@ -14980,12 +15185,16 @@
                 hour: '2-digit', minute: '2-digit', second: '2-digit'
             });
 
+            const activeTabLabel = window.currentDemandTab === 'location'
+                ? '입지분석 보고서 (개발계획·출구전략·산지/적합도)'
+                : (window.currentDemandTab === 'commercial' ? '상권분석 보고서 (인구·소득·유동인구·소상공인)' : '상권·입지 종합분석 보고서');
+
             const reportHtml = `
 <!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <title>AI 경매/공매 전문가 - 배후수요 & 상권 분석 보고서</title>
+    <title>AI 경매/공매 전문가 - ${activeTabLabel}</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
     <style>
@@ -15148,9 +15357,11 @@
             font-size: 11px;
             color: #94a3b8;
         }
+        .demand-tab-hidden { display: none !important; }
         @media print {
             body { padding: 10mm; }
             .report-action-bar { display: none !important; }
+            .demand-tab-hidden { display: none !important; }
         }
     </style>
 
@@ -15191,7 +15402,7 @@
         <div>
             <div class="report-title">
                 <i class="fa-solid fa-chart-pie" style="color: #2563eb;"></i>
-                AI 경매/공매 전문가 - 배후수요 & 상권 분석 보고서
+                AI 경매/공매 전문가 - ${activeTabLabel}
             </div>
             <div style="font-size: 12px; color: #475569; margin-top: 4px;">
                 국토교통부 실거래가 · 통계청 SGIS 인구센서스 · 소상공인 상권정보 기반 분석
