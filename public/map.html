@@ -13525,23 +13525,187 @@
             `;
         }
 
-        // 상가·근생·숙박 상권분석 전용: 적합업종 추천 & 상권 등급 카드
+        // 상가·근생·숙박 상권분석 전용: 데이터 기반 추천·유치업종 TOP 5 + 과밀 회피업종 + 추정 임대수익/적정가 카드
         function buildCommercialRecommendedBizCardHtml(resData, propType) {
             const pt = String(propType || '');
-            const isLandOrFactory = isLand(pt) || pt.includes('공장') || pt.includes('창고') || pt.includes('지산');
+            const cba = resData && resData.commercial_biz_analysis;
             const assess = resData && resData.assessment;
-            if (!assess || (!assess.recom_biz && !assess.class)) return '';
 
-            const titleTxt = isLandOrFactory ? '업종·배후수요 매칭 요약' : '🏪 상가 적합업종 추천 & 상권 등급';
+            if (cba && cba.top_recommendations && cba.top_recommendations.length > 0) {
+                const m = cba.market_metrics || {};
+                const rent = cba.rent_income_estimate || {};
+                const fp = rent.fair_price_by_yield || {};
+                const radTxt = cba.radius_m ? `${cba.radius_m}m` : '500m';
+
+                const rowsHtml = cba.top_recommendations.map((r, idx) => {
+                    const bColor = r.status_badge.includes('최우선') ? '#047857' : (r.status_badge.includes('검증') ? '#1d4ed8' : '#b45309');
+                    const bBg = r.status_badge.includes('최우선') ? '#dcfce7' : (r.status_badge.includes('검증') ? '#dbeafe' : '#fef3c7');
+                    return `
+                        <tr style="border-bottom:1px solid #f1f5f9;">
+                            <td style="padding:6px 4px; vertical-align:top;">
+                                <div style="font-weight:800; color:#1e293b; font-size:0.76rem;">${idx + 1}. ${r.sector}</div>
+                                <span style="display:inline-block; margin-top:2px; background:${bBg}; color:${bColor}; padding:1px 6px; border-radius:999px; font-size:0.66rem; font-weight:800;">${r.status_badge} · ${r.score}점</span>
+                                <div style="font-size:0.68rem; color:#64748b; margin-top:2px; line-height:1.35;">${r.reason}</div>
+                            </td>
+                            <td style="padding:6px 4px; text-align:center; vertical-align:top; white-space:nowrap; font-size:0.72rem;">
+                                <div style="font-weight:800; color:#334155;">${r.same_200m}개</div>
+                                <div style="font-size:0.65rem; color:#94a3b8;">(${radTxt}: ${r.same_radius}개)</div>
+                            </td>
+                            <td style="padding:6px 4px; text-align:right; vertical-align:top; white-space:nowrap; font-size:0.72rem;">
+                                <div style="font-weight:800; color:#4f46e5;">${Number(r.est_monthly_sales_man || 0).toLocaleString()}만</div>
+                                <div style="font-size:0.65rem; color:#059669; font-weight:700;">월세 ${Number(r.est_monthly_rent_man || 0).toLocaleString()}만</div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                const avoidHtml = (cba.avoid_saturated && cba.avoid_saturated.length > 0)
+                    ? `<div style="margin-top:8px; padding:7px 9px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px;">
+                           <div style="font-size:0.73rem; font-weight:800; color:#b91c1c; margin-bottom:3px;">⚠️ 반경 내 동종업체 과밀 · 진입 주의 업종</div>
+                           ${cba.avoid_saturated.map(a => `<div style="font-size:0.71rem; color:#7f1d1d; line-height:1.4;">• <b>${a.sector}</b>: ${a.warning}</div>`).join('')}
+                       </div>`
+                    : '';
+
+                return `
+                    <div class="demand-card" style="border-left: 4px solid #7c3aed; background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%); padding: 15px 15px; border: 1px solid #ddd6fe; border-radius: 12px; margin-bottom: 14px;">
+                        <div class="demand-card-title" style="color: #5b21b6; font-size: 0.9rem; font-weight: 800; margin-bottom: 8px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <span><i class="fa-solid fa-wand-magic-sparkles"></i> 🏪 추천·유치업종 TOP 5 &amp; 임대수익 추정</span>
+                            <span style="background:#7c3aed; color:#fff; padding:2px 8px; border-radius:999px; font-size:0.68rem; font-weight:800;">반경 ${radTxt} · ${cba.floor_bucket} · ${cba.area_py}평${cba.area_assumed ? '(추정)' : ''}</span>
+                        </div>
+
+                        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:9px; font-size:0.7rem;">
+                            <div style="background:#fff; border:1px solid #e9d5ff; border-radius:7px; padding:5px 7px;">
+                                <div style="color:#64748b; font-size:0.64rem;">가구당 인구 · 1~2인가구</div>
+                                <div style="font-weight:800; color:#1e293b;">${m.pop_per_household || '-'}인 <span style="color:#7c3aed;">(${m.single_two_hh_pct || '-'}%)</span></div>
+                            </div>
+                            <div style="background:#fff; border:1px solid #e9d5ff; border-radius:7px; padding:5px 7px;">
+                                <div style="color:#64748b; font-size:0.64rem;">주연령층 TOP 2</div>
+                                <div style="font-weight:800; color:#1e293b; font-size:0.68rem;">${m.top_age_label || '-'}</div>
+                            </div>
+                            <div style="background:#fff; border:1px solid #e9d5ff; border-radius:7px; padding:5px 7px;">
+                                <div style="color:#64748b; font-size:0.64rem;">추정 월소득수준</div>
+                                <div style="font-weight:800; color:#047857;">월 ${Number(m.income_man || 0).toLocaleString()}만</div>
+                            </div>
+                            <div style="background:#fff; border:1px solid #e9d5ff; border-radius:7px; padding:5px 7px;">
+                                <div style="color:#64748b; font-size:0.64rem;">250m 일 유동인구</div>
+                                <div style="font-weight:800; color:#ea580c;">${Number(m.avg_floating_250m || 0).toLocaleString()}명</div>
+                            </div>
+                            <div style="background:#fff; border:1px solid #e9d5ff; border-radius:7px; padding:5px 7px;">
+                                <div style="color:#64748b; font-size:0.64rem;">반경 내 총 점포수</div>
+                                <div style="font-weight:800; color:#1e293b;">${Number(m.total_stores_radius || 0).toLocaleString()}개 <span style="color:#64748b;font-size:0.63rem;">(200m:${m.total_stores_200m || 0})</span></div>
+                            </div>
+                            <div style="background:#fff; border:1px solid #e9d5ff; border-radius:7px; padding:5px 7px;">
+                                <div style="color:#64748b; font-size:0.64rem;">점포당 월평균 매출</div>
+                                <div style="font-weight:800; color:#2563eb;">${Number(m.avg_store_sales_man || 0).toLocaleString()}만</div>
+                            </div>
+                        </div>
+
+                        <table style="width:100%; border-collapse:collapse; background:#fff; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden; margin-bottom:9px;">
+                            <thead>
+                                <tr style="background:#f8fafc; border-bottom:1px solid #cbd5e1; font-size:0.68rem; color:#475569;">
+                                    <th style="padding:5px 6px; text-align:left;">추천·유치업종 (적합 근거)</th>
+                                    <th style="padding:5px 4px; text-align:center;">동종업체<br>(200m)</th>
+                                    <th style="padding:5px 6px; text-align:right;">월매출<br>/적정월세</th>
+                                </tr>
+                            </thead>
+                            <tbody>${rowsHtml}</tbody>
+                        </table>
+
+                        <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:9px 11px;">
+                            <div style="font-size:0.77rem; font-weight:800; color:#065f46; margin-bottom:5px; display:flex; justify-content:space-between;">
+                                <span>💰 상가 추정 임대수익 &amp; 적정 매입가</span>
+                                <span style="font-size:0.71rem; color:#047857;">연 약 ${Number(rent.est_annual_rent_man || 0).toLocaleString()}만원</span>
+                            </div>
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px; font-size:0.75rem;">
+                                <div style="background:#fff; border:1px solid #bbf7d0; border-radius:6px; padding:6px 8px;">
+                                    <div style="font-size:0.65rem; color:#64748b;">추정 보증금 / 월 임대료</div>
+                                    <div style="font-weight:900; color:#065f46; font-size:0.83rem;">${Number(rent.est_deposit_man || 0).toLocaleString()}만 / 월 ${Number(rent.est_monthly_rent_man || 0).toLocaleString()}만</div>
+                                </div>
+                                <div style="background:#fff; border:1px solid #bbf7d0; border-radius:6px; padding:6px 8px;">
+                                    <div style="font-size:0.65rem; color:#64748b;">목표 수익률별 적정 매입가</div>
+                                    <div style="font-weight:800; color:#1e3a8a; font-size:0.74rem;">5.5% <b>${fp.y55_eok || '-'}억</b> · 6.5% <b>${fp.y65_eok || '-'}억</b> · 7.5% <b>${fp.y75_eok || '-'}억</b></div>
+                                </div>
+                            </div>
+                            <div style="font-size:0.67rem; color:#475569; line-height:1.35;">※ 산출근거: ${rent.rent_basis || ''}</div>
+                        </div>
+                        ${avoidHtml}
+                    </div>
+                `;
+            }
+
+            if (!assess || (!assess.recom_biz && !assess.class)) return '';
             return `
                 <div class="demand-card" style="border-left: 4px solid #7c3aed; background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%); padding: 15px 16px; border: 1px solid #ddd6fe; border-radius: 12px; margin-bottom: 14px;">
                     <div class="demand-card-title" style="color: #5b21b6; font-size: 0.9rem; font-weight: 800; margin-bottom: 8px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                        <span><i class="fa-solid fa-wand-magic-sparkles"></i> ${titleTxt}</span>
+                        <span><i class="fa-solid fa-wand-magic-sparkles"></i> 🏪 상가 적합업종 추천 &amp; 상권 등급</span>
                         ${assess.class ? `<span style="background:#7c3aed; color:#fff; padding:2px 9px; border-radius:999px; font-size:0.72rem; font-weight:800;">${assess.class}</span>` : ''}
                     </div>
                     ${assess.recom_biz ? `<div style="background:#ffffff; border:1px solid #e9d5ff; border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:0.8rem; color:#4c1d95; font-weight:800;">✅ 추천 적합업종: ${assess.recom_biz}</div>` : ''}
-                    ${assess.recom_desc ? `<div style="font-size:0.77rem; color:#334155; line-height:1.5; margin-bottom:4px;">${assess.recom_desc}</div>` : ''}
-                    ${assess.detail ? `<div style="font-size:0.74rem; color:#64748b; line-height:1.45;">• ${assess.detail}</div>` : ''}
+                    ${assess.recom_desc ? `<div style="font-size:0.77rem; color:#334155; line-height:1.5;">${assess.recom_desc}</div>` : ''}
+                </div>
+            `;
+        }
+
+        // 주택 상권분석 전용: 역세권·연령층·1인가구·전세가율·학군 기반 [임대수익 & 적정 가격 분석] 카드
+        function buildResidentialValuationRentCardHtml(resData) {
+            const rv = resData && resData.residential_valuation_analysis;
+            if (!rv) return '';
+            const dd = rv.demand_drivers || {};
+            const ri = rv.rental_income || {};
+            const fv = rv.fair_valuation || {};
+            const adjTags = (fv.adjustment_factors || []).map(f => `<span style="display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:1px 6px; border-radius:999px; font-size:0.66rem; font-weight:700; margin:2px 3px 0 0;">${f}</span>`).join('');
+
+            return `
+                <div class="demand-card" style="border-left: 4px solid #2563eb; background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%); padding: 15px 15px; border: 1px solid #bfdbfe; border-radius: 12px; margin-bottom: 14px;">
+                    <div class="demand-card-title" style="color: #1e40af; font-size: 0.9rem; font-weight: 800; margin-bottom: 8px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span><i class="fa-solid fa-house-circle-check"></i> 🏠 주택 임대수익 &amp; 적정 가격 분석</span>
+                        <span style="background:#2563eb; color:#fff; padding:2px 8px; border-radius:999px; font-size:0.68rem; font-weight:800;">${rv.property_type} · ${rv.area_py}평${rv.area_assumed ? '(표준)' : ''}</span>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:9px; font-size:0.7rem;">
+                        <div style="background:#fff; border:1px solid #dbeafe; border-radius:7px; padding:5px 7px;">
+                            <div style="color:#64748b; font-size:0.64rem;">역세권 등급</div>
+                            <div style="font-weight:800; color:#047857; font-size:0.69rem;">${dd.subway_desc || '-'}</div>
+                        </div>
+                        <div style="background:#fff; border:1px solid #dbeafe; border-radius:7px; padding:5px 7px;">
+                            <div style="color:#64748b; font-size:0.64rem;">임대수요 주연령층</div>
+                            <div style="font-weight:800; color:#1e293b; font-size:0.68rem;">${dd.top_age_label || '-'}</div>
+                        </div>
+                        <div style="background:#fff; border:1px solid #dbeafe; border-radius:7px; padding:5px 7px;">
+                            <div style="color:#64748b; font-size:0.64rem;">1인가구 추정 비중</div>
+                            <div style="font-weight:800; color:#7c3aed;">${dd.single_hh_pct || '-'}% <span style="font-size:0.63rem;color:#64748b;">(${dd.pop_per_household || '-'}인/가구)</span></div>
+                        </div>
+                        <div style="background:#fff; border:1px solid #dbeafe; border-radius:7px; padding:5px 7px;">
+                            <div style="color:#64748b; font-size:0.64rem;">인근 전세가율</div>
+                            <div style="font-weight:800; color:#2563eb;">${dd.jeonse_ratio_pct || '-'}%</div>
+                        </div>
+                        <div style="background:#fff; border:1px solid #dbeafe; border-radius:7px; padding:5px 7px; grid-column:span 2;">
+                            <div style="color:#64748b; font-size:0.64rem;">학군 · 학교 평가</div>
+                            <div style="font-weight:800; color:#4338ca; font-size:0.71rem;">${dd.school_badge || '일반 학군'}</div>
+                        </div>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:8px;">
+                        <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:8px; padding:8px 10px;">
+                            <div style="font-size:0.68rem; font-weight:800; color:#065f46; margin-bottom:3px;">💰 추정 임대수익 (전세 · 월세)</div>
+                            <div style="font-size:0.76rem; color:#0f172a;">전세 추정: <strong style="color:#047857;">${ri.est_jeonse_eok > 0 ? ri.est_jeonse_eok + '억' : '시세확인필요'}</strong></div>
+                            <div style="font-size:0.76rem; color:#0f172a; margin-top:2px;">월세 추정: <strong style="color:#065f46;">${Number(ri.est_deposit_man || 0).toLocaleString()}만 / 월 ${Number(ri.est_monthly_rent_man || 0).toLocaleString()}만</strong></div>
+                            <div style="font-size:0.68rem; color:#047857; font-weight:800; margin-top:3px;">연 약 ${Number(ri.est_annual_rent_man || 0).toLocaleString()}만 (예상 수익률 ${ri.est_gross_yield_pct || '-'}%)</div>
+                        </div>
+                        <div style="background:#ffffff; border:1.5px solid #93c5fd; border-radius:8px; padding:8px 10px;">
+                            <div style="font-size:0.68rem; font-weight:800; color:#1e40af; margin-bottom:3px;">🏷️ 적정 가격 &amp; 목표 입찰가</div>
+                            <div style="font-size:0.77rem; color:#0f172a;">적정 매매가: <strong style="color:#1d4ed8; font-size:0.86rem;">${fv.fair_price_eok > 0 ? fv.fair_price_eok + '억' : '시세확인필요'}</strong>${fv.fair_price_per_py_man ? ` <span style="font-size:0.66rem;color:#64748b;">(${Number(fv.fair_price_per_py_man).toLocaleString()}만/평)</span>` : ''}</div>
+                            <div style="font-size:0.74rem; color:#0f172a; margin-top:2px;">적정 입찰가: <strong style="color:#dc2626;">${fv.target_bid_low_eok > 0 ? `${fv.target_bid_low_eok}~${fv.target_bid_high_eok}억` : '-'}</strong></div>
+                            <div style="font-size:0.67rem; color:#475569; margin-top:2px;">보수적 하한가: <b>${fv.conservative_floor_eok > 0 ? fv.conservative_floor_eok + '억' : '-'}</b> (78%)</div>
+                        </div>
+                    </div>
+
+                    ${adjTags ? `<div style="margin-bottom:7px;"><span style="font-size:0.66rem; color:#64748b; font-weight:700; margin-right:4px;">입지 보정(${fv.total_adj_pct >= 0 ? '+' : ''}${fv.total_adj_pct}%):</span>${adjTags}</div>` : ''}
+                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:7px; padding:7px 9px; font-size:0.72rem; color:#1e293b; line-height:1.45;">
+                        <div><strong>🎯 추천 임차타깃:</strong> <span style="color:#1d4ed8; font-weight:800;">${rv.target_tenant || ''}</span></div>
+                        <div style="color:#475569; margin-top:2px;">• ${rv.strategy_note || ''}</div>
+                        <div style="font-size:0.65rem; color:#94a3b8; margin-top:2px;">※ 시세근거: ${fv.price_source || ''} · 전환율 ${ri.conversion_rate_pct || 5.4}% 적용</div>
+                    </div>
                 </div>
             `;
         }
@@ -14512,6 +14676,7 @@
                 </div>
 
                 <div data-demand-section="commercial">
+                    ${buildResidentialValuationRentCardHtml(resData)}
                     <div class="demand-card" style="padding: 16px; border: 1px solid #e2e8f0; border-left: 4px solid #10b981; border-radius: 12px; margin-bottom: 14px; background: #fff;">
                         <div class="demand-card-title" style="margin-bottom: 6px; font-weight: 800; color: #1e293b;">
                             <i class="fa-solid fa-train-subway" style="color: #10b981; margin-right: 6px;"></i> 역세권 · 대중교통 접근성

@@ -8291,6 +8291,101 @@ def get_map_demographics(
     except Exception as sch_err:
         logging.debug(f"nearby_schools lookup skipped: {sch_err}")
 
+    # 상가 추천·유치업종 TOP 5 & 임대수익 추정 + 주택 임대수익 & 적정가 분석 (동적 레지스트리 기반)
+    commercial_biz_analysis = None
+    residential_valuation_analysis = None
+    try:
+        try:
+            from backend.commercial_sector_registry import (
+                build_commercial_biz_and_rent_analysis,
+                build_residential_valuation_and_rent_analysis,
+            )
+        except ImportError:
+            from commercial_sector_registry import (
+                build_commercial_biz_and_rent_analysis,
+                build_residential_valuation_and_rent_analysis,
+            )
+
+        # 인근 실거래가 격자(realprice_grids) 1회 조회 (주택/상가 공용)
+        def _find_nearest_rp_grid(pt_candidates):
+            if not (db_path and os.path.exists(db_path)):
+                return None
+            try:
+                gconn = sqlite3.connect(db_path, timeout=10)
+                gconn.row_factory = sqlite3.Row
+                gcur = gconn.cursor()
+                ph = ",".join("?" for _ in pt_candidates)
+                for span in (0.015, 0.035):
+                    rows = gcur.execute(
+                        f"""
+                        SELECT property_type, lat, lng, avg_price_per_pyeong, avg_deposit_per_pyeong,
+                               avg_rent, jeonse_ratio, transaction_count
+                        FROM realprice_grids
+                        WHERE property_type IN ({ph})
+                          AND lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?
+                          AND (avg_price_per_pyeong > 0 OR avg_deposit_per_pyeong > 0 OR avg_rent > 0)
+                        LIMIT 120
+                        """,
+                        tuple(pt_candidates) + (lat - span, lat + span, lng - span, lng + span),
+                    ).fetchall()
+                    if rows:
+                        best_r = min(
+                            rows,
+                            key=lambda r: ((float(r["lat"]) - lat) ** 2 + (float(r["lng"]) - lng) ** 2),
+                        )
+                        gconn.close()
+                        return dict(best_r)
+                gconn.close()
+            except Exception:
+                pass
+            return None
+
+        _pt_str = str(property_type or "")
+        _is_res_type = (not is_land) and any(k in _pt_str for k in ("아파트", "다세대", "빌라", "단독", "다가구", "다중", "오피스텔", "주거"))
+        _sub_prox_payload = {
+            "grade": station_grade,
+            "closest_station": closest_subway,
+            "all_stations_in_1km": sorted(subways_in_1km_grouped, key=lambda x: x["distance"]),
+        }
+
+        if _is_res_type:
+            if "오피스텔" in _pt_str:
+                _res_pts = ["오피스텔", "아파트"]
+            elif "다세대" in _pt_str or "빌라" in _pt_str:
+                _res_pts = ["다세대", "단독"]
+            elif "단독" in _pt_str or "다가구" in _pt_str or "다중" in _pt_str:
+                _res_pts = ["단독", "다세대"]
+            else:
+                _res_pts = ["아파트", "오피스텔"]
+            _res_grid = _find_nearest_rp_grid(_res_pts)
+            residential_valuation_analysis = build_residential_valuation_and_rent_analysis(
+                property_type=_pt_str or "아파트",
+                area_size_py=norm_area_size,
+                address=address or "",
+                demographics=demographics,
+                subway_proximity=_sub_prox_payload,
+                nearby_schools=nearby_schools,
+                res_realprice_grid=_res_grid,
+                official_price_tax_info=official_price_tax_info,
+            )
+        else:
+            _comm_pts = ["상가(집합)", "상가(일반)"] if ("집합" in _pt_str) else ["상가(일반)", "상가(집합)"]
+            _comm_grid = _find_nearest_rp_grid(_comm_pts)
+            _sb_db_path = os.path.join(os.path.dirname(__file__), "data", "small_business.db")
+            commercial_biz_analysis = build_commercial_biz_and_rent_analysis(
+                lat=lat,
+                lng=lng,
+                radius_m=target_radius,
+                demographics=demographics,
+                area_size_py=norm_area_size,
+                floor_str=normalized_floor or floor,
+                address=address or "",
+                small_business_db_path=_sb_db_path,
+                comm_realprice_grid=_comm_grid,
+            )
+    except Exception as biz_err:
+        logging.warning(f"Commercial/Residential valuation engine warning: {biz_err}")
+
     return {
         "status": "success",
         "is_land": is_land,
@@ -8299,6 +8394,8 @@ def get_map_demographics(
         "official_price_tax_info": official_price_tax_info,
         "warehouse_site_judgment": warehouse_site_judgment,
         "nearby_schools": nearby_schools,
+        "commercial_biz_analysis": commercial_biz_analysis,
+        "residential_valuation_analysis": residential_valuation_analysis,
         "subway_proximity": {
             "grade": station_grade,
             "closest_station": closest_subway,
