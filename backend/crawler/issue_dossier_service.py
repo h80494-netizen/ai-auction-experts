@@ -1110,8 +1110,114 @@ def build_issue_dossier(issue_id: int, refresh: bool = False) -> Dict[str, Any]:
     }
 
 
+def _build_single_decision_brief(
+    item: Dict[str, Any],
+    parsed: Dict[str, Any],
+    proc: Dict[str, Any],
+    dfocus: Dict[str, Any],
+    related: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """단일 고시·보도자료 PDF 최상단에 수록되는 [종합 투자 의사결정 판정 카드] 생성"""
+    score = int(item.get("importance_score") or 72)
+    stars = int(item.get("importance_stars") or 3)
+    cur_step = int(proc.get("current_step") or 3)
+    tot_steps = int(proc.get("total_steps") or 7)
+    track_key = str(proc.get("track_key") or "SOC")
+    focus_type = str(dfocus.get("focus_type") or "SOC")
+    src = str(item.get("source") or "")
+    is_press = ("보도자료" in src)
+    loc_txt = parsed.get("location_summary") or item.get("region") or "해당 사업권역"
+    nodes = dfocus.get("nodes") or []
+    top_nodes_txt = ", ".join(str(n.get("name") or "") for n in nodes[:4] if n.get("name")) or "원문 및 지형도면 고시 확인 필요"
+
+    # 1) 투자 매력도 등급 & 진입 타이밍 판정
+    if is_press:
+        if score >= 82 or stars >= 4:
+            grade, grade_lbl = "B+", "🟡 정책 선행 포착 · 공식고시 추적 권장 (보도자료)"
+            grade_col, grade_bg = "#92400e", "#fffbeb"
+            timing = "정책 발표·보도 단계 — 공식 공람·고시·지형도면 확정 전까지 추격매수 자제, 핵심 거점 후보지 리스트업 구간"
+        else:
+            grade, grade_lbl = "C+", "⚪ 동향 참고 · 중장기 모니터링 (보도자료)"
+            grade_col, grade_bg = "#475569", "#f8fafc"
+            timing = "언론·보도 참고 단계 — 지자체 공식 공고·타당성 용역 발주 전환 시점까지 관망 권장"
+    else:
+        if cur_step in (3, 4, 5, 6) and (score >= 82 or stars >= 4):
+            grade, grade_lbl = "A+", "🟢 최우선 실전 검토 · 선점/보상 골든타임 (GO)"
+            grade_col, grade_bg = "#065f46", "#ecfdf5"
+            timing = (
+                "구역·노선 윤곽 확정 및 인허가 본격화 구간 — 지형도면/착공 전 저평가 경공매 선점 또는 보상수익률 정밀 검토 적기"
+                if cur_step <= 5 else
+                "지형도면 확정·보상/관리처분 임박 구간 — 보상금 유입 인접지 및 확정 권리 물건 집중 공략 적기"
+            )
+        elif cur_step >= 5 or score >= 76:
+            grade, grade_lbl = "A", "🟢 적극 검토 · 실전 매물 교차 검증 구간 (GO)"
+            grade_col, grade_bg = "#065f46", "#f0fdf4"
+            timing = "사업 가시성이 높아진 단계 — 현장 임장 및 인접 경공매·실거래가 괴리율 비교 후 선별 입찰 권장"
+        elif cur_step == 2:
+            grade, grade_lbl = "B+", "🟡 관문 통과 추적 · 선별적 선점 검토 (WATCH)"
+            grade_col, grade_bg = "#1e40af", "#eff6ff"
+            timing = "예타·구역지정·전략환평 관문 단계 — 통과 시 1차 시세 점프 예상, 탈락·지연 리스크 감안한 안전마진 필수"
+        else:
+            grade, grade_lbl = "B", "🔵 초기 구상 · 중장기 수혜 축 리스트업 (MONITOR)"
+            grade_col, grade_bg = "#334155", "#f8fafc"
+            timing = "초기 계획·발주 단계 — 단기 시세 차익보다 3~5년 이상 장기 보유 가능한 저평가 거점 모니터링 적합"
+
+    # 2) 유형별 3대 실전 시나리오 전략 (경공매·NPL / 토지보상·인접지 / 회피·주의 조건)
+    if focus_type == "ROAD" or track_key == "ROAD":
+        sc_auction = f"[{loc_txt}] 예정 IC·JCT({top_nodes_txt}) 반경 1~3km 내 계획관리지역·준보전산지·4m↑ 접도 토지 및 배후 창고/근생 경공매 선별 공략"
+        sc_comp = "노선 직하부 편입 필지는 표준지 공시지가 대비 감정가·잔여지 매수청구 수익률 분석, 비편입 IC 접속부 필지는 물류·근생 개발 수혜 집중"
+        sc_avoid = "전략환평 대안노선 미확정 상태의 직하부 고가 매수, 접도구역·완충녹지·상수원/GB 저촉으로 건축 불가한 필지 회피"
+    elif focus_type == "RAIL" or (track_key == "SOC" and any(k in str(item.get("title") or "") for k in ("철도", "지하철", "GTX", "역", "선"))):
+        sc_auction = f"[{loc_txt}] 예정·환승 역사({top_nodes_txt}) 반경 300~500m 초역세권 아파트·오피스텔·상가 경공매 선점 (기본계획·착공 전 저평가 구간)"
+        sc_comp = "역사 출입구 예정지 인접 용도지역 상향(준주거·상업·역세권 활성화) 가능 필지 및 철도지하화 상부 연계 구역 선제 검토"
+        sc_avoid = "정거장(역사) 없이 선로만 통과하는 구간의 단순 인근 매물, 보도자료 건의 노선을 확정 개통으로 오인한 단기 고점 추격매수 회피"
+    elif track_key == "REDEV":
+        sc_auction = f"[{loc_txt}] 권리산정기준일 이전 적법 물건 중 법원 경매(토지거래허가 제외 특례·금융기관 채무불이행 승계 예외) 대상 집중 탐색"
+        sc_comp = "대지지분·종전자산 추정가 대비 프리미엄(P) 및 평당 공사비(800~1,000만원+) 반영 추정 비례율·추가분담금을 반드시 역산 후 입찰가 결정"
+        sc_avoid = "권리산정기준일 이후 신축·분할·지분쪼개기 물건(현금청산/물딱지), 분양신청 미신청 물건 및 투기과열지구 조합원 지위 승계 불가 물건 절대 회피"
+    elif track_key == "HOUSING":
+        sc_auction = f"[{loc_txt}] 지구 경계 바로 바깥 비편입 인접 생활권·역세권 아파트 및 상가·토지 경공매 공략 (토지보상금 재유입 대체투자 수요 수혜)"
+        sc_comp = "지구 내 편입 필지는 공람공고일 이전 보유 요건(대토보상·이주자택지) 충족 여부 확인 후, 미충족 시 순수 현금보상 수익률 관점으로만 접근"
+        sc_avoid = "개발행위허가 제한(최대 5년)으로 활용이 묶이는 지구 내 맹지·지분토지 고가 낙찰 및 대규모 입주장 직전 인근 구도심 고점 매수 회피"
+    else:  # INDUSTRIAL / URBAN_DEV / 기타
+        sc_auction = f"[{loc_txt}] 사업지 출퇴근 10~15분 배후 주거지(신축 아파트·오피스텔) 및 진입도로 인접 계획관리지역·물류/창고 부지 경공매 선별"
+        sc_comp = "환지방식(감보율 40~55% 검증) vs 수용방식(보상금 풀림 효과)을 구분하고, 앵커기업 유치·분양률 70% 이상 확인 시 수익형 매물 진입"
+        sc_avoid = "앵커기업 미확정·미분양 장기화 우려 외곽 산단 배후 수익형(공실 리스크) 및 상수원·수변·GB·공익용산지 규제 저촉 토지 회피"
+
+    # 3) 입찰·매수 전 필수 검증 5대 체크리스트
+    cur_guide = STEP_INVEST_GUIDE.get(track_key, STEP_INVEST_GUIDE["SOC"]).get(cur_step, {})
+    base_checks = list(cur_guide.get("checks") or [])
+    extra_checks = [
+        f"공식 원문·지형도면({parsed.get('biz_code') or item.get('notice_no') or '고시번호'}) 기준 대상 지번의 편입·경계·행위제한 여부 직접 확인",
+        "토지이음(eum.go.kr)에서 용도지역·산지구분(준보전/보전)·개발행위허가제한·토지거래허가구역 교차 검증",
+        f"연관 감지 이력({len(related)}건) 및 최근 실거래가·경매 낙찰가율 대비 안전마진(최소 15~20%↑) 확보 여부 점검",
+    ]
+    if is_press:
+        extra_checks.insert(0, "보도자료 발표 내용의 실제 지자체 고시·공람·국가계획 확정 고시 전환 여부 공식 확인")
+    final_checks: List[str] = []
+    for ck in (base_checks + extra_checks):
+        if ck and ck not in final_checks:
+            final_checks.append(ck)
+        if len(final_checks) >= 5:
+            break
+
+    return {
+        "grade": grade,
+        "grade_label": grade_lbl,
+        "grade_color": grade_col,
+        "grade_bg": grade_bg,
+        "is_press": is_press,
+        "timing": timing,
+        "target_summary": f"핵심 위치: {loc_txt} / 주요 거점: {top_nodes_txt} / 규모: {parsed.get('scale') or '원문 세부도서 참조'}",
+        "sc_auction": sc_auction,
+        "sc_comp": sc_comp,
+        "sc_avoid": sc_avoid,
+        "checklist": final_checks,
+    }
+
+
 def build_single_issue_pdf_bytes(issue_id: int) -> Tuple[bytes, str, Dict[str, Any]]:
-    """개별 개발사업 심층 분석 A4 벡터 PDF 생성 (Playwright Chromium + 한글 폰트)"""
+    """개별 개발사업 의사결정형 심층 분석 A4 벡터 PDF 생성 (Playwright Chromium + 한글 폰트)"""
     res = build_issue_dossier(issue_id=issue_id, refresh=False)
     if res.get("status") != "success":
         raise ValueError(res.get("message") or "해당 이슈를 찾을 수 없습니다.")
@@ -1124,6 +1230,7 @@ def build_single_issue_pdf_bytes(issue_id: int) -> Tuple[bytes, str, Dict[str, A
     dfocus = d["domain_focus"]
     sacc = d["source_access"]
     related = d["related_issues"]
+    decision = _build_single_decision_brief(item, parsed, proc, dfocus, related)
 
     def esc(v: Any) -> str:
         return html.escape(str(v or ""))
@@ -1240,6 +1347,16 @@ def build_single_issue_pdf_bytes(issue_id: int) -> Tuple[bytes, str, Dict[str, A
 
     orig_excerpt = (item.get("original_content") or "").strip()[:2400]
     pdf_files_line = ", ".join(parsed.get("pdf_doc_names") or [])[:450]
+    dec_chk_html = "".join(
+        f'<div style="margin-bottom:3px; font-size:8.4px; color:#0f172a;">☐ &nbsp;{esc(ck)}</div>'
+        for ck in (decision.get("checklist") or [])
+    )
+    press_warn_html = (
+        '<div style="margin-top:5px; padding:5px 8px; background:#fff7ed; border:1px solid #fb923c; border-radius:5px; font-size:8.1px; color:#9a3412; font-weight:700;">'
+        '⚠️ 본 건은 언론·기관 보도자료(인용)입니다. 실제 매수·입찰 의사결정은 반드시 공식 고시·지형도면·권리산정기준일 확인 후 실행하세요.'
+        '</div>'
+        if decision.get("is_press") else ""
+    )
 
     html_doc = f"""<!DOCTYPE html>
 <html lang="ko">
@@ -1514,6 +1631,44 @@ def build_single_issue_pdf_bytes(issue_id: int) -> Tuple[bytes, str, Dict[str, A
             <span><strong>현재 진행 위치:</strong> {esc(proc.get('track_name'))} — <strong>{cur_step}/{tot_steps}단계 [{esc(cur_name)}]</strong></span>
             <span><strong>공정 진행도 {pct}%</strong> &nbsp;|&nbsp; 다음 단계: {esc(proc.get('next_step_name') or '-')}</span>
         </div>
+    </div>
+
+    <div class="section-bar" style="background:#1e3a8a; margin-top:4px;">
+        <span>EXECUTIVE DECISION BRIEF · 종합 투자 의사결정 판정 및 실행 전략</span>
+        <span style="font-size:8.4px; color:#fde68a;">등급 {esc(decision['grade'])}</span>
+    </div>
+    <div style="background:{decision['grade_bg']}; border:1.5px solid {decision['grade_color']}; border-left:5px solid {decision['grade_color']}; border-radius:8px; padding:9px 12px; margin-bottom:8px; page-break-inside:avoid;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <span style="font-size:10.3px; font-weight:900; color:{decision['grade_color']};">[{esc(decision['grade'])}] {esc(decision['grade_label'])}</span>
+            <span style="font-size:8.2px; font-weight:800; color:#334155;">중요도 ★{item.get('importance_stars') or 3} ({item.get('importance_score') or 0}점) · 공정 {pct}%</span>
+        </div>
+        <div style="font-size:8.6px; color:#0f172a; margin-bottom:3px;"><strong>• 진입 타이밍 판정:</strong> {esc(decision['timing'])}</div>
+        <div style="font-size:8.5px; color:#334155;"><strong>• 핵심 타깃 권역:</strong> {esc(decision['target_summary'])}</div>
+        {press_warn_html}
+    </div>
+
+    <table class="spec-tbl" style="margin-bottom:8px; page-break-inside:avoid;">
+        <tbody>
+            <tr>
+                <th style="background:#ecfdf5; color:#065f46; width:22%;">시나리오 A · 경공매/NPL</th>
+                <td style="background:#f0fdf4; color:#064e3b;">{esc(decision['sc_auction'])}</td>
+            </tr>
+            <tr>
+                <th style="background:#eff6ff; color:#1e40af;">시나리오 B · 보상/인접지</th>
+                <td style="background:#f8fafc; color:#1e293b;">{esc(decision['sc_comp'])}</td>
+            </tr>
+            <tr>
+                <th style="background:#fef2f2; color:#991b1b;">시나리오 C · 절대 회피조건</th>
+                <td style="background:#fffafa; color:#7f1d1d; font-weight:700;">{esc(decision['sc_avoid'])}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:7px; padding:8px 11px; margin-bottom:10px; page-break-inside:avoid;">
+        <div style="font-size:9px; font-weight:900; color:#0f172a; border-bottom:1px solid #cbd5e1; padding-bottom:3px; margin-bottom:5px;">
+            ✅ 입찰·매수 의사결정 전 필수 검증 5대 체크리스트
+        </div>
+        {dec_chk_html}
     </div>
 
     <div class="section-bar"><span>SECTION 1. 사업 핵심 제원 및 공식 원문 요약</span></div>

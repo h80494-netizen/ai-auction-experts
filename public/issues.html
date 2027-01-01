@@ -2037,8 +2037,11 @@
                     <button type="button" class="td-btn-view" onclick="openTopdownAnalysisModal(null)">
                         <i class="fa-solid fa-magnifying-glass-chart"></i> 심층 분석 보기 (단계·진행·완공·파급효과)
                     </button>
+                    <button type="button" class="td-btn-dl" style="background:linear-gradient(135deg,#dc2626,#ea580c); border-color:rgba(252,165,165,0.55); color:#fff;" onclick="openPdfExportModal()">
+                        <i class="fa-solid fa-file-pdf"></i> 현재 조건 심층 PDF 보고서
+                    </button>
                     <button type="button" class="td-btn-dl" onclick="downloadTopdownAnalysisFile(null)">
-                        <i class="fa-solid fa-file-arrow-down"></i> 분석파일 다운로드 (.html / PDF)
+                        <i class="fa-solid fa-file-arrow-down"></i> 요약 HTML 저장
                     </button>
                 </div>
             </div>
@@ -2301,38 +2304,35 @@
             <div class="modal-body" style="display:flex; flex-direction:column; gap:16px;">
                 <div
                     style="background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); border-radius:10px; padding:11px 14px; font-size:0.8rem; color:#cbd5e1;">
-                    <strong style="color:#38bdf8;">📄 보고서 자동 수록 7대 심층 항목:</strong>
+                    <strong style="color:#38bdf8;">📄 의사결정형 정식 A4 보고서 구성 (5개 섹션):</strong>
                     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
-                        <span class="kw-tag">① 사업내용</span>
-                        <span class="kw-tag">② 사업규모(연장·면적·사업비)</span>
-                        <span class="kw-tag">③ 완공시기</span>
-                        <span class="kw-tag">④ 진행절차(6단계 로드맵)</span>
-                        <span class="kw-tag">⑤ 현재 진행단계</span>
-                        <span class="kw-tag" style="color:#fda4af; border-color:rgba(244,63,94,0.4);">⑥ 사업리스크</span>
-                        <span class="kw-tag" style="color:#6ee7b7; border-color:rgba(16,185,129,0.4);">⑦ 입지영향·경공매
-                            전략</span>
+                        <span class="kw-tag" style="color:#6ee7b7; border-color:rgba(16,185,129,0.45);">Ⅰ. 종합 의사결정 판정(GO/WATCH)·집중권역 TOP5</span>
+                        <span class="kw-tag" style="color:#fde68a; border-color:rgba(245,158,11,0.45);">Ⅱ. 투자 우선순위 TOP5 비교 매트릭스</span>
+                        <span class="kw-tag">Ⅲ. 테마별 5대 체크리스트·회피 리스크</span>
+                        <span class="kw-tag">Ⅳ. 주요 안건별 7대 심층 + 의사결정 의견</span>
+                        <span class="kw-tag">Ⅴ. 전체 감지 공고 총괄표</span>
                     </div>
                 </div>
 
                 <div>
                     <label
                         style="display:block; font-size:0.82rem; font-weight:800; color:#e2e8f0; margin-bottom:7px;">1.
-                        분석 주제 선택</label>
+                        6대 핵심 테마 선택 (메인 STEP 1과 동일 연동)</label>
                     <div class="tabs-row" id="pdfTopicTabs">
                         <button type="button" class="cat-tab active" data-pdftopic="all"
-                            onclick="selectPdfTopic('all')">전체 주제</button>
-                        <button type="button" class="cat-tab" data-pdftopic="도로·IC"
-                            onclick="selectPdfTopic('도로·IC')">🛣️ 도로</button>
-                        <button type="button" class="cat-tab" data-pdftopic="철도·광역교통"
-                            onclick="selectPdfTopic('철도·광역교통')">🚆 철도</button>
-                        <button type="button" class="cat-tab" data-pdftopic="택지·도시개발"
-                            onclick="selectPdfTopic('택지·도시개발')">🏘️ 택지개발</button>
-                        <button type="button" class="cat-tab" data-pdftopic="산업단지" onclick="selectPdfTopic('산업단지')">🏭
-                            산업단지</button>
-                        <button type="button" class="cat-tab" data-pdftopic="재개발·재건축"
-                            onclick="selectPdfTopic('재개발·재건축')">🏗️ 재개발·재건축</button>
-                        <button type="button" class="cat-tab" data-pdftopic="도시계획·시설"
-                            onclick="selectPdfTopic('도시계획·시설')">🏙️ 도시계획·시설</button>
+                            onclick="selectPdfTopic('all')">🌐 전체 6대 핵심</button>
+                        <button type="button" class="cat-tab" data-pdftopic="ROAD"
+                            onclick="selectPdfTopic('ROAD')">🛣️ 광역도로·IC</button>
+                        <button type="button" class="cat-tab" data-pdftopic="RAIL"
+                            onclick="selectPdfTopic('RAIL')">🚆 지하철·철도</button>
+                        <button type="button" class="cat-tab" data-pdftopic="REDEV"
+                            onclick="selectPdfTopic('REDEV')">🏗️ 재개발·재건축</button>
+                        <button type="button" class="cat-tab" data-pdftopic="INDUSTRIAL"
+                            onclick="selectPdfTopic('INDUSTRIAL')">🏭 산업단지</button>
+                        <button type="button" class="cat-tab" data-pdftopic="PUBLIC_HOUSING"
+                            onclick="selectPdfTopic('PUBLIC_HOUSING')">🏘️ 공공택지지구</button>
+                        <button type="button" class="cat-tab" data-pdftopic="URBAN_DEV"
+                            onclick="selectPdfTopic('URBAN_DEV')">🏙️ 일반택지·도시개발</button>
                     </div>
                 </div>
 
@@ -2376,15 +2376,19 @@
                             기관·평가 필터</label>
                         <select id="pdfSourceSelect" onchange="refreshPdfPreview()"
                             style="width:100%; background:#020617; border:1px solid var(--border-subtle); color:#fff; padding:9px 10px; border-radius:8px; font-size:0.83rem;">
-                            <option value="all">전체 공식 기관</option>
+                            <option value="all">전체 (공식공고 + 보도자료 통합)</option>
+                            <option value="official">공식공고 전체 (보도자료 제외)</option>
+                            <option value="press">보도자료 전체 (국토부·지자체)</option>
                             <option value="g2b">나라장터 (G2B)</option>
+                            <option value="eiass">환경영향평가시스템 (EIASS 전체)</option>
                             <option value="전략환경영향평가">EIASS 전략환경영향평가</option>
                             <option value="소규모환경영향평가">EIASS 소규모환경영향평가</option>
                             <option value="환경영향평가">EIASS 환경영향평가</option>
                             <option value="사후환경영향조사">EIASS 사후환경영향조사</option>
                             <option value="기후변화영향평가">EIASS 기후변화영향평가</option>
+                            <option value="molit">국토교통부 (5차철도·광역도로·지하화)</option>
                             <option value="kdi">KDI PIMAC (예타/민자)</option>
-                            <option value="local">서울·인천시 고시/용역</option>
+                            <option value="local">지자체 고시·공고</option>
                             <option value="public_corp">공공기관 전체 (LH·SH·GH·iH·부동산원·HUG)</option>
                             <option value="corp_lh">LH 한국토지주택공사 (분양·임대·보상·산단)</option>
                             <option value="corp_sh">SH 서울주택도시공사</option>
@@ -4310,10 +4314,21 @@
             const regVal = (document.getElementById('regionInput')?.value || '').trim();
             document.getElementById('pdfRegionInput').value = regVal;
             const srcSel = document.getElementById('pdfSourceSelect');
-            if (srcSel) srcSel.value = activeSource || 'all';
-            selectPdfTopic(activeCategory || 'all', false);
-            // 특정 지역이 입력되어 있으면 누적 전체(2025년~전체), 전국이면 최근 한달을 기본값으로 자동 설정
-            selectPdfPeriod(regVal ? 'all' : '30d', false);
+            if (srcSel) {
+                const desiredSrc = activeSource || 'official';
+                const hasOpt = Array.from(srcSel.options).some(o => o.value === desiredSrc);
+                srcSel.value = hasOpt ? desiredSrc : 'all';
+            }
+            // 메인 STEP 1에서 선택한 6대 핵심 테마(activeMapDomain) 그대로 반영
+            const validDomains = ['all', 'ROAD', 'RAIL', 'REDEV', 'INDUSTRIAL', 'PUBLIC_HOUSING', 'URBAN_DEV'];
+            const initTopic = validDomains.includes(activeMapDomain) ? activeMapDomain : 'all';
+            selectPdfTopic(initTopic, false);
+
+            // 메인 최상단 기간 선택(오늘/7일/30일/전체)을 그대로 이어받음!
+            const validPeriods = ['today', '7d', '30d', 'all'];
+            const initPeriod = validPeriods.includes(activePeriod) ? activePeriod : (regVal ? 'all' : '30d');
+            selectPdfPeriod(initPeriod, false);
+
             document.getElementById('pdfExportModal').classList.add('open');
             refreshPdfPreview();
         }
@@ -4342,9 +4357,11 @@
             if (!box) return;
             const params = new URLSearchParams();
             const reg = (document.getElementById('pdfRegionInput')?.value || '').trim();
+            const kw = (document.getElementById('keywordInput')?.value || '').trim();
             const src = document.getElementById('pdfSourceSelect')?.value || 'all';
             if (reg) params.set('region', reg);
-            params.set('category', selectedPdfTopic);
+            if (kw) params.set('keyword', kw);
+            params.set('map_domain', selectedPdfTopic || 'all');
             params.set('source_filter', src);
             params.set('period', selectedPdfPeriod);
             if (selectedPdfPeriod === 'custom') {
@@ -4378,14 +4395,16 @@
             const btn = document.getElementById('btnGenerateServerPdf');
             const origHtml = btn.innerHTML;
             btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 정식 벡터 PDF 생성 중... (약 3~8초)';
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 의사결정형 정식 PDF 생성 중... (약 3~8초)';
 
             const params = new URLSearchParams();
             const reg = (document.getElementById('pdfRegionInput')?.value || '').trim();
+            const kw = (document.getElementById('keywordInput')?.value || '').trim();
             const src = document.getElementById('pdfSourceSelect')?.value || 'all';
             const maxC = document.getElementById('pdfMaxCards')?.value || '30';
             if (reg) params.set('region', reg);
-            params.set('category', selectedPdfTopic);
+            if (kw) params.set('keyword', kw);
+            params.set('map_domain', selectedPdfTopic || 'all');
             params.set('source_filter', src);
             params.set('period', selectedPdfPeriod);
             params.set('sort', activeSort || 'importance');

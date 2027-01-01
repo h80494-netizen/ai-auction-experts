@@ -1,0 +1,38 @@
+{
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/node_modules/**": true,
+    "**/__pycache__/**": true,
+    "**/venv/**": true,
+    "**/.venv/**": true,
+    "**/scratch/**": true,
+    "**/data/**": true,
+    "**/backend/data/**": true,
+    "**/backend/downloads/**": true,
+    "**/*.log": true,
+    "**/*.db": true,
+    "**/*.db-wal": true,
+    "**/*.db-shm": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/__pycache__": true,
+    "**/venv": true,
+    "**/scratch": true,
+    "**/data": true,
+    "**/backend/data": true,
+    "**/backend/downloads": true,
+    "**/*.log": true,
+    "**/*.db*": true
+  },
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.pyc": true
+  },
+  "workbench.editor.restoreViewState": false,
+  "workbench.editor.limit.enabled": true,
+  "workbench.editor.limit.value": 6,
+  "workbench.editor.limit.perEditorGroup": true,
+  "editor.largeFileOptimizations": true
+}

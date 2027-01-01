@@ -2425,21 +2425,25 @@ def api_get_issues_analytics(
 def api_preview_issues_analytics_pdf(
     region: Optional[str] = None,
     category: Optional[str] = "all",
+    map_domain: Optional[str] = "all",
     source_filter: Optional[str] = "all",
     period: Optional[str] = "30d",
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    keyword: Optional[str] = None,
 ):
-    """PDF 생성 전 현재 조건(주제·지역·기간·기관)에 매칭되는 공고 건수 및 자동 확장 여부 미리보기"""
+    """PDF 생성 전 현재 조건(6대 핵심 테마·주제·지역·기간·기관)에 매칭되는 공고 건수 및 자동 확장 여부 미리보기"""
     try:
         from crawler.issue_pdf_generator import preview_pdf_match_counts
         return preview_pdf_match_counts(
             region=region,
             category=category or "all",
+            map_domain=map_domain or "all",
             source_filter=source_filter or "all",
             period=period or "30d",
             date_from=date_from,
             date_to=date_to,
+            keyword=keyword,
         )
     except Exception as e:
         return {"status": "error", "message": str(e)}
@@ -2450,16 +2454,18 @@ def api_download_issues_analytics_pdf(
     request: Request,
     region: Optional[str] = None,
     category: Optional[str] = "all",
+    map_domain: Optional[str] = "all",
     source_filter: Optional[str] = "all",
     period: Optional[str] = "30d",
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    keyword: Optional[str] = None,
     sort: Optional[str] = "importance",
     max_cards: int = 30,
     user_pin: Optional[str] = None,
     admin_key: Optional[str] = None,
 ):
-    """주제별(도로·철도·택지·산단·재개발재건축)·지역별·기간별(당일/1주일/한달) 7대 심층항목 정식 PDF 다운로드"""
+    """6대 핵심 테마·지역별·기간별(오늘/1주일/한달/전체) 의사결정형 종합 심층 분석 정식 PDF 다운로드"""
     _iss_ok, _iss_msg = check_issues_access_allowed(
         admin_key=(admin_key or request.headers.get("x-admin-key") or ""),
         user_pin=(user_pin or request.headers.get("x-user-pin") or ""),
@@ -2473,10 +2479,12 @@ def api_download_issues_analytics_pdf(
     cache_key = (
         (region or "").strip(),
         (category or "all").strip(),
+        (map_domain or "all").strip().upper() if (map_domain and map_domain != "all") else "all",
         (source_filter or "all").strip(),
         (period or "30d").strip(),
         (date_from or "").strip(),
         (date_to or "").strip(),
+        (keyword or "").strip(),
         (sort or "importance").strip(),
         norm_cards,
     )
@@ -2527,10 +2535,12 @@ def api_download_issues_analytics_pdf(
         pdf_bytes, filename, meta = build_analytics_pdf_bytes(
             region=region,
             category=category or "all",
+            map_domain=map_domain or "all",
             source_filter=source_filter or "all",
             period=period or "30d",
             date_from=date_from,
             date_to=date_to,
+            keyword=keyword,
             sort_by=sort or "importance",
             max_cards=norm_cards,
         )
