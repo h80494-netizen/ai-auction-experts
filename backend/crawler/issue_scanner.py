@@ -272,10 +272,11 @@ def init_db():
 
 def _apply_period_clause(clauses: List[str], params: List[Any], period: Optional[str]) -> None:
     p = (period or "all").strip().lower()
-    if p in ("today", "1d"):
-        d_cut = datetime.now().strftime("%Y-%m-%d")
-        clauses.append("COALESCE(review_date, scanned_date) >= ?")
-        params.append(d_cut)
+    if p in ("24h", "today", "1d", "당일", "24시간"):
+        # 최근 24시간 + 전일 전체 포함 (자정 직후 0건 초기화 방지)
+        d_cut = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+        clauses.append("(COALESCE(review_date, scanned_date) >= ? OR COALESCE(scanned_date, '') >= ?)")
+        params.extend([d_cut, d_cut])
     elif p in ("7d", "week", "1w"):
         d_cut = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
         clauses.append("COALESCE(review_date, scanned_date) >= ?")

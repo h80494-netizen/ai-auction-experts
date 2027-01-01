@@ -1837,8 +1837,8 @@
                     <i class="fa-solid fa-magnifying-glass"></i> 통합 검색
                 </button>
                 <div class="sort-group" id="periodChips">
-                    <button type="button" class="sort-btn" data-period="today"
-                        onclick="selectPeriod('today')">오늘</button>
+                    <button type="button" class="sort-btn" data-period="24h"
+                        onclick="selectPeriod('24h')" title="최근 24시간 및 전일 전체 공고·보도자료 포함">24시간(전일포함)</button>
                     <button type="button" class="sort-btn" data-period="7d" onclick="selectPeriod('7d')">🆕 최근
                         7일</button>
                     <button type="button" class="sort-btn active" data-period="30d" onclick="selectPeriod('30d')">최근
@@ -2341,8 +2341,8 @@
                         style="display:block; font-size:0.82rem; font-weight:800; color:#e2e8f0; margin-bottom:7px;">2.
                         분석 기간 선택</label>
                     <div class="tabs-row" id="pdfPeriodTabs">
-                        <button type="button" class="cat-tab" data-pdfperiod="today"
-                            onclick="selectPdfPeriod('today')">📅 당일</button>
+                        <button type="button" class="cat-tab" data-pdfperiod="24h"
+                            onclick="selectPdfPeriod('24h')">📅 24시간 내 (전일포함)</button>
                         <button type="button" class="cat-tab" data-pdfperiod="7d" onclick="selectPdfPeriod('7d')">📅 최근
                             1주일</button>
                         <button type="button" class="cat-tab active" data-pdfperiod="30d"
@@ -4324,9 +4324,10 @@
             const initTopic = validDomains.includes(activeMapDomain) ? activeMapDomain : 'all';
             selectPdfTopic(initTopic, false);
 
-            // 메인 최상단 기간 선택(오늘/7일/30일/전체)을 그대로 이어받음!
-            const validPeriods = ['today', '7d', '30d', 'all'];
-            const initPeriod = validPeriods.includes(activePeriod) ? activePeriod : (regVal ? 'all' : '30d');
+            // 메인 최상단 기간 선택(24시간·전일포함 / 7일 / 30일 / 전체)을 그대로 이어받음!
+            const normActivePeriod = (activePeriod === 'today' || activePeriod === '1d') ? '24h' : activePeriod;
+            const validPeriods = ['24h', '7d', '30d', 'all'];
+            const initPeriod = validPeriods.includes(normActivePeriod) ? normActivePeriod : (regVal ? 'all' : '30d');
             selectPdfPeriod(initPeriod, false);
 
             document.getElementById('pdfExportModal').classList.add('open');

@@ -250,12 +250,13 @@ PROCEDURE_STEPS: Dict[str, List[str]] = {
 
 
 def resolve_period_dates(period: str = "30d", date_from: Optional[str] = None, date_to: Optional[str] = None) -> Tuple[str, str, str]:
-    """기간 프리셋(today/7d/30d/all/custom) → (시작일, 종료일, 한글 라벨)"""
+    """기간 프리셋(24h/today/7d/30d/all/custom) → (시작일, 종료일, 한글 라벨)"""
     today = datetime.now().date()
     p = (period or "30d").strip().lower()
-    if p in ("today", "1d", "당일"):
-        s = today.strftime("%Y-%m-%d")
-        return s, s, f"당일 ({s})"
+    if p in ("24h", "today", "1d", "당일", "24시간"):
+        s = (today - timedelta(days=1)).strftime("%Y-%m-%d")
+        e = today.strftime("%Y-%m-%d")
+        return s, e, f"24시간 내 · 전일포함 ({s} ~ {e})"
     if p in ("7d", "week", "1w", "1주일", "최근1주일"):
         s = (today - timedelta(days=7)).strftime("%Y-%m-%d")
         e = today.strftime("%Y-%m-%d")
@@ -523,7 +524,7 @@ def _matches_period_item(item: Dict[str, Any], period: str, d_from: str, d_to: s
         return True
     eff_date = (item.get("review_date") or item.get("scanned_date") or "").strip()[:10]
     scan_date = (item.get("scanned_date") or "").strip()[:10]
-    if p in ("today", "1d", "당일"):
+    if p in ("24h", "today", "1d", "당일", "24시간"):
         return (eff_date >= d_from) or (scan_date >= d_from)
     if p in ("7d", "week", "1w", "1주일", "최근1주일", "30d", "month", "1m", "한달", "최근한달"):
         return (eff_date >= d_from) or (scan_date >= d_from)
@@ -572,10 +573,11 @@ def _query_pdf_items_with_fallback(
 
     raw_items = _fetch(src_clean, per_val=None)
     p_low = (period or "30d").strip().lower()
+    is_24h = p_low in ("24h", "today", "1d", "당일", "24시간")
     if p_low in ("all", "전체"):
         strict_filtered = list(raw_items)
-    elif p_low in ("today", "1d", "당일", "7d", "week", "1w", "30d", "month", "1m"):
-        strict_filtered = _fetch(src_clean, per_val=("today" if p_low in ("today", "1d", "당일") else p_low))
+    elif is_24h or p_low in ("7d", "week", "1w", "30d", "month", "1m"):
+        strict_filtered = _fetch(src_clean, per_val=("24h" if is_24h else p_low))
     else:
         strict_filtered = [x for x in raw_items if _matches_period_item(x, p_low, d_from, d_to)]
 
@@ -585,9 +587,9 @@ def _query_pdf_items_with_fallback(
     effective_period_label = period_label
     effective_src = src_clean
 
-    # 1) 선택 출처가 official 등 세부 기관인데 당일/선택기간 0건이면, 동일 기간 내 전체(공식+보도자료) 확인
+    # 1) 선택 출처가 official 등 세부 기관인데 24시간(전일포함)/선택기간 0건이면, 동일 기간 내 전체(공식+보도자료) 확인
     if len(final_items) == 0 and src_clean != "all":
-        all_src_same_period = _fetch("all", per_val=("today" if p_low in ("today", "1d", "당일") else (p_low if p_low in ("7d", "30d") else None)))
+        all_src_same_period = _fetch("all", per_val=("24h" if is_24h else (p_low if p_low in ("7d", "30d") else None)))
         if p_low == "custom":
             all_src_same_period = [x for x in all_src_same_period if _matches_period_item(x, p_low, d_from, d_to)]
         if all_src_same_period:
@@ -1416,7 +1418,7 @@ def build_analytics_pdf_bytes(
 
     safe_reg = re.sub(r'[^\w가-힣\-]', '', region_label)[:16] or "전국"
     safe_theme = re.sub(r'[^\w가-힣\-]', '', (MAP_DOMAIN_LABELS_PDF.get(norm_dom, norm_cat) if norm_dom != "all" else (norm_cat if norm_cat != "all" else "전체6대핵심")))[:16]
-    p_tag = {"today": "오늘", "1d": "오늘", "7d": "최근7일", "30d": "최근30일", "all": "전체기간"}.get((period or "30d").lower(), "기간지정")
+    p_tag = {"24h": "24시간전일포함", "today": "24시간전일포함", "1d": "24시간전일포함", "7d": "최근7일", "30d": "최근30일", "all": "전체기간"}.get((period or "30d").lower(), "기간지정")
     today_compact = datetime.now().strftime("%Y%m%d")
     filename = f"의사결정_심층보고서_{safe_reg}_{safe_theme}_{p_tag}_{today_compact}.pdf"
 
