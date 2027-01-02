@@ -1183,6 +1183,27 @@ def evaluate_warehouse_site_suitability(
     )
     fgis_url = "https://www.forest.go.kr/kfsweb/kfs/subIdx/Index.do?mn=NKFS_02_02_01_01"
 
+    # 성장관리계획구역 (국토계획법 제75조의2) 판정 — 건폐율 최대 50% · 용적률 최대 125% 완화 및 산업형/주거형/일반형 구분
+    gm_blob = " ".join(zones)
+    has_growth_mgmt = ("성장관리계획" in gm_blob) or ("성장관리지역" in gm_blob) or ("성장관리방안" in gm_blob)
+    gm_type_label = ""
+    if has_growth_mgmt:
+        if "산업형" in gm_blob or "공업형" in gm_blob:
+            gm_type_label = "산업형 (공장·창고 허용 · 건폐율 최대 50% / 용적률 125%)"
+            gm_status = "pass"
+        elif "주거형" in gm_blob:
+            gm_type_label = "주거형 (주택·근생 중심 · 공장/위해시설 입지 제한 · 건폐율 완화)"
+            gm_status = "check"
+        elif "복합형" in gm_blob or "근린형" in gm_blob:
+            gm_type_label = "복합·근린형 (주거·근생·일부 창고 허용 · 건폐율 최대 50%)"
+            gm_status = "pass"
+        else:
+            gm_type_label = "일반형 (기반시설 기준 충족 시 건폐율 최대 50% / 용적률 125%)"
+            gm_status = "pass"
+    else:
+        gm_status = "neutral"
+        gm_type_label = "미지정 (계획관리지역 기본 건폐율 40% · 용적률 100% 적용)"
+
     checks = [
         {
             "key": "mountain",
@@ -1194,7 +1215,17 @@ def evaluate_warehouse_site_suitability(
             "key": "planned_mgmt",
             "title": "국토계획법 (계획관리지역 충족)",
             "status": "pass" if flags["has_planned_mgmt"] else "neutral",
-            "detail": "충족 (계획관리지역 · 건폐율 40% / 창고시설 허용)" if flags["has_planned_mgmt"] else f"미해당 (현재 용도: {zoning or '토지이음 확인'})",
+            "detail": (
+                "충족 (계획관리지역 · 성장관리계획구역 완화 최대 건폐율 50%)"
+                if (flags["has_planned_mgmt"] and has_growth_mgmt)
+                else ("충족 (계획관리지역 · 건폐율 40% / 창고시설 허용)" if flags["has_planned_mgmt"] else f"미해당 (현재 용도: {zoning or '토지이음 확인'})")
+            ),
+        },
+        {
+            "key": "growth_mgmt",
+            "title": "성장관리계획구역 (건폐율·공장/창고 인센티브)",
+            "status": gm_status,
+            "detail": gm_type_label,
         },
         {
             "key": "road_4m",
@@ -1232,6 +1263,8 @@ def evaluate_warehouse_site_suitability(
         "overall_color": overall_color,
         "has_quasi_mtn": flags["has_quasi_mtn"],
         "has_planned_mgmt": flags["has_planned_mgmt"],
+        "has_growth_mgmt": has_growth_mgmt,
+        "growth_mgmt_label": gm_type_label,
         "road4m_ok": road_status == "pass",
         "water_avoid_ok": water_avoid_ok,
         "gb_avoid_ok": gb_avoid_ok,
@@ -1247,3 +1280,375 @@ def evaluate_warehouse_site_suitability(
         "fgis_url": fgis_url,
         "zones_count": len(zones),
     }
+
+
+# ==================== 성장관리계획구역 (국토계획법 제75조의2) 3단계 줌 실시간 조회 엔진 ====================
+_GROWTH_MGMT_CACHE: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+_GROWTH_MGMT_CACHE_TTL = 300.0
+
+
+def _classify_growth_mgmt_subtype(code_list: str, name_list: str) -> Tuple[bool, str, str, str]:
+    """
+    V-World dt_d154 필지 속성에서 성장관리계획구역 지정 여부와 세부 유형 분류:
+    반환: (is_gm, gm_type_key, gm_type_label, incentive_summary)
+    """
+    blob = f"{name_list} {code_list}"
+    is_gm = ("성장관리계획" in blob) or ("성장관리지역" in blob) or ("성장관리방안" in blob) or ("UQQ902" in code_list)
+    if not is_gm:
+        return False, "", "", ""
+
+    gm_parts = [p.strip() for p in str(name_list or "").split(",") if "성장관리" in p]
+    gm_txt = " ".join(gm_parts) if gm_parts else blob
+
+    if any(k in gm_txt for k in ("산업형", "공업형", "유통형", "물류형")):
+        return (
+            True,
+            "industrial",
+            "🏭 성장관리계획구역 (산업형)",
+            "공장·창고·제조업소 입지 허용 · 건폐율 최대 50% / 용적률 최대 125% 완화",
+        )
+    if any(k in gm_txt for k in ("주거형", "취락형")):
+        return (
+            True,
+            "residential",
+            "🏘️ 성장관리계획구역 (주거형)",
+            "주택·근린생활시설 중심(공장 제한) · 기반시설 충족 시 건폐율/용적률 완화",
+        )
+    if any(k in gm_txt for k in ("복합형", "근린형", "상업형", "관광형")):
+        return (
+            True,
+            "general",
+            "📐 성장관리계획구역 (복합·근린형)",
+            "주거·근생·일부 창고 복합 허용 · 건폐율 최대 50% / 용적률 최대 125% 완화",
+        )
+    return (
+        True,
+        "general",
+        "📐 성장관리계획구역 (일반형)",
+        "기반시설·건축배치 기준 충족 시 건폐율 최대 50% / 용적률 최대 125% 완화",
+    )
+
+
+def fetch_growth_mgmt_parcels_in_bbox(
+    min_lat: float,
+    max_lat: float,
+    min_lng: float,
+    max_lng: float,
+    db_path: str = "",
+    gm_type: str = "all",
+    only_planned: bool = False,
+    only_road4m: bool = False,
+    zoom: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    V-World 토지이용계획도 WFS(dt_d154)에서 현재 화면 영역의 [성장관리계획구역(UQQ902 등)]을
+    3단계 줌(Zoom 8.0+ 광역 / 11.5+ 중광역 / 13.5+ 정밀)으로 실시간 조회합니다.
+    """
+    lat_span = abs(max_lat - min_lat)
+    lng_span = abs(max_lng - min_lng)
+
+    if zoom is not None:
+        eff_zoom = float(zoom)
+    else:
+        if lat_span <= 0.065 and lng_span <= 0.09:
+            eff_zoom = 14.0
+        elif lat_span <= 0.22 and lng_span <= 0.30:
+            eff_zoom = 12.0
+        elif lat_span <= 1.6 and lng_span <= 2.2:
+            eff_zoom = 9.5
+        else:
+            eff_zoom = 7.5
+
+    if eff_zoom < 8.0 or lat_span > 2.6 or lng_span > 3.4:
+        return {
+            "status": "zoom_required",
+            "mode": "zoom_required",
+            "message": "성장관리계획구역 탐색은 지도를 Zoom 8 이상으로 확대하시면 광역 분포부터 즉시 표시됩니다.",
+            "data": [],
+            "clusters": [],
+            "stats": {"total_gm": 0, "filtered_count": 0, "industrial_cnt": 0, "residential_cnt": 0, "general_cnt": 0, "planned_match": 0, "road4m_match": 0},
+        }
+
+    if eff_zoom >= 13.5 and lat_span <= 0.085 and lng_span <= 0.115:
+        mode = "detail"
+        simplify_pts = 0
+    elif eff_zoom >= 11.5 and lat_span <= 0.28 and lng_span <= 0.36:
+        mode = "mid"
+        simplify_pts = 14
+    else:
+        mode = "overview"
+        simplify_pts = 10
+
+    round_prec = 3 if mode == "detail" else (2 if mode == "mid" else 1)
+    ckey = f"gm_{mode}_{round(min_lat, round_prec)}_{round(max_lat, round_prec)}_{round(min_lng, round_prec)}_{round(max_lng, round_prec)}"
+    now_t = _time.time()
+    cached = _GROWTH_MGMT_CACHE.get(ckey)
+    raw_items: Optional[List[Dict[str, Any]]] = None
+    if cached and (now_t - cached[0]) < _GROWTH_MGMT_CACHE_TTL:
+        raw_items = cached[1]
+
+    if raw_items is None:
+        sub_boxes: List[Tuple[float, float, float, float]] = []
+        max_feats_per_box = "350"
+        req_timeout = 9
+
+        if mode == "detail":
+            mid_lat = (min_lat + max_lat) / 2.0
+            mid_lng = (min_lng + max_lng) / 2.0
+            if lat_span > 0.018 or lng_span > 0.022:
+                sub_boxes = [
+                    (min_lat, mid_lat, min_lng, mid_lng),
+                    (min_lat, mid_lat, mid_lng, max_lng),
+                    (mid_lat, max_lat, min_lng, mid_lng),
+                    (mid_lat, max_lat, mid_lng, max_lng),
+                ]
+            else:
+                sub_boxes = [(min_lat, max_lat, min_lng, max_lng)]
+        else:
+            rows_n, cols_n = (3, 3) if mode == "mid" else (3, 4)
+            win_half_lat = min(lat_span / (rows_n * 2.0), 0.013 if mode == "mid" else 0.010)
+            win_half_lng = min(lng_span / (cols_n * 2.0), 0.016 if mode == "mid" else 0.013)
+            max_feats_per_box = "220" if mode == "mid" else "180"
+            req_timeout = 7
+
+            for r_i in range(rows_n):
+                for c_i in range(cols_n):
+                    clat = min_lat + (r_i + 0.5) * lat_span / rows_n
+                    clng = min_lng + (c_i + 0.5) * lng_span / cols_n
+                    sub_boxes.append((
+                        max(min_lat, clat - win_half_lat),
+                        min(max_lat, clat + win_half_lat),
+                        max(min_lng, clng - win_half_lng),
+                        min(max_lng, clng + win_half_lng),
+                    ))
+
+            if db_path and os.path.exists(db_path):
+                try:
+                    pm_conn = sqlite3.connect(db_path, timeout=10)
+                    pm_cur = pm_conn.cursor()
+                    has_pm_rtree = pm_cur.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='zoning_pm_rtree'"
+                    ).fetchone()
+                    if has_pm_rtree:
+                        pm_rows = pm_cur.execute(
+                            """
+                            SELECT (min_lat + max_lat) / 2.0 AS clat, (min_lng + max_lng) / 2.0 AS clng
+                            FROM zoning_pm_rtree
+                            WHERE max_lat >= ? AND min_lat <= ?
+                              AND max_lng >= ? AND min_lng <= ?
+                            ORDER BY ((max_lat - min_lat) * (max_lng - min_lng)) DESC
+                            LIMIT 30
+                            """,
+                            (min_lat, max_lat, min_lng, max_lng),
+                        ).fetchall()
+                        added_anchors = 0
+                        min_sep = max(0.025, min(lat_span, lng_span) * 0.16)
+                        for clat, clng in pm_rows:
+                            if added_anchors >= 4:
+                                break
+                            too_close = any(
+                                abs((b[0] + b[1]) / 2.0 - clat) < min_sep and abs((b[2] + b[3]) / 2.0 - clng) < min_sep
+                                for b in sub_boxes
+                            )
+                            if not too_close:
+                                sub_boxes.append((
+                                    max(min_lat, clat - win_half_lat),
+                                    min(max_lat, clat + win_half_lat),
+                                    max(min_lng, clng - win_half_lng),
+                                    min(max_lng, clng + win_half_lng),
+                                ))
+                                added_anchors += 1
+                    pm_conn.close()
+                except Exception:
+                    pass
+
+        def _fetch_sub_gm(box: Tuple[float, float, float, float]) -> List[Dict[str, Any]]:
+            b_mn_la, b_mx_la, b_mn_lo, b_mx_lo = box
+            try:
+                resp = requests.get(
+                    "https://api.vworld.kr/ned/wfs/getLandUseWFS",
+                    params={
+                        "service": "WFS",
+                        "version": "1.1.0",
+                        "request": "GetFeature",
+                        "typename": "dt_d154",
+                        "output": "application/json",
+                        "srsname": "EPSG:4326",
+                        "bbox": f"{b_mn_la},{b_mn_lo},{b_mx_la},{b_mx_lo},EPSG:4326",
+                        "maxFeatures": max_feats_per_box,
+                        "key": VWORLD_API_KEY,
+                        "domain": VWORLD_DOMAIN,
+                    },
+                    headers=HEADERS,
+                    timeout=req_timeout,
+                )
+                if resp.status_code == 200 and resp.text.lstrip().startswith("{"):
+                    return resp.json().get("features") or []
+            except Exception as e:
+                logger.warning(f"V-World dt_d154 growth_mgmt sub-fetch warning: {e}")
+            return []
+
+        all_feats: List[Dict[str, Any]] = []
+        with ThreadPoolExecutor(max_workers=min(16, max(1, len(sub_boxes)))) as ex:
+            for flist in ex.map(_fetch_sub_gm, sub_boxes):
+                all_feats.extend(flist)
+
+        road4m_boxes: List[Tuple[str, float, float, float, float, float]] = []
+        if db_path and os.path.exists(db_path):
+            try:
+                rconn = sqlite3.connect(db_path, timeout=15)
+                rcur = rconn.cursor()
+                tbls = {r[0] for r in rcur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                pad = 0.0025
+                query_boxes = [(min_lat, max_lat, min_lng, max_lng)] if mode == "detail" else sub_boxes
+                per_box_lim = 1500 if mode == "detail" else 140
+                seen_rd = set()
+                if "road_widths" in tbls:
+                    for qb in query_boxes:
+                        for r_nm, r_bt, mn_la, mx_la, mn_lo, mx_lo in rcur.execute(
+                            """
+                            SELECT road_name, road_bt, min_lat, max_lat, min_lng, max_lng
+                            FROM road_widths
+                            WHERE road_bt >= 4.0
+                              AND max_lat >= ? AND min_lat <= ?
+                              AND max_lng >= ? AND min_lng <= ?
+                            LIMIT ?
+                            """,
+                            (qb[0] - pad, qb[1] + pad, qb[2] - pad, qb[3] + pad, per_box_lim),
+                        ).fetchall():
+                            rk = (round(float(mn_la), 5), round(float(mn_lo), 5), round(float(mx_la), 5))
+                            if rk not in seen_rd:
+                                seen_rd.add(rk)
+                                road4m_boxes.append((r_nm or "현황도로", float(r_bt or 4.0), float(mn_la), float(mx_la), float(mn_lo), float(mx_lo)))
+                rconn.close()
+            except Exception:
+                pass
+
+        seen_pnu = set()
+        raw_items = []
+        for feat in all_feats:
+            props = feat.get("properties") or {}
+            pnu = str(props.get("pnu") or "").strip()
+            if not pnu or pnu in seen_pnu:
+                continue
+            code_list = str(props.get("prpos_area_dstrc_code_list") or "")
+            name_list = str(props.get("prpos_area_dstrc_nm_list") or "")
+            is_gm, gm_key, gm_label, gm_incentive = _classify_growth_mgmt_subtype(code_list, name_list)
+            if not is_gm:
+                continue
+            seen_pnu.add(pnu)
+
+            geom = feat.get("geometry")
+            if not geom:
+                continue
+            mn_la, mx_la, mn_lo, mx_lo, c_la, c_lo = _extract_poly_bbox_and_center(geom)
+            if c_la <= 30 or c_lo <= 120:
+                continue
+
+            flags = _classify_zone_flags(code_list, name_list)
+            nearest_road = None
+            has_road_zone_tag = ("도로구역" in name_list) or ("접도구역" in name_list) or ("소로" in name_list) or ("중로" in name_list) or ("대로" in name_list)
+            for r_nm, r_bt, r_mn_la, r_mx_la, r_mn_lo, r_mx_lo in road4m_boxes:
+                d_la = 0.0 if (r_mx_la >= mn_la and r_mn_la <= mx_la) else min(abs(r_mn_la - mx_la), abs(mn_la - r_mx_la))
+                d_lo = 0.0 if (r_mx_lo >= mn_lo and r_mn_lo <= mx_lo) else min(abs(r_mn_lo - mx_lo), abs(mn_lo - r_mx_lo))
+                if d_la > 0.0012 or d_lo > 0.0015:
+                    continue
+                dist_m = math.hypot(d_la * 111000.0, d_lo * 88700.0)
+                if nearest_road is None or dist_m < nearest_road["distance_m"]:
+                    nearest_road = {"road_name": r_nm, "width_m": round(r_bt, 1), "distance_m": round(dist_m, 1)}
+
+            road4m_ok = bool((nearest_road and nearest_road["distance_m"] <= 60.0) or has_road_zone_tag)
+            jibun_lbl = str(props.get("lnm_lndcgr_smbol") or "").strip()
+            eum_url = f"https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?pnu={pnu}&mode=search&isNoScr=script"
+            out_geom = _simplify_geojson_geom(geom, simplify_pts) if simplify_pts > 0 else geom
+
+            raw_items.append({
+                "pnu": pnu,
+                "jibun": jibun_lbl or pnu[-8:],
+                "lat": round(c_la, 6),
+                "lng": round(c_lo, 6),
+                "min_lat": round(mn_la, 6),
+                "max_lat": round(mx_la, 6),
+                "min_lng": round(mn_lo, 6),
+                "max_lng": round(mx_lo, 6),
+                "gm_type": gm_key,
+                "gm_label": gm_label,
+                "gm_incentive": gm_incentive,
+                "has_planned_mgmt": flags["has_planned_mgmt"],
+                "has_quasi_mtn": flags["has_quasi_mtn"],
+                "road4m_ok": road4m_ok,
+                "nearest_road_4m": nearest_road,
+                "is_restricted": flags["is_restricted"],
+                "critical_blocks": flags["critical_blocks"],
+                "zones_summary": name_list[:220],
+                "eum_url": eum_url,
+                "geojson": out_geom,
+            })
+
+        if len(_GROWTH_MGMT_CACHE) > 100:
+            oldest_k = min(_GROWTH_MGMT_CACHE.keys(), key=lambda k: _GROWTH_MGMT_CACHE[k][0])
+            _GROWTH_MGMT_CACHE.pop(oldest_k, None)
+        _GROWTH_MGMT_CACHE[ckey] = (now_t, raw_items)
+
+    gm_type_clean = (gm_type or "all").strip().lower()
+    filtered = []
+    for it in raw_items:
+        if gm_type_clean != "all" and it["gm_type"] != gm_type_clean:
+            continue
+        if only_planned and not it["has_planned_mgmt"]:
+            continue
+        if only_road4m and not it["road4m_ok"]:
+            continue
+        filtered.append(it)
+
+    clusters: List[Dict[str, Any]] = []
+    if mode in ("overview", "mid") and filtered:
+        grid_div_lat = 5.5 if mode == "overview" else 4.5
+        grid_div_lng = 6.5 if mode == "overview" else 5.5
+        cell_lat = max(0.012, lat_span / grid_div_lat)
+        cell_lng = max(0.015, lng_span / grid_div_lng)
+        buckets: Dict[Tuple[int, int], List[Dict[str, Any]]] = {}
+        for it in filtered:
+            bi = int((it["lat"] - min_lat) / cell_lat)
+            bj = int((it["lng"] - min_lng) / cell_lng)
+            buckets.setdefault((bi, bj), []).append(it)
+
+        base_rad_m = max(450.0, min(5500.0, (lat_span * 111000.0) / (15.0 if mode == "overview" else 20.0)))
+        for (_, _), grp in buckets.items():
+            cnt = len(grp)
+            avg_lat = sum(x["lat"] for x in grp) / cnt
+            avg_lng = sum(x["lng"] for x in grp) / cnt
+            ind_cnt = sum(1 for x in grp if x["gm_type"] == "industrial")
+            res_cnt = sum(1 for x in grp if x["gm_type"] == "residential")
+            gen_cnt = cnt - ind_cnt - res_cnt
+            pl_cnt = sum(1 for x in grp if x["has_planned_mgmt"])
+            r4_cnt = sum(1 for x in grp if x["road4m_ok"])
+            dom_type = "industrial" if ind_cnt >= max(res_cnt, gen_cnt) and ind_cnt > 0 else ("residential" if res_cnt >= gen_cnt and res_cnt > 0 else "general")
+            scale = min(1.55, 0.85 + math.log2(cnt + 1) * 0.14)
+            clusters.append({
+                "lat": round(avg_lat, 5),
+                "lng": round(avg_lng, 5),
+                "radius_m": round(base_rad_m * scale, 0),
+                "total_count": cnt,
+                "industrial_count": ind_cnt,
+                "residential_count": res_cnt,
+                "general_count": gen_cnt,
+                "planned_count": pl_cnt,
+                "road4m_count": r4_cnt,
+                "gm_type": dom_type,
+            })
+        clusters.sort(key=lambda c: (-c["industrial_count"], -c["total_count"]))
+
+    stats = {
+        "mode": mode,
+        "total_gm": len(raw_items),
+        "filtered_count": len(filtered),
+        "cluster_count": len(clusters),
+        "industrial_cnt": sum(1 for x in raw_items if x["gm_type"] == "industrial"),
+        "residential_cnt": sum(1 for x in raw_items if x["gm_type"] == "residential"),
+        "general_cnt": sum(1 for x in raw_items if x["gm_type"] == "general"),
+        "planned_match": sum(1 for x in raw_items if x["has_planned_mgmt"]),
+        "road4m_match": sum(1 for x in raw_items if x["road4m_ok"]),
+        "quasi_mtn_match": sum(1 for x in raw_items if x["has_quasi_mtn"]),
+    }
+    return {"status": "success", "mode": mode, "data": filtered, "clusters": clusters, "stats": stats}

@@ -3668,6 +3668,42 @@ def get_map_quasi_mountain(
         return {"status": "error", "message": str(e), "data": [], "clusters": [], "stats": {}}
 
 
+@app.get("/api/map/growth_mgmt")
+def get_map_growth_mgmt(
+    min_lat: float,
+    max_lat: float,
+    min_lng: float,
+    max_lng: float,
+    zoom: Optional[float] = None,
+    gm_type: str = "all",
+    only_planned: bool = False,
+    only_road4m: bool = False,
+):
+    """
+    국토계획법 성장관리계획구역(UQQ902 · 산업형/주거형/일반·복합형) 3단계 줌(줌 8+ 광역 / 11.5+ 중광역 / 13.5+ 정밀) 실시간 조회 API
+    """
+    try:
+        try:
+            from backend.vworld_land_service import fetch_growth_mgmt_parcels_in_bbox
+        except ImportError:
+            from vworld_land_service import fetch_growth_mgmt_parcels_in_bbox
+
+        return fetch_growth_mgmt_parcels_in_bbox(
+            min_lat=min_lat,
+            max_lat=max_lat,
+            min_lng=min_lng,
+            max_lng=max_lng,
+            db_path=DB_PATH,
+            gm_type=gm_type or "all",
+            only_planned=only_planned,
+            only_road4m=only_road4m,
+            zoom=zoom,
+        )
+    except Exception as e:
+        logging.warning(f"growth_mgmt api error: {e}")
+        return {"status": "error", "message": str(e), "data": [], "clusters": [], "stats": {}}
+
+
 @app.get("/api/map/planning_roads")
 def get_map_planning_roads(
     min_lat: Optional[float] = None,

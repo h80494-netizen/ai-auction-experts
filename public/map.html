@@ -2990,6 +2990,29 @@
                             </label>
                         </div>
                         <label
+                            style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; color: #6d28d9; font-weight: 700;"><input
+                                type="checkbox" class="zoning-class-check" value="성장관리계획구역" id="chk-zoning-growth-mgmt"> 📐 성장관리계획구역 (건폐율 50% · 공장/창고)</label>
+                        <div id="growth-mgmt-sub-box"
+                            style="display: none; margin: -2px 0 4px 18px; padding: 6px 8px; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 6px; font-size: 0.72rem; color: #4c1d95;">
+                            <div style="font-weight: 800; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
+                                <span>📐 성장관리유형 필터</span>
+                                <span id="gm-live-count" style="background: #7c3aed; color: #fff; padding: 1px 6px; border-radius: 10px; font-size: 0.66rem;">Zoom 8+</span>
+                            </div>
+                            <select id="gm-type-select" onchange="fetchZoningPolygons(true)"
+                                style="width: 100%; margin-bottom: 4px; padding: 3px 6px; border: 1px solid #c4b5fd; border-radius: 5px; background: #fff; color: #4c1d95; font-size: 0.72rem; font-weight: 700;">
+                                <option value="all">전체 유형 (산업형·주거형·일반/복합형)</option>
+                                <option value="industrial">🏭 산업형만 (공장·창고 허용 · 건폐율 50%)</option>
+                                <option value="residential">🏘️ 주거형만 (주택·근생 중심)</option>
+                                <option value="general">📐 일반·복합형만 (건폐율 50% 완화)</option>
+                            </select>
+                            <label style="display: flex; align-items: center; gap: 5px; cursor: pointer; margin-bottom: 3px;">
+                                <input type="checkbox" id="gm-only-planned" onchange="fetchZoningPolygons(true)"> 계획관리지역 중첩만
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;">
+                                <input type="checkbox" id="gm-only-road4m" onchange="fetchZoningPolygons(true)"> 도로폭 4m 이상 접도 충족만
+                            </label>
+                        </div>
+                        <label
                             style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; color: var(--text-dark);"><input
                                 type="checkbox" class="zoning-class-check" value="기타"> 기타 용도지역</label>
                     </div>
@@ -3821,6 +3844,7 @@
                         typeof plannedRoadsLayer !== 'undefined' ? plannedRoadsLayer : null, // 예정도로 100m 버퍼
                         layers.zoning,        // 용도지역 (용도지역명)
                         layers.quasiMountain, // 산지관리법 준보전산지 (창고부지)
+                        layers.growthMgmt,    // 국토계획법 성장관리계획구역 (건폐율 50%)
                         layers.resHeatmap,    // 격자형 주거인구 (거주인구 수치)
                         layers.workHeatmap,   // 격자형 직장인구 (종사자수 수치)
                         layers.oldBuildings,  // 노후화 집중 구역 (노후화 비율/동수)
@@ -4185,6 +4209,7 @@
             dev4: L.layerGroup(),
             zoning: L.layerGroup(),
             quasiMountain: L.layerGroup(),
+            growthMgmt: L.layerGroup(),
             planningRoad: L.layerGroup(),
             roadWidths: L.layerGroup().addTo(map),
             roadProjects: L.layerGroup(),
@@ -4901,7 +4926,7 @@
             const zoningEl = document.getElementById('toggle-zoning');
             if (zoningEl && zoningEl.checked && !window._isFetchingZoning) {
                 const checkedZ = Array.from(document.querySelectorAll('.zoning-class-check:checked')).map(cb => cb.value);
-                const needsRegZ = checkedZ.some(v => v !== '준보전산지');
+                const needsRegZ = checkedZ.some(v => v !== '준보전산지' && v !== '성장관리계획구역');
                 if (needsRegZ && (!cachedZoningPolygonsData || cachedZoningPolygonsZoom !== map.getZoom())) {
                     await fetchZoningPolygons(true);
                 }
@@ -7665,33 +7690,44 @@
             if (!toggleEl || !toggleEl.checked) {
                 layers.zoning.clearLayers();
                 if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                if (layers.growthMgmt) layers.growthMgmt.clearLayers();
                 window._lastQuasiMtnKey = '';
+                window._lastGrowthMgmtKey = '';
                 triggerHighlighter();
                 return;
             }
 
             const checkedZonings = Array.from(document.querySelectorAll('.zoning-class-check:checked')).map(cb => cb.value);
             const hasQuasiMtnChecked = checkedZonings.includes('준보전산지');
+            const hasGrowthMgmtChecked = checkedZonings.includes('성장관리계획구역');
             const qmSubBox = document.getElementById('quasi-mountain-sub-box');
             if (qmSubBox) qmSubBox.style.display = hasQuasiMtnChecked ? 'block' : 'none';
+            const gmSubBox = document.getElementById('growth-mgmt-sub-box');
+            if (gmSubBox) gmSubBox.style.display = hasGrowthMgmtChecked ? 'block' : 'none';
 
             if (!hasQuasiMtnChecked && layers.quasiMountain) {
                 layers.quasiMountain.clearLayers();
                 window._lastQuasiMtnKey = '';
             }
+            if (!hasGrowthMgmtChecked && layers.growthMgmt) {
+                layers.growthMgmt.clearLayers();
+                window._lastGrowthMgmtKey = '';
+            }
 
             if (checkedZonings.length === 0) {
                 layers.zoning.clearLayers();
                 if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                if (layers.growthMgmt) layers.growthMgmt.clearLayers();
                 window._lastQuasiMtnKey = '';
+                window._lastGrowthMgmtKey = '';
                 triggerHighlighter();
                 return;
             }
 
             const hasPlannedChecked = checkedZonings.includes('산업단지예정') || checkedZonings.includes('공공택지예정');
             const hasPlannedMgmtChecked = checkedZonings.includes('계획관리지역');
-            const hasLowZoomCapable = hasPlannedChecked || hasPlannedMgmtChecked || hasQuasiMtnChecked;
-            const hasGeneralChecked = checkedZonings.some(v => v !== '산업단지예정' && v !== '공공택지예정' && v !== '준보전산지' && v !== '계획관리지역');
+            const hasLowZoomCapable = hasPlannedChecked || hasPlannedMgmtChecked || hasQuasiMtnChecked || hasGrowthMgmtChecked;
+            const hasGeneralChecked = checkedZonings.some(v => v !== '산업단지예정' && v !== '공공택지예정' && v !== '준보전산지' && v !== '성장관리계획구역' && v !== '계획관리지역');
             const needRegularZoningApi = hasPlannedChecked || hasPlannedMgmtChecked || hasGeneralChecked;
 
             const currentZoom = map.getZoom();
@@ -7702,22 +7738,26 @@
             if (currentZoom < minRenderZoom && !isForce) {
                 if (!hasLowZoomCapable) {
                     layers.zoning.clearLayers();
-                    showMapToast('지도를 조금 더 확대하시면 일반 용도지역이 표시됩니다. (계획관리지역·준보전산지·산업단지 예정지역은 광역 줌에서도 바로 표시됩니다)');
+                    showMapToast('지도를 조금 더 확대하시면 일반 용도지역이 표시됩니다. (계획관리지역·준보전산지·성장관리계획구역·산업단지 예정지역은 광역 줌에서도 바로 표시됩니다)');
                     triggerHighlighter();
                     return;
                 }
-                if ((hasPlannedMgmtChecked || hasQuasiMtnChecked) && !hasPlannedChecked && currentZoom < 8.0) {
+                if ((hasPlannedMgmtChecked || hasQuasiMtnChecked || hasGrowthMgmtChecked) && !hasPlannedChecked && currentZoom < 8.0) {
                     layers.zoning.clearLayers();
                     if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                    if (layers.growthMgmt) layers.growthMgmt.clearLayers();
                     window._lastQuasiMtnKey = '';
-                    showMapToast('지도를 줌 8 이상으로 살짝 확대하시면 전국 계획관리지역·준보전산지 분포가 대략적으로 바로 표시됩니다.');
+                    window._lastGrowthMgmtKey = '';
+                    showMapToast('지도를 줌 8 이상으로 살짝 확대하시면 계획관리지역·준보전산지·성장관리계획구역 분포가 바로 표시됩니다.');
                     triggerHighlighter();
                     return;
                 }
                 if (currentZoom < minPlannedZoom) {
                     layers.zoning.clearLayers();
                     if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                    if (layers.growthMgmt) layers.growthMgmt.clearLayers();
                     window._lastQuasiMtnKey = '';
+                    window._lastGrowthMgmtKey = '';
                     showMapToast('지도를 줌 7 이상으로 확대하시면 산업단지·공공택지 예정지역이 표시됩니다.');
                     triggerHighlighter();
                     return;
@@ -8207,6 +8247,146 @@
                         } catch (qmErr) {
                             console.warn('Quasi-mountain fetch failed:', qmErr);
                             if (qmBadge) qmBadge.textContent = '조회오류';
+                        }
+                    }
+                }
+            }
+
+            // 국토계획법 성장관리계획구역(UQQ902 · 산업형/주거형/일반·복합형) 3단계 줌 전용 레이어 원자적 교체 (깜박임 0)
+            if (hasGrowthMgmtChecked) {
+                if (layers.growthMgmt && !map.hasLayer(layers.growthMgmt)) {
+                    map.addLayer(layers.growthMgmt);
+                }
+                const gmBadge = document.getElementById('gm-live-count');
+                if (currentZoom < 8.0) {
+                    if (layers.growthMgmt) layers.growthMgmt.clearLayers();
+                    window._lastGrowthMgmtKey = '';
+                    if (gmBadge) gmBadge.textContent = 'Zoom 8+ 확대';
+                    showMapToast('📐 성장관리계획구역 탐색은 지도를 Zoom 8 이상으로 확대하시면 광역 분포부터 즉시 표시됩니다.');
+                } else {
+                    const gmTypeSel = document.getElementById('gm-type-select')?.value || 'all';
+                    const gmOnlyPl = document.getElementById('gm-only-planned')?.checked ? 'true' : 'false';
+                    const gmOnlyR4 = document.getElementById('gm-only-road4m')?.checked ? 'true' : 'false';
+                    const gmKey = `${currentZoom.toFixed(1)}|${bounds.getSouth().toFixed(3)}|${bounds.getNorth().toFixed(3)}|${bounds.getWest().toFixed(3)}|${bounds.getEast().toFixed(3)}|${gmTypeSel}|${gmOnlyPl}|${gmOnlyR4}`;
+
+                    if (isForce || window._lastGrowthMgmtKey !== gmKey || (layers.growthMgmt && layers.growthMgmt.getLayers().length === 0)) {
+                        const gmReqSeq = (window._gmFetchSeq = (window._gmFetchSeq || 0) + 1);
+                        try {
+                            if (gmBadge) gmBadge.textContent = currentZoom < 11.5 ? '광역 탐색중...' : (currentZoom < 13.5 ? '중광역 조회중...' : '필지 조회중...');
+                            const gmUrl = `/api/map/growth_mgmt?min_lat=${bounds.getSouth()}&max_lat=${bounds.getNorth()}&min_lng=${bounds.getWest()}&max_lng=${bounds.getEast()}&zoom=${currentZoom.toFixed(1)}&gm_type=${encodeURIComponent(gmTypeSel)}&only_planned=${gmOnlyPl}&only_road4m=${gmOnlyR4}`;
+                            const gmRes = await fetch(gmUrl);
+                            const gmJson = await gmRes.json();
+                            if (gmReqSeq !== window._gmFetchSeq) return;
+                            const stillGmChecked = document.getElementById('toggle-zoning')?.checked && document.getElementById('chk-zoning-growth-mgmt')?.checked;
+                            if (!stillGmChecked) return;
+
+                            if (gmJson.status === 'zoom_required') {
+                                if (layers.growthMgmt) layers.growthMgmt.clearLayers();
+                                window._lastGrowthMgmtKey = '';
+                                if (gmBadge) gmBadge.textContent = 'Zoom 8+ 확대';
+                                showMapToast(gmJson.message || '지도를 조금 더 확대해 주세요.');
+                            } else if (gmJson.status === 'success') {
+                                const gItems = gmJson.data || [];
+                                const gClusters = gmJson.clusters || [];
+                                const gMode = gmJson.mode || (currentZoom < 11.5 ? 'overview' : (currentZoom < 13.5 ? 'mid' : 'detail'));
+                                const gst = gmJson.stats || {};
+                                if (gmBadge) {
+                                    if (gMode === 'overview') {
+                                        gmBadge.textContent = `광역 ${gClusters.length}권역 · ${gItems.length}필지`;
+                                    } else if (gMode === 'mid') {
+                                        gmBadge.textContent = `중광역 ${gItems.length}필지 (산업 ${gst.industrial_cnt || 0})`;
+                                    } else {
+                                        gmBadge.textContent = `${gItems.length}필지 (산업 ${gst.industrial_cnt || 0})`;
+                                    }
+                                }
+                                const gmRenderer = getSharedRoadCanvasRenderer();
+                                const pendingGmLayers = [];
+                                const gmPalMap = {
+                                    industrial:  { stroke: '#6d28d9', fill: '#8b5cf6', pillBg: '#6d28d9' },
+                                    residential: { stroke: '#0369a1', fill: '#38bdf8', pillBg: '#0284c7' },
+                                    general:     { stroke: '#c2410c', fill: '#fb923c', pillBg: '#ea580c' },
+                                };
+
+                                if ((gMode === 'overview' || (gMode === 'mid' && currentZoom < 12.7)) && gClusters.length > 0) {
+                                    const isOv = (gMode === 'overview');
+                                    gClusters.forEach(c => {
+                                        const pal = gmPalMap[c.gm_type] || gmPalMap.general;
+                                        const cTip = `<b>📐 성장관리계획구역 밀집권역 (${isOv ? '광역 표본' : '중광역'})</b><br>표본 필지: <b>${c.total_count}개</b> (🏭산업형 ${c.industrial_count} · 🏘️주거형 ${c.residential_count} · 📐일반 ${c.general_count})<br>계획관리 중첩: <b>${c.planned_count}개</b> · 4m↑ 접도: <b>${c.road4m_count}개</b><br><span style="color:#6d28d9;">👉 클릭하면 줌 14 정밀 필지 화면으로 확대됩니다</span>`;
+                                        const circle = L.circle([c.lat, c.lng], {
+                                            renderer: gmRenderer,
+                                            radius: c.radius_m || (isOv ? 2200 : 800),
+                                            color: pal.stroke,
+                                            weight: isOv ? 2.2 : 1.6,
+                                            opacity: isOv ? 0.85 : 0.65,
+                                            fillColor: pal.fill,
+                                            fillOpacity: isOv ? 0.25 : 0.15,
+                                            dashArray: isOv ? null : '5, 5',
+                                        });
+                                        circle.bindTooltip(cTip, { sticky: true, direction: 'top' });
+                                        circle.on('click', () => map.setView([c.lat, c.lng], 14));
+                                        pendingGmLayers.push(circle);
+
+                                        if (isOv || c.industrial_count > 0 || c.total_count >= 10) {
+                                            const pillTxt = c.industrial_count > 0
+                                                ? `📐 ${c.total_count} · 🏭${c.industrial_count}`
+                                                : (c.residential_count > 0 ? `📐 ${c.total_count} · 🏘️${c.residential_count}` : `📐 ${c.total_count}`);
+                                            const pillIcon = L.divIcon({
+                                                className: 'gm-cluster-pill',
+                                                html: `<div style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:12px;background:${pal.pillBg};color:#fff;font-size:11px;font-weight:800;white-space:nowrap;border:1.5px solid rgba(255,255,255,0.92);box-shadow:0 2px 6px rgba(0,0,0,0.28);cursor:pointer;">${pillTxt}</div>`,
+                                                iconSize: [0, 0],
+                                                iconAnchor: [38, 11],
+                                            });
+                                            const pillMk = L.marker([c.lat, c.lng], { icon: pillIcon, zIndexOffset: 225 });
+                                            pillMk.bindTooltip(cTip, { direction: 'top', offset: [0, -10] });
+                                            pillMk.on('click', () => map.setView([c.lat, c.lng], 14));
+                                            pendingGmLayers.push(pillMk);
+                                        }
+                                    });
+                                }
+
+                                if (gItems.length > 0) {
+                                    const gFeats = gItems.map(it => ({ type: 'Feature', geometry: it.geojson, properties: it }));
+                                    const isMidOrOv = (gMode !== 'detail');
+                                    const gLayer = L.geoJSON({ type: 'FeatureCollection', features: gFeats }, {
+                                        renderer: gmRenderer,
+                                        style: function (feat) {
+                                            const pal = gmPalMap[feat.properties.gm_type] || gmPalMap.general;
+                                            return { color: pal.stroke, fillColor: pal.fill, weight: isMidOrOv ? 2.6 : 2.1, opacity: 0.94, fillOpacity: isMidOrOv ? 0.48 : 0.36 };
+                                        },
+                                        onEachFeature: function (feat, lyr) {
+                                            const p = feat.properties;
+                                            const safeEum = (p.eum_url || 'https://www.eum.go.kr/web/am/amMain.jsp').replace(/"/g, '&quot;');
+                                            const safeJibun = String(p.jibun || '').replace(/'/g, "\\'");
+                                            const hoverHtml = `<b>${p.gm_label}</b><br>지번: <b>${p.jibun}</b> | 계획관리: <b>${p.has_planned_mgmt ? '충족' : '미해당'}</b> | 4m↑접도: <b>${p.road4m_ok ? '충족' : '확인필요'}</b>`;
+                                            const popupHtml = `
+                                                <div style="min-width:255px;font-family:'Pretendard','Noto Sans KR',sans-serif;font-size:0.78rem;line-height:1.45;">
+                                                    <div style="font-weight:900;color:#4c1d95;font-size:0.86rem;margin-bottom:4px;">${p.gm_label}</div>
+                                                    <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;padding:5px 7px;margin-bottom:5px;font-size:0.72rem;color:#5b21b6;font-weight:700;">💡 ${p.gm_incentive}</div>
+                                                    <div><b>지번·지목:</b> ${p.jibun} <span style="color:#64748b;font-size:0.7rem;">(PNU: ${p.pnu})</span></div>
+                                                    <div><b>계획관리지역:</b> ${p.has_planned_mgmt ? '<span style="color:#059669;font-weight:800;">✅ 중첩 (건폐율 최대 50%)</span>' : '<span style="color:#64748b;">미해당</span>'}</div>
+                                                    <div><b>준보전산지:</b> ${p.has_quasi_mtn ? '<span style="color:#047857;font-weight:800;">🌲 중첩</span>' : '<span style="color:#64748b;">일반지목</span>'} &nbsp;|&nbsp; <b>4m↑접도:</b> ${p.road4m_ok ? '<span style="color:#059669;font-weight:800;">✅ 충족</span>' : '<span style="color:#d97706;">확인필요</span>'}</div>
+                                                    <div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;">
+                                                        <button type="button" onclick="openDemandPanel(${p.lat}, ${p.lng}, '', '${safeJibun}', '토지', 0, null, null, null, null, 'location')" style="flex:1;padding:6px 8px;border:none;border-radius:6px;background:#0d9488;color:#fff;font-weight:800;font-size:0.74rem;cursor:pointer;">🗺️ 입지분석</button>
+                                                        <button type="button" onclick="openDemandPanel(${p.lat}, ${p.lng}, '', '${safeJibun}', '상가(일반)', 0, null, null, null, null, 'commercial')" style="flex:1;padding:6px 8px;border:none;border-radius:6px;background:#7c3aed;color:#fff;font-weight:800;font-size:0.74rem;cursor:pointer;">🏪 상권분석</button>
+                                                        <a href="${safeEum}" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none;padding:6px 8px;border-radius:6px;background:#2563eb;color:#fff;font-weight:800;font-size:0.74rem;">📄 토지이음</a>
+                                                    </div>
+                                                </div>
+                                            `;
+                                            bindLazyRoadInfo(lyr, hoverHtml, popupHtml);
+                                        }
+                                    });
+                                    pendingGmLayers.push(gLayer);
+                                }
+
+                                if (layers.growthMgmt) {
+                                    layers.growthMgmt.clearLayers();
+                                    pendingGmLayers.forEach(l => layers.growthMgmt.addLayer(l));
+                                    window._lastGrowthMgmtKey = gmKey;
+                                }
+                            }
+                        } catch (gmErr) {
+                            console.warn('Growth-mgmt fetch failed:', gmErr);
+                            if (gmBadge) gmBadge.textContent = '조회오류';
                         }
                     }
                 }
@@ -10738,7 +10918,7 @@
             'toggle-commercial': [layers.commercial],
             'toggle-dev4': [layers.dev4],
             'toggle-dev3': [layers.dev3],
-            'toggle-zoning': [layers.zoning, layers.quasiMountain],
+            'toggle-zoning': [layers.zoning, layers.quasiMountain, layers.growthMgmt],
             'toggle-planning-road': [layers.planningRoad],
             'toggle-highway-ic': [layers.highwayIc],
 
@@ -10814,7 +10994,9 @@
                 if (subContainer) subContainer.style.display = 'none';
                 layers.zoning.clearLayers();
                 if (layers.quasiMountain) layers.quasiMountain.clearLayers();
+                if (layers.growthMgmt) layers.growthMgmt.clearLayers();
                 window._lastQuasiMtnKey = '';
+                window._lastGrowthMgmtKey = '';
             }
         });
         document.querySelectorAll('.zoning-class-check').forEach(cb => {
